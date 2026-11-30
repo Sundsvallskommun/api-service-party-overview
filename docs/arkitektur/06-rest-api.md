@@ -1,0 +1,359 @@
+# 6. REST-API
+
+Del av [arkitekturen för party-overview](README.md).
+
+Alla sökvägar validerar med `@ValidMunicipalityId` och `@ValidUuid`. Ingen sökväg har namespace ([§5.1]):
+
+- Vid läsning är `namespace` en valfri query-parameter som kan anges flera gånger, t.ex. `?namespace=A&namespace=B`.
+  Utan den returneras allt. Med den returneras de angivna namespacena och det som saknar namespace. Det gäller
+  kunden, uppslaget, sökningen, engagemangen, noteringarna, kontaktpersonerna och etiketterna.
+- När en notering, kontaktperson eller etikett skapas är `namespace` ett valfritt fält i kroppen. Saknas det blir den
+  global. Namespace går inte att ändra efteråt.
+- Fältet i kroppen valideras med `@ValidNamespace(nullable = true)` och varje värde i filtret med `@ValidNamespace`.
+  Filtret tar högst 10 värden ([beslut 25b]). Ett ogiltigt värde, eller fler än 10, ger 400.
+
+Listor returneras som `Page<T>` med `@ParameterObject Pageable`, och sidstorleken är högst 100. Varje lista sorteras
+till sist på `id`, så att sidorna är stabila när sorteringsnyckeln är lika. Fel returneras som Problem. `@ValidUuid`
+sätts inte på id-fält som är READ_ONLY.
+
+Varje fält i en kropp valideras mot sin kolumn i [§4.3]: ett obligatoriskt fält med `@NotBlank` eller `@NotNull`, och
+en sträng med `@Size` efter kolumnens längd, t.ex. 16 tecken för `postalCode` och 255 för adressens övriga fält och för
+en kanals värde. Ett saknat eller för långt värde ger därför 400 och aldrig ett databasfel. `PATCH` validerar de fält
+som finns i kroppen på samma sätt.
+
+`X-Sent-By` krävs för alla anrop som ändrar något: noteringar och kontaktpersoner (`POST`, `PATCH`, `DELETE`),
+etiketter och kundens etiketter (`POST`, `DELETE`), kundradering, radering av den tekniska loggen, partsrollerna och
+`POST /search/reindex`. Läsningar kräver den inte, inte heller uppslaget, sökningen och etikettförslagen, som är `POST`
+bara för att hålla numret och texten borta från URL:en ([beslut 46]).
+
+Headern läses med dept44:s `Identifier`, och formatet är `<värde>; type=<typ>`, t.ex. `joe01doe; type=adAccount`. Ett
+ändrande anrop ger 400 om headern saknas, om den inte går att tolka, t.ex. för att `type=` saknas, eller om värdet är
+längre än 255 tecken. Det tolkade värdet, `Identifier.getValue()`, sparas som `created_by` och `modified_by` på
+noteringar och kontaktpersoner från REST, som `created_by` på partsroller, etiketter och kundens etiketter, och som
+`performed_by` i historiken och den tekniska loggen ([§4.3]). Vid radering av den tekniska loggen skrivs det till
+applikationsloggen ([§8.2]). `parse` tar
+bort alla blanksteg, så `Anna Berg; type=custom` sparas som `AnnaBerg`, och en okänd typ, också en med fel skiftläge,
+blir `CUSTOM`.
+
+## 6.1 Endpoints
+
+|                                 Metod och sökväg                                 |                                                                                                                                                                                         Beskrivning                                                                                                                                                                                          |                                                                                                                         Svar                                                                                                                         |
+|----------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GET /{municipalityId}/customers/{partyId}?namespace=`                           | Kunden, med sina egna kontaktuppgifter, kontaktpersoner och etiketter enligt filtret, men inget från engagemangen ([§5.1], [§5.3], [§5.7])                                                                                                                                                                                                                                                   | 200, 400, 404                                                                                                                                                                                                                                        |
+| `POST /{municipalityId}/customers/lookup?namespace=`                             | Slår upp en kund på personnummer eller organisationsnummer. Kropp: `legalId` och `partyType`. Numret mappas till partyId via Citizen eller LegalEntity ([§7.1]) och kastas sedan. Svaret är detsamma som för `GET` på kunden.                                                                                                                                                                | 200, 400, 404, 503                                                                                                                                                                                                                                   |
+| `POST /{municipalityId}/customers/search?namespace=`                             | Fritextsökning bland kunderna, i kontaktuppgifter och noteringar enligt filtret. Kropp: `query` och `partyType` ([§6.2]).                                                                                                                                                                                                                                                                    | 200, 400, 503, 504                                                                                                                                                                                                                                   |
+| `POST /search/reindex`                                                           | Bygger om sökindexet från databasen, asynkront ([§6.2])                                                                                                                                                                                                                                                                                                                                      | 202, 400, 409, 503                                                                                                                                                                                                                                   |
+| `GET /{municipalityId}/customers/{partyId}/engagements?namespace=&objectType=`   | Engagemang, vart och ett med kundens kontaktuppgifter och kontaktpersonerna i sitt objekt ([§5.3]). Filter `namespace` och `objectType`. Sorteras förvalt på `sourceModified,desc`.                                                                                                                                                                                                          | 200, 400, 404                                                                                                                                                                                                                                        |
+| `GET /{municipalityId}/customers/{partyId}/workplaces`                           | Företagets arbetsställen, med huvudarbetsstället först och sedan efter namn ([§5.5]). En kund utan profil ger en tom sida.                                                                                                                                                                                                                                                                   | 200, 400, 404                                                                                                                                                                                                                                        |
+| `GET /{municipalityId}/customers/{partyId}/engagements/{engagementId}`           | Ett engagemang, med kundens kontaktuppgifter och kontaktpersonerna i sitt objekt                                                                                                                                                                                                                                                                                                             | 200, 400, 404                                                                                                                                                                                                                                        |
+| `GET /{municipalityId}/customers/{partyId}/engagements/{engagementId}/history`   | Historik, förvalt `occurredAt,desc`                                                                                                                                                                                                                                                                                                                                                          | 200, 400, 404                                                                                                                                                                                                                                        |
+| `GET /{municipalityId}/customers/{partyId}/notes?namespace=`                     | Kundens noteringar enligt filtret, förvalt `created,desc`                                                                                                                                                                                                                                                                                                                                    | 200, 400, 404                                                                                                                                                                                                                                        |
+| `POST /{municipalityId}/customers/{partyId}/notes`                               | Skapar en notering och vid behov kunden ([§7.2]). Kropp: `namespace` (valfritt, saknas det blir noteringen global), `subject` högst 255 tecken och `body` (krav) högst 10 000. `createdBy` sätts från `X-Sent-By`.                                                                                                                                                                           | 201 med Location, 400, 404 om parten är okänd, 503 om partytypen inte går att avgöra                                                                                                                                                                 |
+| `GET /{municipalityId}/customers/{partyId}/notes/{noteId}`                       | En notering, med versionen som `ETag`                                                                                                                                                                                                                                                                                                                                                        | 200, 400, 404                                                                                                                                                                                                                                        |
+| `PATCH /{municipalityId}/customers/{partyId}/notes/{noteId}`                     | Ändrar `subject` eller `body`. Namespace går inte att ändra. `modifiedBy` sätts från `X-Sent-By`. Kräver `If-Match` ([beslut 61]).                                                                                                                                                                                                                                                           | 200, 400, 404, 412, 428                                                                                                                                                                                                                              |
+| `DELETE /{municipalityId}/customers/{partyId}/notes/{noteId}`                    | Raderar noteringen och dess historik. Har kunden sedan inget annat kvar raderas kunden och personens kontaktrader hos andra kunder ([§3.6]). Kräver `If-Match`.                                                                                                                                                                                                                              | 204, 400, 404, 412, 428                                                                                                                                                                                                                              |
+| `GET /{municipalityId}/customers/{partyId}/notes/{noteId}/history`               | Noteringens historik, förvalt `occurredAt,desc`                                                                                                                                                                                                                                                                                                                                              | 200, 400, 404                                                                                                                                                                                                                                        |
+| `GET /{municipalityId}/customers/{partyId}/contact-persons?namespace=`           | Kundens kontaktpersoner som har lagts till via REST, enligt filtret ([§5.3]). Sorteras förvalt på `name,asc`.                                                                                                                                                                                                                                                                                | 200, 400, 404                                                                                                                                                                                                                                        |
+| `POST /{municipalityId}/customers/{partyId}/contact-persons`                     | Lägger till en kontaktperson, och vid behov kunden ([§5.3], [§7.2]). Kropp: `namespace` (valfritt, saknas det blir kontaktpersonen global), `name` (krav, högst 255 tecken), `role` (högst 64), `contactChannels[]` (högst 10, varje värde krav och högst 255 tecken), `address`, och `partyId` eller `legalId`, med `partyType` när något av dem anges. `createdBy` sätts från `X-Sent-By`. | 201 med Location, 400, också när LegalEntity inte känner ett angivet partyId med `ENTERPRISE`, 404 om kundens part är okänd, 503 om partytypen, kontaktpersonens partyId, om ett företag är en enskild firma eller firmans ägare inte går att avgöra |
+| `GET /{municipalityId}/customers/{partyId}/contact-persons/{contactPersonId}`    | En kontaktperson som har lagts till via REST, med versionen som `ETag`                                                                                                                                                                                                                                                                                                                       | 200, 400, 404                                                                                                                                                                                                                                        |
+| `PATCH /{municipalityId}/customers/{partyId}/contact-persons/{contactPersonId}`  | Ändrar `name`, `role`, `contactChannels[]` eller `address`. Namespace och vem kontaktpersonen är går inte att ändra. `modifiedBy` sätts från `X-Sent-By`. Kräver `If-Match`.                                                                                                                                                                                                                 | 200, 400, 404, 412, 428                                                                                                                                                                                                                              |
+| `DELETE /{municipalityId}/customers/{partyId}/contact-persons/{contactPersonId}` | Raderar kontaktpersonen. Har kunden sedan inget annat kvar raderas den ([§3.6]). Kräver `If-Match`.                                                                                                                                                                                                                                                                                          | 204, 400, 404, 412, 428                                                                                                                                                                                                                              |
+| `POST /{municipalityId}/customers/{partyId}/labels`                              | Lägger etiketter på kunden ([§5.7]). Kropp: `labelIds[]` med 1–50 UUID:n. En etikett som kunden redan har hoppas över. Ett id som står flera gånger räknas en gång. Skapar aldrig kunden.                                                                                                                                                                                                    | 204, 400, 404 om kunden saknas                                                                                                                                                                                                                       |
+| `DELETE /{municipalityId}/customers/{partyId}/labels/{labelId}`                  | Tar bort etiketten från kunden. Etiketten finns kvar i katalogen.                                                                                                                                                                                                                                                                                                                            | 204, 400, 404                                                                                                                                                                                                                                        |
+| `DELETE /{municipalityId}/customers/{partyId}`                                   | Raderar kunden med allt den äger och loggar `CUSTOMER_DELETED`. Raderar också personens kontaktrader hos andra kunder, även de som har lagts till via REST och även när personen bara är kontaktperson, och loggar `CONTACT_REMOVED` för de kunderna ([§5.3]). Raderar personens kontaktinställning ([§5.6]), men inte de enskilda firmor som personen äger ([§3.6]).                        | 204, 400, 404 när varken kund, kontaktrader eller kontaktinställning finns                                                                                                                                                                           |
+| `GET /{municipalityId}/customers/{partyId}/technical-log`                        | Den tekniska loggen, förvalt `created,desc`. Fungerar även efter radering.                                                                                                                                                                                                                                                                                                                   | 200, 400                                                                                                                                                                                                                                             |
+| `DELETE /{municipalityId}/technical-log?partyId=&createdBefore=`                 | Raderar rader i den tekniska loggen. Minst ett av filtren krävs, och båda kan kombineras. `createdBefore` får inte ligga i framtiden. Raderingen loggas i applikationsloggen ([§8.2]).                                                                                                                                                                                                       | 204, 400                                                                                                                                                                                                                                             |
+| `GET /{municipalityId}/party-roles`                                              | Partsrollerna per källa, med namespace och klassning. En roll som har förekommit i ett meddelande utan att vara klassad har `UNCLASSIFIED` ([§5.3]).                                                                                                                                                                                                                                         | 200, 400                                                                                                                                                                                                                                             |
+| `PUT /{municipalityId}/party-roles/{source}`                                     | Ersätter källans roller, också de med `UNCLASSIFIED`. Kropp: lista med `namespace` (valfritt, saknas det gäller rollen källans alla namespaces), `role` (högst 64 tecken, trimmas, och den tomma rollen `""` klassar parter utan roller) och `classification` (`CUSTOMER`, `CONTACT_PERSON` eller `IGNORED`). En okänd källa ger 400 ([§5.3]).                                               | 204, 400                                                                                                                                                                                                                                             |
+| `GET /{municipalityId}/labels?namespace=`                                        | Kommunens etiketter enligt filtret ([§5.7]). Sorteras förvalt på `name,asc`.                                                                                                                                                                                                                                                                                                                 | 200, 400                                                                                                                                                                                                                                             |
+| `POST /{municipalityId}/labels/search?namespace=`                                | Förslag medan användaren skriver ([§5.7]). Kropp: `query` (krav, högst 64 tecken). Ger etiketterna enligt filtret vars namn innehåller texten, utan hänsyn till stora och små bokstäver, sorterade på `name,asc`.                                                                                                                                                                            | 200, 400                                                                                                                                                                                                                                             |
+| `POST /{municipalityId}/labels`                                                  | Skapar en etikett. Kropp: `namespace` (valfritt, saknas det blir etiketten global) och `name`. Finns en etikett med samma namn i samma namespace returneras den. `createdBy` sätts från `X-Sent-By`.                                                                                                                                                                                         | 201 med Location, 200 med den befintliga, 400                                                                                                                                                                                                        |
+| `GET /{municipalityId}/labels/{labelId}`                                         | En etikett                                                                                                                                                                                                                                                                                                                                                                                   | 200, 400, 404                                                                                                                                                                                                                                        |
+| `DELETE /{municipalityId}/labels/{labelId}`                                      | Raderar etiketten och tar bort den från alla kunder ([§5.7])                                                                                                                                                                                                                                                                                                                                 | 204, 400, 404                                                                                                                                                                                                                                        |
+
+- En notering, kontaktperson eller ett engagemang som inte tillhör kunden i sökvägen ger 404. De hämtas med sitt id
+  oavsett namespace. Bara kontaktpersoner som har lagts till via REST har ett id.
+- En etikett som inte finns i kommunen i sökvägen ger 404 för `GET` och `DELETE`, också när den finns i en annan
+  kommun.
+- `POST` på kundens etiketter ger 400 om ett id inte är en etikett i kommunen, och om kunden då skulle få fler än 50
+  etiketter. Då läggs ingen etikett på. Problem-detail anger de okända id:na. `DELETE` på en etikett som kunden inte
+  har ger 404 ([§5.7]).
+- Namnet på en ny etikett trimmas och ska sedan vara 1–64 tecken utan kontrolltecken. Annars blir svaret 400.
+- Ett `legalId` för en kontaktperson tas bara i kroppen, mappas till partyId och sparas aldrig ([§7.1]). Finns numret
+  inte blir svaret 400, och Problem-detail innehåller aldrig numret.
+- `PATCH` och `DELETE` på en notering eller en kontaktperson kräver `If-Match` med dess `ETag` ([beslut 61]):
+  - `ETag` är versionen som en stark ETag inom citattecken, t.ex. `"3"`. `GET`, `POST` och `PATCH` returnerar den, och
+    `PATCH` returnerar versionen efter ändringen, så servicen flushar innan svaret byggs.
+  - `If-Match` kan ha flera ETags, och det räcker att en stämmer. Värdet jämförs också när det kommer som svag ETag
+    (`W/"3"`), eftersom en proxy kan göra om en stark ETag till svag.
+  - Headern deklareras som valfri i controllern. Saknas den, eller är den `*`, blir svaret 428. Stämmer ingen ETag med
+    den sparade versionen, eller går värdet inte att tolka, blir svaret 412.
+  - Kunden låses först och noteringen eller kontaktpersonen läses sedan ([§3.6]), så av två samtidiga ändringar med
+    samma version lyckas bara den ena. Ett `OptimisticLockingFailureException` ger ändå 412.
+  - OpenAPI-specen beskriver `If-Match` och `ETag`.
+- `PATCH` ändrar bara de fält som finns i kroppen och inte är null. Ett valfritt fält, som en noterings `subject` eller
+  en kontaktpersons `role`, töms med en tom sträng, och kontaktpersonens adress med ett tomt objekt. Ett obligatoriskt
+  fält, som `name` och `body`, kan inte tömmas, och en tom sträng ger 400.
+- `DELETE` på kund, den tekniska loggen, partsrollerna och en etikett gäller hela kommunen. De finns i samma interna
+  API som resten ([beslut 30]).
+- Tillåtna sorteringsfält är `sourceModified` och `sourceCreated` för engagemang, `occurredAt` för historik, `created`
+  och `modified` för noteringar, `name`, `created` och `modified` för kontaktpersoner, `name` och `created` för
+  etiketter och `created` för den tekniska loggen. Ett annat fält ger 400. Arbetsställena har en fast ordning:
+  huvudarbetsstället först, sedan efter namn, där ett arbetsställe utan namn kommer sist, och sist efter `id`.
+- Uppslaget på personnummer tar numret i kroppen och aldrig i URL:en. Om numret inte finns, eller om kunden inte
+  finns i party-overview, blir svaret 404. Svarar Citizen eller LegalEntity inte, eller med 5xx, blir svaret 503.
+  Problem-detail innehåller aldrig numret.
+- Responsmodeller:
+  - `Customer`: `partyId`, `partyType`, `protectionLevel`, `classified`, `protectedNr`, `name`, `addresses[]`,
+    `contactChannels[]`, `contactPersons[]` och `labels[]`, och för ett företag `enterpriseProfile`. `classified` och
+    `protectedNr` är Citizens värden ([§5.4]). `contactChannels[]` är kundens egna kontaktuppgifter utanför
+    engagemangen, från `CUSTOMER`-meddelanden och ContactSettings ([§5.6]), och `contactPersons[]` är ett företags
+    funktionärer och kontaktpersonerna som har lagts till via REST ([§5.3]). `labels[]` är kundens etiketter enligt
+    filtret, sorterade på namn ([§5.7]).
+  - `Label`: `id`, `namespace`, `name`, `created` och `createdBy`, både i katalogen och i kundens `labels[]`.
+    `namespace` saknas för en global etikett. I katalogen är `created` och `createdBy` när och av vem etiketten
+    skapades, och i kundens `labels[]` när och av vem den lades på kunden (`customer_label`).
+  - `Engagement`: `id`, `namespace`, `objectType`, `source`, `objectId`, `reference`, `category`, `title`, `status`,
+    `roles[]`, `validFrom`, `validTo`, `sourceCreated`, `sourceModified`, `contactChannels[]` med kundens
+    kontaktuppgifter i objektet och `contactPersons[]` med objektets kontaktpersoner, utan `id` och `version`
+    ([§5.3]). `namespace` saknas för ett globalt engagemang.
+  - `HistoryEntry`: `type`, `description`, `performedBy` (`type` och `value`, som i meddelandet, [§3.1]) och
+    `occurredAt`, för både engagemangets och noteringens historik
+  - `TechnicalLogEntry`: `outcome`, `channel`, `source`, `objectType`, `objectId`, `operation`, `sourceVersion`,
+    `messageId`, `requestId`, `performedBy`, `protectionLevel` och `created` ([§8.1])
+  - `Address`: `type`, `careOf`, `street`, `postalCode`, `city` och `country` ([§5.2])
+  - `ContactPerson`: `id`, `version`, `namespace`, `name`, `role`, `contactChannels[]`, `address`, `protectionLevel`,
+    `classified` och `protectedNr` ([§5.3]). `namespace` saknas för en global kontaktperson. `id` och `version` finns
+    bara för en kontaktperson som har lagts till via REST. Den har också `created`, `createdBy`, `modified` och
+    `modifiedBy`.
+  - `Note`: `id`, `namespace`, `subject`, `body`, `version`, `created`, `createdBy`, `modified` och `modifiedBy`.
+    `namespace` saknas för en global notering.
+  - `Workplace`: `cfarNumber`, `name`, `mainWorkplace`, `addresses[]`, `phoneNumber`, `employeeSize` (`code` och
+    `name`) och `sniCodes[]` ([§5.5])
+  - `SniCode`: `code`, `name` och `path[]` ([§5.5]). `path[]` har en nod per nivå, från avdelningen till koden själv,
+    med `level`, `code` och `name`. `level` är `SECTION`, `DIVISION`, `GROUP`, `CLASS` eller `SUBCLASS`. `path[]` är
+    tom när koden saknas i SNI-trädet. Arbetsställets och företagets `sniCodes[]` har båda formen `SniCode`.
+  - `EnterpriseProfile`: `legalForm`, `companyForm`, `registeredOfficeMunicipality`, `registered`, `deregistered`,
+    `deregistrationReason`, `proceedings[]`, `employeeSize`, `revenueSize`, `revenueYear`, `workplaceCount`,
+    `businessDescription`, `email`, `phoneNumber`, `sniCodes[]` och `fetched` ([§5.5]). Koder med namn, som
+    `legalForm` och `employeeSize`, är objekt med `code` och `name`. `sniCodes[]` är företagets framräknade koder i
+    ordning, och `proceedings[]` har `code`, `name` och `started`. Profilen saknas för en privatkund och för ett
+    företag som ännu inte har någon profil.
+  - `CustomerSearchHit` ([§6.2]) och `PartyRole` (`role` och `classification`)
+
+  `openapi.yaml` regenereras och verifieras av `OpenApiSpecificationIT`.
+
+## 6.2 Kundsökning (OpenSearch)
+
+Lösningen följer SupportManagement med två skillnader: indexeringen går via en kö ([beslut 25]), och frågespråket är
+begränsat ([beslut 25b]). Förebilder i SM finns i `integration/db/search/` och `service/search/` på `origin/main`.
+
+**Beroenden och konfiguration**
+
+- `hibernate-search-mapper-orm` och `hibernate-search-backend-elasticsearch` (8.4.1.Final, som SM) mot OpenSearch.
+  Testberoendet är `opensearch-testcontainers`. dept44 har inget eget stöd för OpenSearch.
+- Konfigurationen ligger under `spring.jpa.properties.hibernate.search` som i SM, med två undantag:
+  - `indexing.listeners.enabled: false`
+  - `schema_management.strategy: none`
+- Som i SM är versionen låst (`backend.version: opensearch:3.6`, `backend.version_check.enabled: false`). Annars frågar
+  Hibernate Search klustret vid start, och då startar inte tjänsten, varken REST eller lyssnarna, när sökningen är
+  påslagen och OpenSearch inte svarar.
+- Klientens tidsgränser sätts uttryckligen ([§12]), så att en OpenSearch som hänger inte håller relayn kvar.
+- Värdar, protokoll och inloggning sätts per miljö via sealed secrets. Sökningen är avstängd som standard.
+- Varje miljö har en egen OpenSearch-container, som SupportManagement, tills ett riktigt kluster finns ([beslut 38],
+  T2). Containern har `indices.query.bool.max_clause_count: 4096` ([beslut 25b]), och testcontainern samma värde.
+- Indexet heter `customer` och innehåller alla kommuner, med `municipalityId` som filter.
+
+**Indexmodell**
+
+`@Indexed` sitter på `CustomerEntity`, och en `CustomerDocumentBinder` (TypeBinder) bygger dokumentet. Bindaren läser
+kundens adresser, kontakter, engagemang, noteringar, etiketter och företagsprofil genom sessionen, deduplicerade och
+grupperade per namespace. Det sker med projektioner, utan att hela entiteter laddas, så `customer` behöver ingen
+kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
+
+|                        Fält                        |                                                                                                                                                                                                                                                        Mappning                                                                                                                                                                                                                                                        |
+|----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `id`                                               | keyword, sorterbar: kundens id, som är sista sorteringsnyckel                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `municipalityId`, `partyType`                      | keyword, filter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `protectionLevel`                                  | keyword, projicerbar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `name`                                             | text (`text_sv`: standard, lowercase och light_swedish), plus `name_sort` som keyword med normalizern `name_sort`: gemener, och en teckenmappning som sorterar å, ä och ö efter z, i den ordningen                                                                                                                                                                                                                                                                                                                     |
+| `careOf`, `street`, `postalCode`, `city`           | text (`text_sv`), från alla kundens adresser                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `contacts_global`, `contacts_ns_<namespace>`       | text via fieldTemplate: kundens egna kanalvärden och kontaktpersonernas namn, adresser och kanalvärden, högst 500 värden per fält. Först kommer kundens egna värden, från `CUSTOMER`-meddelanden och ContactSettings, sedan funktionärerna och kontaktpersonerna från REST och sist engagemangens kontaktrader, och inom varje grupp de senast ändrade först. Kontaktpersonerna på ett engagemang hamnar i engagemangets namespace, och de från REST i sitt eget. Den som saknar namespace hamnar i `contacts_global`. |
+| `business`                                         | text (`text_sv`): företagsprofilens SNI-namn och verksamhetsbeskrivning ([§5.5]). Kodernas egna namn, inte sökvägens.                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `workplaces`                                       | text (`text_sv`): arbetsställenas namn och adresser, högst 500 värden, med huvudarbetsstället först och sedan de största ([§5.5])                                                                                                                                                                                                                                                                                                                                                                                      |
+| `phones_global`, `phones_ns_<namespace>`           | keyword med normalizern `phone` (`+46` och `0046` blir `0`, och allt utom siffror tas bort), bara kanaler av typen `PHONE`, och i `phones_global` även företagets, arbetsställenas och kontaktinställningarnas telefonnummer, högst 500 per fält. Ordningen är densamma som för kontakterna, med företagets nummer bland kundens egna och arbetsställenas sist. Ett värde utan siffror indexeras inte.                                                                                                                 |
+| `references_global`, `references_ns_<namespace>`   | keyword med `lowercase_normalizer` via fieldTemplate: engagemangens `reference` och `objectId`, alla. Engagemang utan namespace hamnar i `references_global`.                                                                                                                                                                                                                                                                                                                                                          |
+| `engagements_global`, `engagements_ns_<namespace>` | text (`text_sv`) via fieldTemplate: engagemangens titel och kategori, de 1 000 senast ändrade per fält. Engagemang utan namespace hamnar i `engagements_global`.                                                                                                                                                                                                                                                                                                                                                       |
+| `notes_global`, `notes_ns_<namespace>`             | text (`text_sv`) via fieldTemplate: noteringarnas ämne och text, de 200 senaste per fält. Noteringar utan namespace hamnar i `notes_global`.                                                                                                                                                                                                                                                                                                                                                                           |
+| `labels_global`, `labels_ns_<namespace>`           | text (`text_sv`) via fieldTemplate: namnen på kundens etiketter, alla, eftersom en kund har högst 50 ([§5.7]). Etiketter utan namespace hamnar i `labels_global`.                                                                                                                                                                                                                                                                                                                                                      |
+
+- Namespace i fältnamnet skrivs med gemener. Det är säkert, eftersom `@ValidNamespace` bara tillåter `[\w-]{2,32}`.
+- Engagemang, kontaktuppgifter, noteringar och etiketter söks i de globala fälten och i de namespaces som filtret
+  anger, eller i alla namespaces när filtret saknas. Sökningen följer samma filter som listorna ([§5.1]).
+- En skyddad kund indexeras som andra kunder ([beslut 39]). Skyddade kontaktpersoner indexeras också, och träffen
+  visar dem med `hasProtectedContacts` (se *Svar* nedan).
+- Personnummer indexeras aldrig.
+
+**Indexering**
+
+1. *Markering:* kunden markeras i samma transaktion som ändringen med
+   `insert into search_index_queue … on duplicate key update version = version + 1, attempts = 0, prioritized =
+   prioritized or ?`. `created` ändras inte, så kunden behåller sin plats i kön ([§4.3]). Det sker varje
+   gång en rad skrivs till den tekniska loggen för kunden, utom `STALE_MESSAGE_IGNORED`. Markeringen görs i
+   `TechnicalLogService`, så den täcker meddelanden, REST, noteringarna och den nattliga skyddskontrollen utan att
+   varje flöde behöver komma ihåg den. Undantaget är en kontaktinställning för en person som
+   inte var kund när den tillämpades, som markerar kunden efter commit ([§5.6]).
+
+   En markering från `CONTACT_REMOVED` eller `CUSTOMER_DELETED` sätter `prioritized`, så att uppgifter om en raderad
+   person försvinner ur indexet före andra ändringar ([§8.1]).
+
+   Markeringarna samlas per transaktion och skrivs före commit i `customer_id`-ordning. Två transaktioner tar därför
+   aldrig köns radlås i olika ordning. Det gäller också kunder som inte är låsta: de vars kontaktrader raderas när en
+   person raderas ([§5.3]), och de som förlorar en etikett som raderas ([§5.7]). Övriga kunder är redan låsta
+   ([§3.3], [§3.6]). Primärnyckeln gör att det högst finns en rad per kund, även när OpenSearch ligger nere.
+
+2. *Relay:* `SearchIndexRelay` körs direkt efter varje commit som har markerat kunder, och var 10:e sekund som skyddsnät
+   ([beslut 40]).
+
+   - Körningen efter commit görs asynkront via `@TransactionalEventListener(AFTER_COMMIT)` och hoppas över om relayn
+     redan kör. Den schemalagda körningen tar då hand om resten.
+   - Båda körningarna tar samma ShedLock-lås.
+   - En ändring blir sökbar inom någon sekund, eftersom OpenSearchs `refresh_interval` är 1 s.
+
+   Varje körning hämtar högst `search.relay.batch-size` (förval 500) av raderna med `attempts < 5`: först de
+   prioriterade och sedan övriga, de äldsta först i båda. Det görs med två frågor, `prioritized = 1` och sedan
+   `prioritized = 0`, så att båda läser `idx_search_index_queue_prioritized_created` i ordning utan filesort ([§4.3]).
+   - I en read-only `TransactionTemplate` med `writeSync`-strategi får kunder som finns `addOrUpdate`, och kunder som
+   saknas får `purge`.
+   - Efter lyckad skrivning körs `delete … where customer_id = ? and version = ?`. En markering som kom in under tiden
+   ligger kvar.
+   - Om OpenSearch inte går att nå, eller svarar med timeout, 5xx, 429 eller ett `cluster_block`, avbryts körningen.
+   `attempts` ändras inte, och nästa körning försöker igen. Ett avbrott är inget fel i dokumenten.
+   - Om OpenSearch avvisar enskilda dokument, t.ex. vid ett mappningsfel, körs raderna en och en. En rad som avvisas
+   ensam får `attempts + 1`.
+   - Ett tillfälligt databasfel (`TransientDataAccessException`) räknas som ett avbrott. Andra fel, t.ex. ett undantag
+   när dokumentet byggs, hanteras som ett avvisat dokument, så att en rad som alltid felar inte stoppar kön.
+   - Körningen avslutas när den har hållit på i `search.relay.maximum-run-time` (förval `PT4M`), en bit under låsets
+   `shedlock-lock-at-most-for`, så att två relayer aldrig skriver samtidigt.
+
+3. *Larm:* `OpenSearchHealthIndicator`, kopierad från SM, blir `DOWN` när OpenSearch inte svarar eller när någon rad i
+   kön har `attempts ≥ 5`. Spring Boot Admin larmar då som i [§12.1]. Indikatorn ingår inte i `readiness`.
+
+4. *Radering direkt i databasen:* når inte kön ([beslut 25a]). Träffen filtreras bort när den laddas från databasen, och
+   dokumentet försvinner vid nästa reindexering. README beskriver att reindexering ska köras efter en sådan radering.
+
+**Reindexering**
+
+`POST /search/reindex` kör MassIndexer asynkront med `dropAndCreateSchemaOnStart` och svarar 202.
+
+- Den tar samma ShedLock-lås som relayn, så relayn pausar och kommer ikapp efteråt, och ombyggnaden kan aldrig skriva
+  över nyare data. Om låset redan är taget blir svaret 409. Låset tas med ShedLocks `KeepAliveLockProvider` och
+  `search.reindex.lock-at-most-for` (förval `PT5M`), som förlängs så länge ombyggnaden pågår. Dör podden under
+  ombyggnaden släpps låset inom fem minuter, men indexet är halvbyggt tills reindexeringen körs igen. README beskriver
+  det.
+- När ombyggnaden startar tas köns rader bort, eftersom MassIndexer läser allt från databasen. Det gäller även rader med
+  `attempts ≥ 5`, så `OpenSearchHealthIndicator` blir `UP` igen. Rader som läggs till under ombyggnaden ligger kvar.
+- En egen `MassIndexingFailureHandler` lägger varje kund som MassIndexer inte kan indexera i kön med `attempts = 5`, så
+  att `OpenSearchHealthIndicator` blir `DOWN` igen och relayn inte försöker med den. Kunden står kvar där tills felet
+  är rättat och den markeras på nytt.
+- Sökningen är tom tills ombyggnaden är klar, vilket tar några minuter.
+- Reindexering behövs när sökningen slås på första gången, efter en ändrad mappning och efter en radering direkt i
+  databasen. Efter en grundladdning kan den köras för att komma ikapp snabbare än relayn.
+- `SearchSchemaInitializer` och `SearchAvailability` kopieras från SM. Om sökningen är avstängd eller indexet inte går
+  att använda svarar endpointen 503.
+
+**Sök-endpoint:** `POST /{municipalityId}/customers/search?namespace=&page=&size=&sort=`, med `query` och `partyType` i
+kroppen ([beslut 46]).
+
+*Parametrar:*
+
+- `query`: `@NotBlank`, `@Size(max = 255)` och högst 10 ord, där ett ord är en följd av bokstäver och siffror
+  ([beslut 25b]). Fler ord ger 400.
+- `partyType`: valfri.
+- `namespace`: valfri, och kan anges högst 10 gånger ([§6]).
+- `size`: högst 100, som för andra listor. `page × size + size` får vara högst 10 000, annars blir svaret 400.
+- `sort`: tom, vilket ger relevans, sedan `name_sort` och sist `id`, eller `name`, som också slutar på `id`. Andra
+  värden ger 400.
+
+*Frågan:*
+
+- Filter på `municipalityId`, och på `partyType` om den anges.
+- En `must` med en bool av should-klausuler, där minst en ska matcha. Should-klausuler direkt bredvid ett filter är
+  valfria i OpenSearch, och då träffar varje sökning alla kunder i kommunen. SM gör likadant med
+  `.filter(…).must(query)`.
+  - en `simple_query_string` med AND och flaggorna `AND`, `OR`, `PHRASE`, `PRECEDENCE`, `WHITESPACE` och `ESCAPE`,
+    över namn, adress, `business`, `workplaces` och fälten för kontakter, engagemang, noteringar och etiketter, både
+    de globala och namespace-fälten. Alla fält står i samma klausul, så att AND gäller över dem ([beslut 25b]). Utan
+    negation, prefix och fuzzy söker `-x` på `x` och `anna~2` på `anna` och `2`, och `*` ensam matchar ingenting.
+  - en matchning av telefonnummer över de globala fälten och namespace-fälten för telefon, men bara när frågan består
+    av siffror, blanksteg och tecknen `+`, `-`, `(` och `)`, med minst en siffra
+  - en matchning av referenser över de globala fälten och namespace-fälten för referenser, men bara när frågan saknar
+    blanksteg, t.ex. `KC-23020004`
+
+  Ett telefonnummer i en fråga med andra ord matchar bara kontaktfälten, i det format numret har där ([beslut 25b]).
+
+- Med filtret är namespace-fälten de angivna namespacenas, t.ex. `contacts_ns_a`, `engagements_ns_a`, `notes_ns_a`,
+  `labels_ns_a`, `phones_ns_a` och `references_ns_a`, och klausulerna byggs med Hibernate Searchs DSL
+  (`simpleQueryString` och `match`). Andra namespaces fält ingår aldrig.
+
+- Utan filter ingår alla namespaces fält, med jokertecken i fältnamnet: `contacts_ns_*`, `engagements_ns_*`,
+  `notes_ns_*`, `labels_ns_*`, `phones_ns_*` och `references_ns_*`. Fälten från en fieldTemplate går inte att räkna
+  upp i förväg, så hela must-klausulen byggs då som ett native-predikat via `ElasticsearchExtension`: en
+  `simple_query_string` med alla fält i samma klausul, och en `multi_match` för telefon och referenser, eftersom
+  `match` inte tar jokertecken i fältnamn.
+
+- `failAfter(search.timeout)`.
+
+*Träffarna:*
+
+- Hibernate Search laddar träffarna från databasen.
+- En kund som har raderats ger ingen träff.
+
+*Svar:* `Page<CustomerSearchHit>` med `partyId`, `partyType`, `protectionLevel`, `classified`, `protectedNr`, `name`,
+`addresses[]` och `hasProtectedContacts`, med värdena från databasen ([§5.4]). `hasProtectedContacts` är sant när någon
+kontaktperson på kunden eller på kundens engagemang som omfattas av filtret, eller någon alls utan filter, har nivån
+`UNKNOWN`, `SECRECY_MARKING` eller `PROTECTED_REGISTRATION`, räknad som i [§5.3]. `UNVERIFIED` räknas inte
+([beslut 48]). En träff på en skyddad kontaktpersons namn visar därför att träffen rör en skyddad person, också när
+kunden själv är oskyddad. Nivåerna läses med en fråga för hela sidan.
+
+*Fel:* timeout ger 504. En OpenSearch som inte svarar, eller som svarar med 5xx, 429 eller ett `cluster_block`, ger
+503, som för relayn. Ett fel i frågans form, t.ex. för många delfrågor (`too_many_clauses` eller
+`too_many_nested_clauses`), ger 400 med en fast text och aldrig OpenSearchs meddelande, och loggas på WARN utan frågan.
+Med taken händer det i praktiken bara när indexet har fler namespaces än taket på delfrågor räcker till, eller för en
+fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3]).
+`simple_query_string` ger inga parsfel.
+
+*Loggning:* frågesträngen loggas aldrig.
+
+[§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
+[§5.1]: 05-synlighet-och-kunddata.md#51-synlighet-per-namespace
+[§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
+[§6.2]: #62-kundsökning-opensearch
+[§7.1]: 07-integrationer.md#71-uppslag-av-partyid
+[§7.2]: 07-integrationer.md#72-citizen-och-legalentity
+[§8.2]: 08-teknisk-logg.md#82-radering-av-den-tekniska-loggen
+[§12.1]: 12-drift.md#121-larm-för-dead-letter-köer
+[beslut 25]: 00-beslutslogg.md#beslut-25-fritextsökning-med-hibernate-search-och-en-indexeringskö
+[beslut 25a]: 00-beslutslogg.md#beslut-25a-ingen-databastrigger-för-raderingar-i-sökindexet
+[beslut 25b]: 00-beslutslogg.md#beslut-25b-begränsad-frågesyntax-och-kontaktfält-per-namespace
+[beslut 30]: 00-beslutslogg.md#beslut-30-de-administrativa-endpoints-ligger-i-samma-api
+[beslut 38]: 00-beslutslogg.md#beslut-38-egen-opensearch-container-per-miljö
+[beslut 39]: 00-beslutslogg.md#beslut-39-vad-som-är-sökbart
+[beslut 40]: 00-beslutslogg.md#beslut-40-sökindexets-relay-körs-efter-commit-och-var-10e-sekund
+[beslut 46]: 00-beslutslogg.md#beslut-46-sökfrågan-skickas-i-kroppen
+[§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
+[§3.6]: 03-meddelanden.md#36-kundradering
+[§12]: 12-drift.md
+[§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
+[§5.2]: 05-synlighet-och-kunddata.md#52-namn-och-adress
+[§4.3]: 04-datamodell.md#43-tabellerna
+[§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
+[§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter
+[beslut 61]: 00-beslutslogg.md#beslut-61-noteringar-ändras-med-optimistisk-låsning
+[§8.1]: 08-teknisk-logg.md#81-utfall-i-den-tekniska-loggen
+[§6]: #6-rest-api
+[beslut 48]: 00-beslutslogg.md#beslut-48-okänd-skyddsstatus-när-citizen-inte-svarar
+[§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
+[§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
+[§13.3]: 13-risker-och-oppna-fragor.md#133-risker
+
