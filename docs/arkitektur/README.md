@@ -8,7 +8,7 @@ Dokumentationen beskriver lösningen i party-overview och de ändringar som publ
 contract, Casedata och ContactSettings) behöver göra. All utveckling ska utgå från den. [§14] delar upp arbetet i
 uppgifter med acceptanskriterier som kan klistras in i Jira.
 
-**Status:** fastställd design, version 1.7 (2026-11-30). Det gemensamma meddelandeformatet definieras av records i
+**Status:** fastställd design, version 1.8 (2026-11-30). Det gemensamma meddelandeformatet definieras av records i
 party-overview ([§3.1]).
 
 ## Innehåll
@@ -27,7 +27,7 @@ party-overview ([§3.1]).
 | 9  | [Kodstruktur och konventioner](09-kodstruktur.md)                       | Paketstruktur och kodkonventioner                                                                                                   |
 | 10 | [Teststrategi](10-teststrategi.md)                                      | Vad varje testnivå täcker                                                                                                           |
 | 11 | [Publicerarna](11-publicerare.md)                                       | Gemensamma krav och ändringarna i SupportManagement, party-assets, contract, Casedata och ContactSettings                           |
-| 12 | [Drift och konfiguration](12-drift.md)                                  | Konfiguration, driftsättning och larm för dead letter-köer                                                                          |
+| 12 | [Drift och konfiguration](12-drift.md)                                  | Konfiguration, driftsättning och larm för dead letter-köer och oklassade partsroller                                                |
 | 13 | [Risker och öppna frågor](13-risker-och-oppna-fragor.md)                | Öppna frågor, förutsättningar före driftsättning och risker                                                                         |
 | 14 | [Uppgifter att bygga](14-uppgifter.md)                                  | Uppgifterna att bygga, med acceptanskriterier                                                                                       |
 

@@ -23,7 +23,7 @@ se.sundsvall.partyoverview
 │  ├─ mapper/
 │  └─ model/                    ObjectChange, PartyChange, Activity
 ├─ integration/
-│  ├─ db/                       repositories
+│  ├─ db/                       repositories, UnclassifiedRoleHealthIndicator (§12.2)
 │  │  ├─ model/                 entiteter, AbstractHistoryEntity, enums
 │  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
 │  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (källa → kö),

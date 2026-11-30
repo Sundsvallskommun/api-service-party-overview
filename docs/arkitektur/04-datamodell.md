@@ -39,6 +39,7 @@ erDiagram
     party_role {
         string municipality_id
         string source
+        string namespace
         string role
     }
     registry_person {
@@ -506,16 +507,23 @@ och manuell radering på datum ([§8.2]).
 **`party_role`**: konfiguration av partsrollerna, som avgör vem i ett meddelande som blir kund och vem som blir
 kontaktperson ([§5.3], [beslut 15]).
 
-|         Kolumn          |            Typ            | Null |                  Anmärkning                  |
-|-------------------------|---------------------------|------|----------------------------------------------|
-| `id`                    | varchar(36)               | nej  |                                              |
-| `municipality_id`       | varchar(8)                | nej  |                                              |
-| `source`                | varchar(64)               | nej  |                                              |
-| `role`                  | varchar(64)               | nej  | Källans rollkod                              |
-| `classification`        | varchar(32)               | nej  | `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED` |
-| `created`, `created_by` | datetime(6), varchar(255) | nej  |                                              |
+|      Kolumn       |     Typ      | Null |                                       Anmärkning                                       |
+|-------------------|--------------|------|----------------------------------------------------------------------------------------|
+| `id`              | varchar(36)  | nej  |                                                                                        |
+| `municipality_id` | varchar(8)   | nej  |                                                                                        |
+| `source`          | varchar(64)  | nej  |                                                                                        |
+| `namespace`       | varchar(32)  | ja   | null betyder källans alla namespaces                                                   |
+| `role`            | varchar(64)  | nej  | Källans rollkod, trimmad. Den tomma rollen `""` gäller parter utan roller ([§5.3]).    |
+| `namespace_key`   | varchar(32)  | ja   | Genererad: `coalesce(namespace, '')`, `persistent`. Aldrig null.                       |
+| `role_key`        | varchar(64)  | ja   | Genererad: `lower(role)`, `persistent`, med kollationen `utf8mb4_bin`. Aldrig null.    |
+| `classification`  | varchar(32)  | nej  | `CUSTOMER`, `CONTACT_PERSON`, `IGNORED` eller `UNCLASSIFIED`                           |
+| `created`         | datetime(6)  | nej  |                                                                                        |
+| `created_by`      | varchar(255) | ja   | Från `X-Sent-By`. null för en roll som meddelandeflödet har sparat som `UNCLASSIFIED`. |
 
-Index: `uq_party_role_municipality_id_source_role`.
+Index: `uq_party_role_municipality_id_source_namespace_key_role_key (municipality_id, source, namespace_key, role_key)`,
+en klassning per kommun, källa, namespace och roll utan hänsyn till stora och små bokstäver, som i SupportManagement.
+Nyckeln har `namespace_key` och inte `namespace`, eftersom MariaDB räknar varje null som ett eget värde i en unik
+nyckel. `namespace_key` och `role_key` mappas i `PartyRoleEntity` som i `LabelEntity`.
 
 **`search_index_queue`**: kunder som ska indexeras om eller tas bort ur sökindexet ([§6.2]). Tabellen har ingen FK, så
 att en raderad kund finns kvar i kön tills den har tagits bort ur indexet.

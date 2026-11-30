@@ -15,11 +15,12 @@ Del av [arkitekturen för party-overview](README.md).
    databasen, eftersom varje FK under `customer` har `on delete cascade`. Undantagen saknar FK. Den tekniska loggen
    raderas för sig ([§8.2]), och sökindexets kö töms av relayn ([§6.2]). Versionsregistrets rader för `CUSTOMER` raderas
    med kunden ([§3.6]), och dess övriga rader innehåller inga kunduppgifter ([§4.3]). Tjänsten raderar personens
-   kontaktrader hos andra kunder via `party_id` ([§5.3]). Vid en radering direkt i databasen raderas undantagen för sig,
-   och README beskriver hur. `registry_person` hör inte till någon kund och rensas av den nattliga kontrollen ([§5.4]).
-   `contact_setting` hör inte heller till någon kund. Raden följer ContactSettings och raderas också när personen
-   raderas med `CUSTOMER DELETE` eller via REST ([§5.6]). Etiketterna i `label` hör
-   inte heller till någon kund. Kundens referenser till dem i `customer_label` raderas med kunden och med etiketten
+   kontaktrader hos andra kunder via `party_id` ([§5.3]). `registry_person` hör inte till någon kund och rensas av den
+   nattliga kontrollen ([§5.4]). `contact_setting` hör inte heller till någon kund. Raden följer ContactSettings och
+   raderas också när personen raderas med `CUSTOMER DELETE` eller via REST ([§5.6]). Vid en radering direkt i databasen
+   raderas personens rader i den tekniska loggen, i versionsregistret för `CUSTOMER`, som kontaktrad hos andra kunder
+   och i `contact_setting` för sig, på partyId, och README beskriver hur. Etiketterna i `label` hör inte heller till
+   någon kund. Kundens referenser till dem i `customer_label` raderas med kunden och med etiketten
    ([§5.7]).
 5. **Spårbarhet.** Varje tabell har `created`, och de tabeller vars rader ändras har också `modified`, så att kandidater
    för gallring kan väljas ut. Undantagen är kanaltabellerna, vars rader raderas med sin förälder, och ramverkens

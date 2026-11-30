@@ -58,21 +58,39 @@ En kund kan ha flera adresser, var och en med en typ ([beslut 57]):
 ## 5.3 Kunder, kontaktpersoner och kontaktuppgifter
 
 Varje part i ett meddelande klassas efter sina roller, med partsrollerna i `party_role` för (kommun, källa)
-([beslut 15]). Parter med samma partyId slås först ihop, efter mappningen av legalId, och klassas på sina sammanlagda
-roller. En part vars legalId inte går att mappa hoppas över, också när den har en kontaktroll ([§3.7]). Den första
-raden som stämmer gäller:
+([beslut 15]). legalId mappas för varje part utom de vars roller alla är `IGNORED` ([§3.3]). Parter med samma partyId
+slås sedan ihop och klassas på sina sammanlagda roller. En part vars legalId inte går att mappa hoppas över, också när
+den har en kontaktroll ([§3.7]).
+
+- Rollerna jämförs utan hänsyn till skiftläge, som i SupportManagement.
+- En roll slås först upp med objektets namespace och sedan utan namespace. En klassning utan namespace gäller källans
+  alla namespaces ([§4.3]).
+- En part utan roller har den tomma rollen `""`, så att källan kan klassa parter utan roller.
+
+Den första raden som stämmer gäller:
 
 |                                                Partens roller                                                 |                                                                                             Resultat                                                                                             |
 |---------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Minst en roll är `CUSTOMER`, och parten har partyId eller ett legalId som går att mappa                       | **Kund**, med engagemang, också när parten har en kontaktroll                                                                                                                                    |
 | Ingen roll är `CUSTOMER`, minst en roll saknas i `party_role`, och parten har redan ett engagemang i objektet | Engagemanget står kvar oförändrat, med sin historik, tills rollen har klassats. WARN loggas.                                                                                                     |
 | Minst en roll är `CONTACT_PERSON`                                                                             | **Kontaktperson** i objektet, på objektets engagemang hos varje kund, både privatkunder och företag. Blir aldrig själv kund och syns aldrig på kunden. Har objektet ingen kund ignoreras parten. |
-| Övrigt, också en part utan roller                                                                             | Ignoreras                                                                                                                                                                                        |
+| Övrigt                                                                                                        | Ignoreras                                                                                                                                                                                        |
 
-En roll som inte finns i `party_role` loggas på WARN med källan och rollkoden, men utan partyId, och likaså en part
-utan roller. En roll som ska ignoreras konfigureras som `IGNORED` och ger ingen WARN. Bara en uttrycklig klassning,
-också `IGNORED`, tar bort ett befintligt engagemang. I `CUSTOMER`-meddelanden är parten alltid kunden, oavsett roller
-([§3.5]), och `CONTACT_SETTING`-meddelanden klassas inte alls ([§5.6]).
+En roll som ska ignoreras konfigureras som `IGNORED`. Bara en uttrycklig klassning, också `IGNORED`, tar bort ett
+befintligt engagemang. I `CUSTOMER`-meddelanden är parten alltid kunden, oavsett roller ([§3.5]), och
+`CONTACT_SETTING`-meddelanden klassas inte alls ([§5.6]).
+
+**Roller som saknas.** En roll som varken har en klassning för objektets namespace eller utan namespace:
+
+- loggas på WARN med källan och rollkoden, men utan partyId
+- sparas i `party_role` med `classification = UNCLASSIFIED`, objektets namespace och `created_by` null. Det görs med
+  IODKU i en egen transaktion efter klassningen, och en rad som redan finns lämnas orörd.
+- larmar via `UnclassifiedRoleHealthIndicator` tills den har klassats ([§12.2])
+
+`UNCLASSIFIED` räknas som att rollen saknas. Ett `PUT` av källans roller ersätter också de raderna, och en roll som
+fortfarande saknas sparas på nytt nästa gång den förekommer ([§6.1]). Medan rollen saknas står ett befintligt
+engagemang kvar oförändrat. Aktiviteterna i meddelandena under tiden skrivs aldrig, ett nytt skydd från källan gäller
+inte, och kontaktpersoner som har tagits bort i källan står kvar ([§13.3]).
 
 För varje kunds engagemangsrad ersätts kontaktuppgifterna (`contact` med `engagement_id` = raden) med:
 
@@ -384,7 +402,7 @@ företagsregister ([beslut 58]). Profilen syns för alla namespaces, som kundens
 | Registrerad e-post och telefon                                                                                                                  | `eMail`, `phoneNumber`                                                       | `email`, `phone_number`                                                                  |
 | Arbetsställen: CFAR-nummer, namn, om det är huvudarbetsstället, postadress och besöksadress, telefon, storleksklass för anställda och SNI-koder | `workplaces[]`                                                               | `enterprise_workplace`, `enterprise_workplace_address`, `enterprise_workplace_sni_code`  |
 | SNI-kodernas sökväg, från avdelningen till koden (se nedan)                                                                                     | kommer med F3                                                                | `sni_classification`                                                                     |
-| Funktionärer, t.ex. styrelseledamöter, firmatecknare och revisorer: namn och funktion                                                           | `officers[]`                                                                 | kontaktpersoner i `contact` med `source = LEGAL_ENTITY` (se nedan)                       |
+| Funktionärer, t.ex. styrelseledamöter, firmatecknare och revisorer: namn och funktion                                                           | `engagements[]` från engagemangsanropet ([§7.2])                             | kontaktpersoner i `contact` med `source = LEGAL_ENTITY` (se nedan)                       |
 
 Antalet anställda finns bara som storleksklass, t.ex. "200–499 anställda", eftersom SCB sekretesskyddar det exakta
 antalet.
@@ -443,27 +461,33 @@ upp på samma sätt.
 Arbetsställenas adresser mappas som företagets ([§7.2]). Arbetsställena läses sidvis med en egen endpoint, med
 huvudarbetsstället först ([§6.1]).
 
-**Funktionärer** ([beslut 70]). Varje funktionär i `officers` blir en kontaktperson på företagskunden, och de visas i
-kundens `contactPersons[]` ([§5.3]).
+**Funktionärer** ([beslut 70]). Funktionärerna hämtas med LegalEntitys engagemangsanrop varje gång profilen hämtas, med
+organisationsnumret från anropet för företaget ([§7.2]). Varje post i svarets `engagements[]` blir en kontaktperson på
+företagskunden, och de visas i kundens `contactPersons[]` ([§5.3]).
 
 - Raden i `contact` har `source = LEGAL_ENTITY`, `contact_type = CONTACT_PERSON`, inget `engagement_id` och inget
-  namespace. Den har funktionärens namn och funktion som roll.
-- Personnumret slås upp till partyId via Citizen, och ett organisationsnummer, t.ex. för ett revisionsbolag, via
-  LegalEntity ([§7.1]). Numret sparas aldrig. `registry_party_id`, `fallback_protection` och raden i `registry_person`
-  sätts som för andra kontaktpersoner, och skyddsnivån räknas fram på samma sätt.
-- Ett nummer som inte finns ger en kontaktperson utan partyId, med `UNVERIFIED`.
-- Svarar Citizen eller LegalEntity inte, svarar 5xx, 429 eller 408, eller har öppen circuit breaker när numren slås
-  upp, skrivs ingen profil den gången. En ny företagskund skapas då utan profil, i meddelandeflödet utan omförsök och
-  via REST utan 503, och den nattliga kontrollen hämtar profilen ([§3.7]). Ett meddelande från ändringskön görs om, som
-  när LegalEntity inte svarar.
+  namespace. Namnet är postens `name`, och rollen är beskrivningarna i `relations[]`, i LegalEntitys ordning och med
+  kommatecken emellan.
+- Numret i `identity.code` är ett personnummer, som slås upp till partyId via Citizen, eller ett organisationsnummer,
+  t.ex. för ett revisionsbolag, som slås upp via LegalEntity ([§7.1]). `identity.type` avgör vilket. Numret sparas
+  aldrig. `registry_party_id`, `fallback_protection` och raden i `registry_person` sätts som för andra kontaktpersoner,
+  och skyddsnivån räknas fram på samma sätt.
+- Ett nummer som inte finns, och ett okänt värde i `identity.type`, ger en kontaktperson utan partyId, med `UNVERIFIED`.
+- 404 från engagemangsanropet ger en profil utan funktionärer. Anropet görs inte för en enskild firma, och dess profil
+  har inga funktionärer.
+- Svarar Citizen eller LegalEntity inte, svarar 5xx, 429 eller 408, eller har öppen circuit breaker när funktionärerna
+  hämtas eller deras nummer slås upp, skrivs ingen profil den gången. En ny företagskund skapas då utan profil, i
+  meddelandeflödet utan omförsök och via REST utan 503, och den nattliga kontrollen hämtar profilen ([§3.7]). Ett
+  meddelande från ändringskön görs om, som när LegalEntity inte svarar.
 - Funktionärerna ersätts som helhet när profilen skrivs. En funktionärs rad raderas bara när personen raderas med
   `CUSTOMER DELETE` eller via REST, inte vid en automatisk radering, och kommer då tillbaka nästa gång profilen ändras
   ([§3.6]).
-- Vilka fält i `officers` som ger namn, funktion och nummer verifieras i C3.
+- Vad `identity.code`, `identity.type` och `relations[]` innehåller verifieras i C3 ([§13.1]).
 
 **Det som inte sparas:**
 
 - `fullSignatureDescription`, som är fritext med namn och personnummer
+- `officers`, som är fritext med funktionärernas namn
 - aktiekapital, antal aktier, valuta och räkenskapsår
 - kommun och län i adresserna, utöver orten
 - `organizationNumber`, eftersom kunden identifieras med partyId:t ([§5.4])
@@ -667,4 +691,5 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [beslut 25a]: 00-beslutslogg.md#beslut-25a-ingen-databastrigger-för-raderingar-i-sökindexet
 [§5.7]: #57-etiketter
+[§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 

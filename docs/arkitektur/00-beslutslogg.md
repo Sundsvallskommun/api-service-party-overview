@@ -161,6 +161,11 @@ källa och roll via REST: `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED` ([§5.3])
 - En part med en kontaktroll blir kontaktperson i objektet. Den visas på objektets engagemang hos varje kund, både
   privatkunder och företag, men aldrig på kunden, och blir aldrig själv kund.
 - En part utan någon av dem ignoreras. En roll som saknas i konfigurationen loggas på WARN.
+- Rollerna jämförs utan hänsyn till skiftläge. En klassning gäller ett namespace, eller källans alla namespaces när den
+  saknar namespace, och en klassning för objektets namespace går före.
+- En part utan roller klassas med den tomma rollen `""`.
+- En roll som saknas sparas med klassningen `UNCLASSIFIED`, och en hälsoindikator larmar tills den har klassats
+  ([§12.2]).
 
 Kundens egna kontaktpersoner är ett företags funktionärer från LegalEntity och de som läggs till via REST ([beslut 65],
 [beslut 70]).
@@ -172,12 +177,20 @@ Kundens egna kontaktpersoner är ett företags funktionärer från LegalEntity o
 - Att en kontaktperson i ett objekt också blir kontaktperson på kunden.
 - Att kontaktpersoner bara gäller företagskunder.
 - En lista i `application.yml`.
+- Partsroller utan namespace.
+- Att en part utan roller alltid ignoreras.
+- Ett mätvärde för roller som saknas.
 
 **Skäl:** Kunden är den som objektet gäller, och det är säkrare att ange vem det är än undantagen. En roll som saknas
-ger då en uppgift som saknas och en WARN, inte en kund med uppgifter som sparas och blir sökbara. En kontaktperson i ett
-ärende är kontakt för just det ärendet, oavsett om kunden är en person eller ett företag. I SupportManagement är
+ger då en uppgift som saknas och ett larm, inte en kund med uppgifter som sparas och blir sökbara. En kontaktperson i
+ett ärende är kontakt för just det ärendet, oavsett om kunden är en person eller ett företag. I SupportManagement är
 rollerna metadata per namespace utan uppgift om vad de betyder, så publiceraren kan inte klassa dem, och en ny roll ska
-inte kräva en deploy. Med `IGNORED` ger en känd roll som inte ska med ingen WARN, så WARN visar bara roller som saknas.
+inte kräva en deploy. Med `IGNORED` ger en känd roll som inte ska med inget larm, så larmet visar bara roller som
+saknas. I SupportManagement är rollen dessutom fritext när namespacet saknar rollvalidering, vilket är förvalet. En tom
+roll godkänns alltid, rollnamnen är unika bara inom ett namespace och de jämförs utan hänsyn till skiftläge. Samma namn
+kan alltså betyda olika saker i olika namespaces, och i ett namespace utan roller skulle annars ingen part bli kund.
+Medan en roll saknas står objektets engagemang still, så det måste märkas. dept44 exporterar inga mätvärden, men
+hälsoindikatorerna notifierar redan Slack via Spring Boot Admin ([§12.1]).
 
 ## Beslut 16: Personnummer och organisationsnummer mappas till partyId
 
@@ -426,7 +439,8 @@ Partsrollerna sätts via REST vid driftsättning, för varje källa ([§12]):
 - Casedata: `APPLICANT` och `FELLOW_APPLICANT` som kundroller och `CONTACT_PERSON` som kontaktroll. Övriga roller i
   `SBK_MEX` klassas utifrån produktionens data.
 - party-assets: `OWNER` som kundroll ([§11.3])
-- SupportManagement: de roller som produktionens metadata visar, klassade tillsammans med verksamheterna
+- SupportManagement: de roller som stakeholders har i produktionen, per namespace och också den tomma rollen, klassade
+  tillsammans med verksamheterna (T5)
 
 **Valdes bort:** Att lägga in startvärdena i en Flyway-migrering.
 
@@ -579,7 +593,7 @@ Ett meddelande som skapar en kund eller skriver en kontaktperson tillämpas äve
 svarar, svarar 5xx, har en öppen circuit breaker eller saknar en post för personen. Kunden eller kontaktpersonen får då
 skyddsstatusen `UNKNOWN`, som ska hanteras som skyddad tills den nattliga kontrollen har fått svar ([§5.4]). När en
 notering eller en kontaktperson från REST skapar kunden, och partytypen eller partyId:t inte går att avgöra, blir
-svaret i stället 503 ([§7.2]). Skyddsstatus och funktionärernas nummer ger aldrig 503. Vid 401 dead-letteras
+svaret i stället 503 ([§7.2]). Skyddsstatus, funktionärerna och deras nummer ger aldrig 503. Vid 401 dead-letteras
 meddelandet, eftersom det är ett konfigurationsfel. README, javadoc och OpenAPI-specen beskriver värdet.
 
 En kontaktperson som inte kan kontrolleras alls, för att den saknar id eller för att det inte går att avgöra om ett
@@ -921,8 +935,10 @@ blivit tom på något annat sätt.
 
 ## Beslut 70: Ett företags funktionärer blir kontaktpersoner
 
-När ett företags profil skrivs blir varje funktionär i LegalEntitys `officers`, t.ex. styrelseledamöter, firmatecknare
-och revisorer, en kontaktperson på företagskunden, med namn och funktion ([§5.5]). Funktionärens personnummer, eller
+När ett företags profil skrivs blir varje funktionär, t.ex. styrelseledamöter, firmatecknare och revisorer, en
+kontaktperson på företagskunden, med namn och funktion ([§5.5]). Funktionärerna hämtas med LegalEntitys
+engagemangsanrop, `GET /{municipalityId}/engagements/organization/{organizationNumber}`, som ger en post per funktionär
+med namn, nummer och funktioner ([§7.2]). Anropet görs inte för en enskild firma. Funktionärens personnummer, eller
 organisationsnummer för t.ex. ett revisionsbolag, slås upp till partyId och sparas aldrig. Skyddet kontrolleras som för
 andra kontaktpersoner ([beslut 52]). Funktionärerna ersätts som helhet med profilen och är globala. En funktionärs rad
 tas bara bort när personen raderas med `CUSTOMER DELETE` eller via REST, som en kontaktperson från REST.
@@ -932,11 +948,14 @@ tas bara bort när personen raderas med `CUSTOMER DELETE` eller via REST, som en
 - Att inte spara funktionärerna.
 - Att visa kontaktpersonerna från kundens objekt på kunden ([beslut 22]).
 - Att ta bort en funktionärs rad också när personen raderas automatiskt.
+- Att läsa funktionärerna ur `officers` i LegalEntitys svar för företaget.
 
 **Skäl:** Kundens kontaktpersoner ska vara de som företräder kunden, inte alla som förekommer i dess ärenden.
 Funktionärerna företräder företaget enligt Bolagsverket och hålls aktuella med profilen. Numret behövs bara för
 uppslaget av partyId, och med partyId fungerar skyddet och raderingen av en person som för andra kontaktpersoner.
-Profilen skrivs bara om när den har ändrats, så en rad som togs bort automatiskt skulle inte komma tillbaka.
+Profilen skrivs bara om när den har ändrats, så en rad som togs bort automatiskt skulle inte komma tillbaka. `officers`
+är en fritextsträng med namn, utan nummer och funktion, så den räcker inte för uppslaget. Engagemangsanropet kostar ett
+anrop till per profil. En enskild firma företräds av ägaren, som redan är firmans `registry_party_id` ([beslut 54]).
 
 ## Beslut 71: Kontaktinställningarna sparas för alla med partyId
 
@@ -1144,4 +1163,5 @@ kostar vid varje skrivning, och gallringens frågor är inte kända än.
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
 [§8.1]: 08-teknisk-logg.md#81-utfall-i-den-tekniska-loggen
 [§3.4]: 03-meddelanden.md#34-versionsmatrisen
+[§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 

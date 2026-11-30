@@ -12,6 +12,7 @@ Del av [arkitekturen för party-overview](README.md).
 | 4 | Kan LegalEntity ge företagets egna SNI-koder, rangordnade som i SCB:s företagsregister?                                                                                                                                                                                                               | Fråga LegalEntitys förvaltare. Tills dess räknas koderna fram ur arbetsställenas ([§5.5]).                                                                                                                                                                                                                                                                                   |
 | 5 | Kan LegalEntity ge varje SNI-kods sökväg, med kod och namn för varje nivå från avdelningen till koden (F3)? Ger LegalEntity koderna i SNI 2025, som gäller sedan december 2025?                                                                                                                       | Fråga LegalEntitys förvaltare, tillsammans med fråga 4. Tills dess har alla koder en tom sökväg ([§5.5]), och C18 kan inte avslutas. Trädet följer den version som LegalEntity ger ([beslut 72]).                                                                                                                                                                            |
 | 6 | Vilka uppgifter om kunderna ska gallras, och efter hur lång tid?                                                                                                                                                                                                                                      | Inga kunduppgifter gallras på ålder. Alla tabeller har `created`, och de vars rader ändras också `modified`, så att kandidaterna kan väljas ut när reglerna finns ([beslut 77]). Den tekniska loggen gallras efter sin lagringstid ([beslut 60]).                                                                                                                            |
+| 7 | Vad innehåller `identity.code`, `identity.type` och `relations[]` i LegalEntitys engagemangsanrop, `GET /{municipalityId}/engagements/organization/{organizationNumber}`? Funktionärerna hämtas därifrån, eftersom `officers` i svaret för företaget är fritext ([beslut 70]).                        | C3 verifierar det i testmiljön. Är `identity.code` inte funktionärens personnummer eller organisationsnummer tas [beslut 70] upp igen innan C3 görs klar ([§5.5]).                                                                                                                                                                                                           |
 
 ## 13.2 Förutsättningar före driftsättning
 
@@ -52,7 +53,8 @@ Del av [arkitekturen för party-overview](README.md).
 
   **Hantering:** Prefetch 1 och 10–20 ms per meddelande ger 50–100 meddelanden/s, så grundladdningen tar 2–5 timmar. Det
   blir långsammare när nya privatkunder kräver ett Citizen-anrop, och när nya företagskunder kräver anrop till
-  LegalEntity för profilen, uppslag av funktionärernas nummer och Citizen-anrop för deras skydd ([§3.3]).
+  LegalEntity för profilen och funktionärerna, uppslag av funktionärernas nummer och Citizen-anrop för deras skydd
+  ([§3.3]).
   Grundladdningen körs utanför kontorstid, och tiden mäts i test först, med företagskunder. Casedata (cirka 5 000) tar
   några minuter.
 
@@ -197,12 +199,15 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** Dokumenterat ([§5.3]). En grundladdning från källan räknar om allt.
 
 - En roll som saknas i partsrollerna gör att parten ignoreras. Är det en kundroll får en ny kund inte engagemanget, och
-  ett nytt objekt där ingen part har en kundroll syns inte alls. Det gäller särskilt SupportManagement, där
-  verksamheterna kan lägga till nya roller ([beslut 15]).
+  ett nytt objekt där ingen part har en kundroll syns inte alls. Ett befintligt engagemang står kvar oförändrat, så
+  aktiviteterna i meddelandena under tiden skrivs aldrig, ett nytt skydd från källan gäller inte och kontaktpersoner
+  som har tagits bort i källan står kvar. En grundladdning skickar inga aktiviteter, så den historiken kommer aldrig
+  tillbaka. Det gäller särskilt SupportManagement, där rollen är fritext i namespaces utan rollvalidering och
+  verksamheterna kan börja använda nya roller ([beslut 15]).
 
-  **Hantering:** Varje roll som saknas loggas på WARN med källan och rollkoden. Ett befintligt engagemang står kvar
-  oförändrat med sin historik ([§5.3]). När rollen har lagts till räknas objektet om vid nästa ändring i källan eller
-  vid en grundladdning.
+  **Hantering:** Varje roll som saknas sparas som `UNCLASSIFIED`, och `UnclassifiedRoleHealthIndicator` larmar till
+  Slack tills den har klassats ([§12.2]). T5 klassar rollerna som finns i produktionen innan lyssnarna slås på. När
+  rollen har klassats räknas objektet om vid nästa ändring i källan eller vid en grundladdning ([§5.3]).
 
 - En kontaktperson i en privatpersons ärende, t.ex. en anhörig eller ett ombud, sparas och är sökbar. En sökning på
   kontaktpersonens namn ger den kund vars ärende personen är kontaktperson i ([beslut 15]).
@@ -248,7 +253,8 @@ Del av [arkitekturen för party-overview](README.md).
 
   **Hantering:** Dead letter-kön larmar ([§12.1]), och meddelandet kan flyttas tillbaka när LegalEntity svarar igen.
   `fetched` visar hur gammal profilen är. Utan kön hämtas ungefär en trettiondel av företagskunderna om varje natt,
-  spritt på kundens id också efter en grundladdning, och belastningen på LegalEntity stäms av med dess förvaltare.
+  spritt på kundens id också efter en grundladdning. Varje profil utom en enskild firmas kräver två anrop till
+  LegalEntity, för företaget och för funktionärerna, och belastningen stäms av med LegalEntitys förvaltare.
 
 - Ändringskön innehåller alla företag och personer, och det mesta berör inte party-overview.
 
@@ -288,10 +294,12 @@ Del av [arkitekturen för party-overview](README.md).
 
   **Hantering:** Accepteras. SNI byter version sällan, och kodens eget namn på arbetsstället följer alltid profilen.
 
-- LegalEntitys svar innehåller personnummer och namn på företagets funktionärer.
+- LegalEntitys svar innehåller personnummer och namn på företagets funktionärer, både i svaret för företaget och i
+  engagemangsanropet.
 
-  **Hantering:** Funktionärerna blir kontaktpersoner med partyId, och numren slås upp och kastas utan att sparas eller
-  loggas ([beslut 70], [§7.2]). `fullSignatureDescription` mappas aldrig. C3 verifierar det.
+  **Hantering:** Funktionärerna från engagemangsanropet blir kontaktpersoner med partyId, och numren slås upp och kastas
+  utan att sparas eller loggas ([beslut 70], [§7.2]). `fullSignatureDescription` och `officers` mappas aldrig. C3
+  verifierar det.
 
 - Etiketternas namn är fritext som verksamheterna själva skriver, och en etikett på en kund är en uppgift om kunden. En
   etikett som "Hotfull" kan vara en känslig bedömning av en person. Alla som kan anropa API:t ser kundens etiketter,
@@ -373,4 +381,5 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 29]: 00-beslutslogg.md#beslut-29-den-tekniska-loggen-raderas-inte-automatiskt-vid-gdpr-radering
 [beslut 59]: 00-beslutslogg.md#beslut-59-ändringskön-uppdaterar-företagsprofilen-och-kontrollerar-personers-skydd
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
+[§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 

@@ -113,7 +113,8 @@ Del av [arkitekturen för party-overview](README.md).
   `externalIdType` är fritext per namespace, med värden som `PRIVATE`, `ENTERPRISE`, `EMPLOYEE` och `ADMINISTRATOR`.
   Bara `PRIVATE` och `ENTERPRISE` mappas, utan hänsyn till skiftläge. Stakeholders med `EMPLOYEE` eller `ADMINISTRATOR`
   skickas inte, som handläggarna i Casedata. De kan ändå aldrig bli kunder, och deras uppgifter ska inte gå över kön.
-  Andra typer skickas utan id ([§11.1]). `role`, namn, adress och `contactChannels` följer med. Adressen skickas som
+  Andra typer skickas utan id ([§11.1]). `role` följer med som partens enda roll, trimmad, och en tom roll ger en part
+  utan roller ([§5.3]). Namn, adress och `contactChannels` följer också med. Adressen skickas som
   `POSTAL_ADDRESS`, med `address` som `street` och `zipCode` som `postalCode`. Kanaltypen är fritext i SM och mappas
   utan hänsyn till skiftläge: `EMAIL` blir `EMAIL`, och `PHONE` och `SMS` blir `PHONE` ([§11.1]). Stakeholders utan
   partyId skickas med, eftersom de kan vara kontaktpersoner. `parameters` skickas aldrig.

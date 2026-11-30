@@ -25,7 +25,7 @@ integration:
     url: …
 logbook:
   excluded:
-    paths: "**/guid"             # LegalEntitys uppslag med organisationsnumret i URL:en (§7.1)
+    paths: "**/guid,**/engagements/organization/*" # LegalEntitys anrop med organisationsnumret i URL:en (§7.1, §7.2)
 technical-log:
   retention: P5Y                 # gallring (§8.2), bestäms med arkivfunktionen och dataskyddsombudet
   delete-batch-size: 1000
@@ -121,12 +121,13 @@ resilience4j:
   `REST`, eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]).
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT` och
   `CASE_DATA` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
-  `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund, och
-  varje part loggas på WARN.
-- I SupportManagement är rollerna metadata per namespace, och `CONTACT_PERSON` finns inte i SM:s testdata. Vilka roller
-  som är kundroller och kontaktroller i SM, och vilka som ska ignoreras, tas fram ur produktionens metadata tillsammans
-  med verksamheterna innan rollerna sätts. Detsamma gäller Casedatas övriga roller i `SBK_MEX`. Det görs i T5
-  ([§13.2]).
+  `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund. Varje
+  part loggas på WARN, och varje roll sparas som `UNCLASSIFIED`, så att `UnclassifiedRoleHealthIndicator` larmar
+  ([§12.2]).
+- I SupportManagement är rollerna fritext per namespace, om inte namespacet har rollvalidering, och en tom roll godkänns
+  alltid. `CONTACT_PERSON` finns inte i SM:s testdata. Vilka roller som är kundroller och kontaktroller i SM, och vilka
+  som ska ignoreras, tas fram ur rollerna på produktionens stakeholders tillsammans med verksamheterna innan rollerna
+  sätts. Detsamma gäller Casedatas övriga roller i `SBK_MEX`. Det görs i T5 ([§13.2]).
 - dept44:s PII-maskning är påslagen med alla kategorier, även `uuid`. Den maskar personnummer, telefonnummer, e-post och
   UUID:n i loggradernas meddelanden, payload-loggen inräknad, men inte i stacktraces. Därför får inga undantag ha
   personuppgifter i sina meddelanden ([§7.1]). Meddelande-id och request-id är också UUID:n och maskeras i
@@ -149,6 +150,17 @@ resilience4j:
 - Hur dead letters hanteras står i README: läs dem och åtgärda orsaken. Flytta sedan tillbaka meddelandena till
   källkön, t.ex. med RabbitMQ Management ("Move messages") eller en shovel. Meddelanden som inte ska behandlas raderas.
 
+## 12.2 Larm för oklassade partsroller
+
+- `UnclassifiedRoleHealthIndicator` räknar raderna i `party_role` med `classification = UNCLASSIFIED`, per kommun och
+  källa ([§5.3]).
+- Indikatorn blir `DOWN` så länge någon sådan rad finns, med antalen i detaljerna men utan rollkoderna. Spring Boot
+  Admin notifierar då till Slack, som för dead letters ([§12.1]).
+- Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
+- Rollerna läses med `GET /{municipalityId}/party-roles` och klassas med `PUT`, som ersätter källans rader, också de
+  med `UNCLASSIFIED` ([§6.1]). Objekten med rollen räknas om vid nästa ändring i källan eller vid en grundladdning, men
+  aktiviteterna från tiden innan kommer inte tillbaka ([§13.3]). README beskriver det.
+
 [§9]: 09-kodstruktur.md
 [§13.2]: 13-risker-och-oppna-fragor.md#132-förutsättningar-före-driftsättning
 [beslut 33]: 00-beslutslogg.md#beslut-33-partsrollerna-sätts-via-rest-vid-driftsättning
@@ -156,6 +168,10 @@ resilience4j:
 [§7.1]: 07-integrationer.md#71-uppslag-av-partyid
 [§3.2]: 03-meddelanden.md#32-topologi
 [§12.1]: #121-larm-för-dead-letter-köer
+[§12.2]: #122-larm-för-oklassade-partsroller
+[§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
+[§6.1]: 06-rest-api.md#61-endpoints
+[§13.3]: 13-risker-och-oppna-fragor.md#133-risker
 [beslut 68]: 00-beslutslogg.md#beslut-68-lyssnarna-använder-direct-containern
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [§4.3]: 04-datamodell.md#43-tabellerna

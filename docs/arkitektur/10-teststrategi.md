@@ -21,21 +21,21 @@ som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
   och `UNKNOWN` ([§5.4]), att namn, adresser, kontaktuppgifter och profil sparas och står kvar när kunden blir skyddad,
   att en kontaktpersons nivå räknas fram från källans `protection`, kunden, `registry_person` och den fasta nivån
   ([§5.3]), också när personens rad har en högre nivå än kunden, och `PROTECTION_CHANGED`. Uppslag på personnummer.
-  Funktionärerna ([§5.5]): att `officers` blir kontaktrader med partyId, att numret aldrig sparas, `UNVERIFIED` för ett
-  nummer som inte finns och att raderna står kvar vid en automatisk radering. Kontaktinställningarna ([§5.6]): ett
-  annat id för samma partyId avgörs på `sourceModified`, en kanal som finns på flera ställen visas en gång, och raden
-  raderas med `CUSTOMER DELETE` och via REST. Ändringskön ([§5.5]): urvalet via index, kommunen för första träffen,
-  `PROFILE_NOT_FOUND` och omförsök. Kanalvärden som skiljer sig bara i skiftläge eller blanksteg ([§5.3]).
-  `DeadLetterHealthIndicator` (tom kö, kö med meddelanden, kö som saknas). Hela versionsmatrisen, tabelldrivet med
-  alla celler i [§3.4]. Klassningen av parter ([§5.3]), "nyast vinner" för namn och adresser, valet av
-  kontaktpersonens adress, historik bara när raden är ny eller `v > s`, att sista engagemanget tar bort kunden men inte
-  när den har noteringar eller kontaktpersoner från REST, att en automatisk radering inte tar personens kontaktpersoner
-  från REST hos andra kunder, att den nattliga kontrollen raderar en kund som inte har något kvar ([§3.6]),
-  legalId-mappning och 404, valideringsfel, notering och kontaktperson som skapar kund
-  (PRIVATE, ENTERPRISE, Citizen tom, okänd part), synlighetsregler och 404-fall. Valideringen av SNI-kodernas
-  sökvägar, tabelldrivet med ett fall per regel, och att bara nya eller ändrade noder skrivs ([§5.5]). Etiketterna:
-  att bara nya etiketter skrivs och loggas, gränsen på 50, okänd etikett och etikett i en annan kommun, och att en kund
-  med bara etiketter raderas automatiskt ([§5.7]).
+  Funktionärerna ([§5.5]): att engagemangsanropets poster blir kontaktrader med partyId, att numret aldrig sparas,
+  `UNVERIFIED` för ett nummer som inte finns och att raderna står kvar vid en automatisk radering.
+  Kontaktinställningarna ([§5.6]): ett annat id för samma partyId avgörs på `sourceModified`, en kanal som finns på
+  flera ställen visas en gång, och raden raderas med `CUSTOMER DELETE` och via REST. Ändringskön ([§5.5]): urvalet via
+  index, kommunen för första träffen, `PROFILE_NOT_FOUND` och omförsök. Kanalvärden som skiljer sig bara i skiftläge
+  eller blanksteg ([§5.3]). `DeadLetterHealthIndicator` (tom kö, kö med meddelanden, kö som saknas) och
+  `UnclassifiedRoleHealthIndicator` (inga och några rader med `UNCLASSIFIED`). Hela versionsmatrisen, tabelldrivet med
+  alla celler i [§3.4]. Klassningen av parter ([§5.3]), "nyast vinner" för namn och adresser, valet av kontaktpersonens
+  adress, historik bara när raden är ny eller `v > s`, att sista engagemanget tar bort kunden men inte när den har
+  noteringar eller kontaktpersoner från REST, att en automatisk radering inte tar personens kontaktpersoner från REST
+  hos andra kunder, att den nattliga kontrollen raderar en kund som inte har något kvar ([§3.6]), legalId-mappning och
+  404, valideringsfel, notering och kontaktperson som skapar kund (PRIVATE, ENTERPRISE, Citizen tom, okänd part),
+  synlighetsregler och 404-fall. Valideringen av SNI-kodernas sökvägar, tabelldrivet med ett fall per regel, och att
+  bara nya eller ändrade noder skrivs ([§5.5]). Etiketterna: att bara nya etiketter skrivs och loggas, gränsen på 50,
+  okänd etikett och etikett i en annan kommun, och att en kund med bara etiketter raderas automatiskt ([§5.7]).
 - **Integrationstester (enhet)**: `CitizenIntegration`, `LegalEntityIntegration`: mappning,
   `Optional.empty` vid 404, att undantag inte sväljs och att legalId inte finns i några meddelanden. `MessageListener`:
   källan slås upp från kön. `RegistryChangeListener`: ett meddelande som inte berör någon kund kastas utan anrop.

@@ -60,9 +60,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 
 - Ta bort POC-koden (`integration/source`, `EventService`, `PartyOverviewService`, POC-entiteter och tester,
   `PartyOverviewIT`).
-- I `pom.xml`: uppgradera `dept44-service-parent` till 8.2.0, byt `spring-boot-starter-amqp` mot
-  `dept44-starter-rabbitmq`, och lägg till `dept44-starter-feign` och `dept44-starter-scheduler`.
-  `dept44-common-validators` finns redan.
+- I `pom.xml`: byt `spring-boot-starter-amqp` mot `dept44-starter-rabbitmq`, och lägg till `dept44-starter-feign` och
+  `dept44-starter-scheduler`. `dept44-service-parent` 8.2.0 och `dept44-common-validators` finns redan.
 - Lägg in `application.yml` och profilerna enligt [§12], utom källan `CONTACT_SETTINGS`, som C17 lägger till, och
   `SourceProperties` (`integration.sources`, `@Validated`), som C4 och C11 använder.
 - `SentBy`, som hämtar anroparen ur dept44:s `Identifier` och ger 400 enligt [§6] när `X-Sent-By` saknas, inte går att
@@ -140,16 +139,17 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - `LegalEntityClient`/`LegalEntityIntegration` med:
   - `getPartyId` (`GET /{municipalityId}/{organizationNumber}/guid`) för organisationsnummer → partyId ([§7.1])
   - `getLegalEntity` (`GET /{municipalityId}/{legalEntityId}`), som returnerar namn, postadress, besöksadress och
-    organisationsnummer, och företagsprofilen med arbetsställen, förfaranden och funktionärer, mappad av
-    `EnterpriseProfileMapper` ([§5.5], [§7.2]). Vilka fält i `officers` som ger namn, funktion och nummer verifieras
-    mot LegalEntitys specifikation och dokumenteras i [§5.5].
+    organisationsnummer, och företagsprofilen med arbetsställen och förfaranden, mappad av `EnterpriseProfileMapper`
+    ([§5.5], [§7.2])
+  - `getOfficers` (`GET /{municipalityId}/engagements/organization/{organizationNumber}`), som returnerar
+    funktionärerna med namn, funktion och nummer ([§5.5], [§7.2])
 - `EnterpriseSniCodes`, en ren funktion som räknar fram företagets SNI-koder ur arbetsställenas sparade rader ([§5.5]).
   C7 och C12 använder den.
 - Partytypen för ett partyId avgörs med `getCitizen` och `getLegalEntity` ([§7.2]). En enskild firma känns igen på att
   organisationsnumret är ett personnummer ([§5.4]). Numret sparas aldrig.
 - legalId valideras mot formatet i [§3.1], per partytyp och med kontrollsiffran, innan det skickas ([§7.1]).
 - Ett eget undantag utan URL för IO-fel ([§7.1]).
-- `logbook.excluded.paths` för LegalEntitys uppslag med numret i URL:en ([§12]).
+- `logbook.excluded.paths` för LegalEntitys uppslag och engagemangsanrop med numret i URL:en ([§12]).
 - Konfiguration med OAuth2 och circuit breaker, där `ClientProblem` inte räknas som fel ([§12]). Instansnamnen är
   klienternas `CLIENT_ID`.
 - WireMock-stubbar för IT.
@@ -172,9 +172,9 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   Citizen inte svarar ([§3.7]).
 - Inga legalId i några loggrader eller undantagsmeddelanden. Testet stubbar ett fel vars detail innehåller ett legalId
   och kontrollerar att det inte syns i undantaget.
-- LegalEntitys uppslag med organisationsnumret i URL:en finns inte i loggern `se.sundsvall.dept44.payload`, och inget
-  `PRIVATE`-personnummer skickas i en URL. Det verifieras med ett test. En enskild firmas nummer står i LegalEntitys URL
-  ([beslut 32]).
+- LegalEntitys uppslag och engagemangsanrop, med organisationsnumret i URL:en, finns inte i loggern
+  `se.sundsvall.dept44.payload`, och inget `PRIVATE`-personnummer skickas i en URL. Det verifieras med ett test. En
+  enskild firmas nummer står i LegalEntitys URL ([beslut 32]).
 - Partytypen: en person som Citizen känner ger `PRIVATE`, ett företag som bara LegalEntity känner ger `ENTERPRISE`,
   ett partyId som ingen av dem känner ger `Optional.empty`, och 5xx från någon av dem ger ett fel och aldrig
   `Optional.empty`.
@@ -185,8 +185,11 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   - vilken version av LegalEntity som har `…/{organizationNumber}/guid`
   - i vilket format LegalEntity ger en enskild firmas organisationsnummer, och vilket format `…/guid` tar emot för det
   - vilka värden Citizen har i `addressType`, och att folkbokföringsadressen har `POPULATION_REGISTRATION_ADDRESS`
+  - vad engagemangsanropets `identity.code`, `identity.type` och `relations[]` innehåller för ett aktiebolag med
+    styrelse och revisor, och vad anropet svarar för ett företag utan funktionärer ([§13.1])
 
-  Resultaten dokumenteras i README.
+  Resultaten dokumenteras i README. Är `identity.code` inte funktionärens personnummer eller organisationsnummer
+  stoppas uppgiften, och [beslut 70] tas upp igen.
 
 - Citizen anropas med `ShowClassified=true` i alla anrop som ger personuppgifter. Flaggorna tolkas enligt tabellen i
   [§5.4], med ett testfall per rad. Integrationen returnerar också Citizens värden för `classified` och `protectedNR`,
@@ -208,9 +211,10 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   Enhetstester täcker ett företag utan huvudarbetsställe, ett med två, och ett arbetsställe utan storleksklass eller med
   en som inte är ett tal, som räknas som minst.
 - En SNI-kod sparas utan punkter och blanksteg, så att `62.010` blir `62010` ([§5.5]). Enhetstest.
-- `fullSignatureDescription` finns inte i integrationens modell, och ingenting ur LegalEntitys svar loggas. `officers`
-  mappas med namn, funktion och nummer, och numret finns bara i minnet, aldrig i en entitet eller loggrad ([§5.5]).
-  Profilen har inget organisationsnummer.
+- `fullSignatureDescription` och `officers` finns inte i integrationens modell, och ingenting ur LegalEntitys svar
+  loggas. Engagemangsanropets funktionärer mappas med namn, funktion och nummer, och numret finns bara i minnet, aldrig
+  i en entitet eller loggrad ([§5.5]). Funktionen är beskrivningarna i `relations[]` med kommatecken emellan, och 404
+  ger en tom lista. Profilen har inget organisationsnummer.
 - Tolkningen av `classified` och `protectedNR` ([beslut 41]) verifieras i testmiljön mot en sekretessmarkerad testperson
   och en testperson med skyddad folkbokföring. Resultatet dokumenteras i README.
 - 401 från Citizen ger en `ClientProblem` vars detail säger att behörigheten i Metakatalogen saknas.
@@ -221,16 +225,24 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 **Bygg:**
 
 - `PartyRoleResource`, `PartyRoleService` och repository för `party_role`, enligt [§4.3] och [§6.1].
+- `UnclassifiedRoleHealthIndicator` ([§12.2]).
 
 **Acceptans:**
 
-- `PUT` ersätter källans roller som en helhet: källans rader raderas och listan skrivs, så `created` och `created_by`
-  visar den senaste ändringen. En tom lista tar bort alla.
+- `PUT` ersätter källans roller som en helhet, också de med `UNCLASSIFIED`: källans rader raderas och listan skrivs,
+  så `created` och `created_by` visar den senaste ändringen. En tom lista tar bort alla.
 - Ett `PUT` som faller på deadlock görs om med `DeadlockRetry` från C2.
-- En källa som saknas i `integration.sources` ger 400. En tom eller blank roll, eller en roll över 64 tecken, ger 400.
-- Varje roll har `classification` `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED`. Ett annat värde, ett saknat värde och
-  samma roll två gånger i listan ger 400. `GET` returnerar rollerna med sin klassning per källa.
+- En källa som saknas i `integration.sources` ger 400. En roll över 64 tecken ger 400. Rollerna trimmas, och en tom
+  eller blank roll sparas som den tomma rollen `""`, som klassar parter utan roller ([§5.3]).
+- `namespace` är valfritt och valideras med `@ValidNamespace(nullable = true)`. En roll utan namespace gäller källans
+  alla namespaces.
+- Varje roll har `classification` `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED`. `UNCLASSIFIED`, ett annat värde och ett
+  saknat värde ger 400. Samma roll två gånger i listan med samma namespace ger 400, också när rollerna bara skiljer sig
+  i skiftläge. `GET` returnerar rollerna med namespace och klassning per källa, också de med `UNCLASSIFIED`.
 - `created_by` sätts från `X-Sent-By`, och ett anrop utan den headern ger 400.
+- `UnclassifiedRoleHealthIndicator` är `UP` utan rader med `UNCLASSIFIED` och `DOWN` med dem, med antalet per kommun och
+  källa i detaljerna men utan rollkoderna. Den ingår inte i grupperna `liveness` och `readiness`, och ett `PUT` utan
+  rollen gör den `UP` igen ([§12.2]).
 - Resource-test, failure-test och IT (happy case).
 
 ## C5 — Meddelandekärnan
@@ -244,8 +256,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - `MessageService` utan transaktion och `MessageWriter` med `@Transactional`, enligt [§3.3]–[§3.6] för `ERRAND`, `ASSET`
   och `CONTRACT`.
 - `EnterpriseProfileService`, som skriver företagsprofilen under kundens lås ([§5.5]).
-- Klassningen av parter och kontaktuppgifterna ([§5.3]), "nyast vinner" ([§5.2]) och skrivningen av den tekniska loggen
-  ([§8.1]).
+- Klassningen av parter, med roller som saknas sparade som `UNCLASSIFIED`, och kontaktuppgifterna ([§5.3]), "nyast
+  vinner" ([§5.2]) och skrivningen av den tekniska loggen ([§8.1]).
 - Ännu ingen lyssnare.
 
 **Acceptans:**
@@ -259,11 +271,21 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   - En part med en kundroll och partyId blir kund, också när den har en kontaktroll.
   - En part med en kontaktroll ger en `CONTACT_PERSON`-rad på objektets engagemang hos varje kund, både privatkunder
     och företag, och aldrig en egen kund. Ett objekt utan kund ger ingen kontaktrad.
-  - En part med bara `IGNORED`-roller ignoreras utan WARN. En part med en roll som saknas i `party_role`, eller utan
-    roller, ignoreras och ger en WARN med källan och rollkoden, utan partyId.
-  - En kund som redan har ett engagemang i objektet, och nu bara har roller som saknas i `party_role`, behåller
-    engagemanget och dess historik oförändrade. Med rollen klassad som `IGNORED` tas engagemanget bort.
-  - Samma partyId två gånger, med en kundroll och en kontaktroll, ger en kund och ingen kontaktrad för personen.
+  - En part med bara `IGNORED`-roller ignoreras utan WARN, och dess legalId mappas inte. En part med en roll som
+    saknas i `party_role` ignoreras och ger en WARN med källan och rollkoden, utan partyId.
+  - En roll som saknas sparas med `UNCLASSIFIED` och objektets namespace, efter klassningen och i en egen
+    transaktion. Samma meddelande två gånger ger en rad. En roll som har en klassning för objektets namespace eller
+    utan namespace sparas inte.
+  - En klassning för objektets namespace går före samma roll utan namespace, och en klassning utan namespace gäller i
+    alla namespaces. `Applicant` matchar `APPLICANT`. En rad med `UNCLASSIFIED` räknas som att rollen saknas.
+  - En part utan roller klassas med den tomma rollen `""`. Utan en sådan rad hanteras den som en roll som saknas.
+  - En kund som redan har ett engagemang i objektet, och nu bara har roller som saknas i `party_role` eller inga
+    roller alls, behåller engagemanget och dess historik oförändrade. Med rollen klassad som `IGNORED` tas engagemanget
+    bort.
+  - En part med bara legalId och en roll som saknas i `party_role`, som redan har ett engagemang i objektet, behåller
+    engagemanget, eftersom legalId mappas innan parterna klassas.
+  - Samma partyId två gånger, med en kundroll och en kontaktroll, ger en kund och ingen kontaktrad för personen. Det
+    gäller också när personen förekommer en gång med partyId och en gång med bara legalId.
   - En kontaktperson vars legalId inte går att mappa hoppas över.
   - I ett `CUSTOMER`-meddelande blir parten kund oavsett roller.
 - En kontaktperson får partens första postadress, annars den första besöksadressen och annars den första
@@ -299,13 +321,14 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - En ny företagskund får sin profil från LegalEntity, också när organisationsnumret finns i meddelandet. Svarar
   LegalEntity inte skapas kunden utan profil, och organisationsnumret från meddelandet avgör ändå om det är en enskild
   firma. En skyddad företagskund får sin profil, och en kund som blir skyddad behåller sin ([§5.5]).
-- Profilens funktionärer blir rader i `contact` på företaget, utan `engagement_id`, med `source = LEGAL_ENTITY`,
-  namn, funktion och partyId ([§5.5]). C7 visar dem i kundens `contactPersons[]`. Ett personnummer slås upp via
-  Citizen och ett organisationsnummer via LegalEntity, och inget nummer finns i någon tabell eller loggrad. Ett nummer
-  som inte finns ger en kontaktperson med `UNVERIFIED`. En ändrad funktionär ger ny `content_hash`, och funktionärerna
-  ersätts med profilen.
-- Svarar Citizen eller LegalEntity inte, eller med 5xx, när funktionärernas nummer slås upp för en ny företagskund
-  skapas kunden utan profil, och meddelandet tillämpas utan omförsök ([§3.7]).
+- Funktionärerna från engagemangsanropet blir rader i `contact` på företaget, utan `engagement_id`, med
+  `source = LEGAL_ENTITY`, namn, funktion och partyId ([§5.5]). C7 visar dem i kundens `contactPersons[]`. Ett
+  personnummer slås upp via Citizen och ett organisationsnummer via LegalEntity, och inget nummer finns i någon tabell
+  eller loggrad. Ett nummer som inte finns, och ett okänt `identity.type`, ger en kontaktperson med `UNVERIFIED`. En
+  ändrad funktionär ger ny `content_hash`, och funktionärerna ersätts med profilen. En enskild firma får inga
+  funktionärer, och engagemangsanropet görs inte för den.
+- Svarar Citizen eller LegalEntity inte, eller med 5xx, när funktionärerna hämtas eller deras nummer slås upp för en ny
+  företagskund, skapas kunden utan profil, och meddelandet tillämpas utan omförsök ([§3.7]).
 - En profil vars `fetched` är äldre än den sparade skriver inte över den. Det testas med två hämtningar som skrivs i
   omvänd ordning.
 - En profil med 2 000 arbetsställen, vart och ett med två adresser och tre SNI-koder, skrivs och läses tillbaka
@@ -490,8 +513,9 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - `PATCH` och `DELETE` på en notering vars kund har raderats ger 404 och skapar inte kunden ([§3.6]).
 
 - När den sista noteringen raderas och kunden saknar engagemang och `CUSTOMER`-data raderas kunden, och
-  `CUSTOMER_DELETED` loggas med kanalen `REST` ([§3.6]). Personens kontaktrader från källorna hos andra kunder raderas
-  också, men inte personens kontaktpersoner från REST.
+  `CUSTOMER_DELETED` loggas med kanalen `REST` ([§3.6]). Personens kontaktrader från källornas objekt hos andra kunder
+  raderas också, men inte personens rader som funktionär (`source = LEGAL_ENTITY`) eller kontaktpersoner från REST
+  (`source = REST`).
 
 - En skrivning som faller på deadlock görs om med `DeadlockRetry` från C2 ([§3.6]).
 
@@ -512,6 +536,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   `CONTACT_REMOVED`, med en rad per källa, och markeras för omindexering. Kontaktrader i en annan kommun lämnas orörda.
   Svaret blir 404 bara när varken kund eller kontaktrader finns.
 - `DELETE` på en person raderar inte de enskilda firmor som personen äger ([§3.6]).
+- README beskriver hur en kund raderas direkt i databasen ([§2]): `DELETE FROM customer`, och sedan personens rader i
+  den tekniska loggen, i `source_object` för `CUSTOMER` och som kontaktrad hos andra kunder, alla på partyId.
 - `DELETE` på kund låser kundens rader i `source_object` för `CUSTOMER` före kunden ([§3.6]). Samtidighetstest: ett
   `CUSTOMER UPDATE` för samma kund tillämpas samtidigt, och båda lyckas.
 - En radering som faller på deadlock görs om med `DeadlockRetry` från C2.
@@ -547,9 +573,10 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 **Acceptans:**
 
 - En kund utan engagemang, noteringar, kontaktpersoner från REST och `CUSTOMER`-data raderas och loggas som
-  `CUSTOMER_DELETED` med kanalen `SCHEDULER`. Personens kontaktrader från källorna hos andra kunder raderas och loggas
-  som `CONTACT_REMOVED`, och personens kontaktpersoner från REST står kvar ([§3.6]). En kund som har något av de fyra
-  står kvar, med ett testfall per slag.
+  `CUSTOMER_DELETED` med kanalen `SCHEDULER`. Personens kontaktrader från källornas objekt hos andra kunder raderas och
+  loggas som `CONTACT_REMOVED`, och personens rader som funktionär (`source = LEGAL_ENTITY`) och kontaktpersoner från
+  REST (`source = REST`) står kvar ([§3.6]). Testet har en rad av varje slag hos en annan kund. En kund som har något
+  av de fyra står kvar, med ett testfall per slag.
 - Samtidighetstest: ett meddelande ger en tom kund ett engagemang medan rensningen kör. Antingen står kunden kvar med
   engagemanget, eller så raderas kunden först och skapas på nytt av meddelandet. Engagemanget finns i båda fallen, och
   inget FK-fel uppstår.
@@ -584,7 +611,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   `registry_party_id` och ägarens nivå. Ett annat företag får `registry_protection = null` och sin profil från samma
   svar, och tas inte med igen.
 - En företagskund utan profil tas med och får sin profil, loggad som `PROFILE_UPDATED`, också när den är skyddad
-  ([§5.5]). Svarar Citizen inte när funktionärernas nummer slås upp får kunden ingen profil, och den tas med nästa natt.
+  ([§5.5]). Svarar LegalEntity inte när funktionärerna hämtas, eller Citizen inte när deras nummer slås upp, får kunden
+  ingen profil, och den tas med nästa natt.
 - Svarar LegalEntity 404 får kunden `legal_entity_not_found_checked`. Ett företag med `UNKNOWN` utan
   `registry_party_id`, och ett företag utan profil, tas då inte med förrän `protection.legal-entity-not-found-backoff`
   har gått. Testet har en kund vars `legal_entity_not_found_checked` ligger inom intervallet och en vars värde ligger
@@ -1209,6 +1237,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   `contact_setting` står kvar.
 - `DELETE` på kund och `CUSTOMER DELETE` raderar personens rad i `contact_setting`. `DELETE` på kund ger 204 när
   personen bara har en kontaktinställning.
+- README:s beskrivning av en radering direkt i databasen tar med personens rad i `contact_setting` ([§2]).
 - `MessageIT` ([§10]) får fallen `CONTACT_SETTING UPDATE` och `DELETE`.
 
 ## C18 — SNI-kodernas sökväg
@@ -1318,11 +1347,15 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - Klassningen av SupportManagements roller och Casedatas övriga roller i `SBK_MEX`, utifrån produktionens data och
   tillsammans med verksamheterna ([beslut 33], [§12]). Rollerna för `CONTRACT` och `PARTY_ASSETS` och Casedatas
   kända roller står redan i beslutet.
+- SM:s roller är fritext i namespaces utan rollvalidering, så de tas fram ur rollerna på stakeholders i produktionen,
+  per namespace, och inte bara ur metadatan ([§5.3]).
 
 **Acceptans:**
 
-- En lista med varje roll i SM:s metadata och Casedatas `SBK_MEX` i produktion, och dess klassning (`CUSTOMER`,
-  `CONTACT_PERSON` eller `IGNORED`), finns i uppgiften och är godkänd av verksamheterna.
+- En lista med varje roll på stakeholders i SM:s produktion, per namespace och med den tomma rollen för stakeholders
+  utan roll, och varje roll i Casedatas `SBK_MEX` i produktion, med sin klassning (`CUSTOMER`, `CONTACT_PERSON` eller
+  `IGNORED`), finns i uppgiften och är godkänd av verksamheterna. En SM-roll som klassas lika i alla namespaces står
+  utan namespace.
 - Listan har för varje källa den kropp som skickas till `PUT /{municipalityId}/party-roles/{source}` vid
   driftsättningen ([§6.1]).
 
@@ -1381,4 +1414,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 [beslut 48]: 00-beslutslogg.md#beslut-48-okänd-skyddsstatus-när-citizen-inte-svarar
 [beslut 59]: 00-beslutslogg.md#beslut-59-ändringskön-uppdaterar-företagsprofilen-och-kontrollerar-personers-skydd
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
+[§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
+[§2]: 02-principer.md
+[beslut 70]: 00-beslutslogg.md#beslut-70-ett-företags-funktionärer-blir-kontaktpersoner
 

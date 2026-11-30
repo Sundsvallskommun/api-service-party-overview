@@ -58,10 +58,14 @@ enskild firma känns igen ([§5.4]) och profilen sparas ([§5.5]). Det görs ock
 ändrats, och när den nattliga kontrollen hämtar en profil som saknas. Organisationsnummer slås upp med
 `GET /{municipalityId}/{organizationNumber}/guid` ([§7.1]).
 
-Svaret innehåller namn och personnummer på företagets funktionärer (`officers`, `fullSignatureDescription`).
-Funktionärerna i `officers` blir kontaktpersoner, och deras nummer slås upp till partyId och sparas aldrig ([§5.5]).
-`fullSignatureDescription` mappas aldrig. Ingenting ur svaret loggas. Tomma strängar och värden med bara blanksteg blir
-null.
+Svaret innehåller namn och personnummer i fritext (`officers`, `fullSignatureDescription`), som aldrig mappas.
+Funktionärerna hämtas i stället med `GET /{municipalityId}/engagements/organization/{organizationNumber}`, med
+organisationsnumret från svaret, varje gång profilen hämtas utom för en enskild firma ([§5.5]). Engagemangsanropets
+svar har en post per funktionär i `engagements[]`, med `name`, `identity` (`code` och `type`) och `relations[]`.
+Funktionärerna blir kontaktpersoner, och deras nummer slås upp till partyId och sparas aldrig. Anropet har
+organisationsnumret i URL:en och undantas från payload-loggen som uppslaget i [§7.1]. C3 verifierar i testmiljön vad
+`identity.code`, `identity.type` och `relations[]` innehåller ([§13.1]). Ingenting ur svaren loggas. Tomma strängar och
+värden med bara blanksteg blir null.
 
 När en notering, eller en kontaktperson som läggs till via REST, skapar en kund ([beslut 6], [§5.3]) sker följande:
 
@@ -100,10 +104,11 @@ Fel från Citizen hanteras olika beroende på var anropet görs:
   Felet loggas på WARN med källan och antalet berörda kunder och kontaktpersoner, men utan partyId, så att det går att
   se vilka källor som kan behöva en ny grundladdning ([§13.3]).
 - *När partyId slås upp i meddelandeflödet:* ett fel görs om som andra avbrott ([§3.7]), eftersom en part utan
-  partyId inte kan tillämpas. Undantaget är funktionärernas nummer för en ny företagskund, där kunden i stället skapas
-  utan profil ([§5.5]).
+  partyId inte kan tillämpas. Undantaget är en ny företagskunds funktionärer, och uppslaget av deras nummer, där
+  kunden i stället skapas utan profil ([§5.5]).
 - *När en notering eller en kontaktperson från REST skapar kunden:* 503 när kundens partyId eller partytyp inte går att
-  avgöra, enligt steg 3 ovan. Funktionärernas nummer och kontaktpersonens skyddsstatus från Citizen ger aldrig 503.
+  avgöra, enligt steg 3 ovan. Funktionärerna, deras nummer och kontaktpersonens skyddsstatus från Citizen ger aldrig
+  503.
   Kunden skapas då utan profil ([§5.5]), och personens rad i `registry_person` får `UNKNOWN` ([§5.3]). För
   kontaktpersonen själv blir det däremot 503 när dess partyId, partytyp, om den är en enskild firma eller firmans ägare
   inte går att avgöra ([§5.3]).
@@ -140,4 +145,5 @@ Förebilder:
 [§5.2]: 05-synlighet-och-kunddata.md#52-namn-och-adress
 [§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter
 [§6.1]: 06-rest-api.md#61-endpoints
+[§13.1]: 13-risker-och-oppna-fragor.md#131-öppna-frågor
 
