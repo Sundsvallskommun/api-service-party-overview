@@ -241,7 +241,7 @@ MessageListener (alla köer)                          ingen transaktion
   nya engagemanget med sig i kaskaden.
 - `MessageListener` tar källan ur headern `AmqpHeaders.CONSUMER_QUEUE` och slår upp den i konfigurationen
   `integration.sources` ([§12]).
-- Native insert kör inte `@PrePersist`, så IODKU-satserna sätter själva `id`, `created` och `modified`.
+- Native insert kör inte `@PrePersist`, så IODKU-satserna sätter själva `id` och tidsstämplarna ([§4.2]).
 
 ## 3.4 Versionsmatrisen
 
@@ -253,7 +253,7 @@ MessageListener (alla köer)                          ingen transaktion
 | aktivt, version s      | `v < s`: inaktuellt.<br/>`v = s`: tillämpa som rättning, utan historik.<br/>`v > s`: tillämpa med historik. | `v < s`: inaktuellt.<br/>`v ≥ s`: radera objektets engagemang och markera raden som raderad. |
 | raderat, version s     | `v ≤ s`: inaktuellt.<br/>`v > s`: objektet väcks till liv. Tillämpa med historik.                           | `v ≤ s`: inaktuellt.<br/>`v > s`: höj versionen, inget mer.                                  |
 
-- Ett inaktuellt meddelande ändrar ingenting utom den tekniska loggen (`IGNORED_STALE`).
+- Ett inaktuellt meddelande ändrar ingenting utom den tekniska loggen (`STALE_MESSAGE_IGNORED`).
 - För `CUSTOMER` sparas aldrig någon tombstone, eftersom `object_id` är kundens partyId. En `DELETE` som inte är
   inaktuell raderar kunden om den finns, även när `source_object` saknas, och raderar alla rader i `source_object` för
   `CUSTOMER` med partyId:t, även när kunden saknas. Kunden kan ha skapats av engagemang från andra källor ([§3.5]).
@@ -330,9 +330,9 @@ En kund raderas i följande fall:
 | Sista noteringen eller sista kontaktpersonen från REST raderas, och kunden har inget annat kvar: varken engagemang, noteringar, kontaktpersoner från REST eller `CUSTOMER`-data | `REST`         | —                                    |
 | Den nattliga kontrollen hittar en kund som inte har något kvar ([§5.4], [beslut 69])                                                                                            | `SCHEDULER`    | —                                    |
 
-De tre sista är automatisk radering. Kontaktpersoner från REST är de som har lagts till i `manual_contact_person`
-([§5.3]). `CUSTOMER`-data betyder att kunden har en rad i `source_object` för `CUSTOMER`, alltså att någon källa har
-skickat ett `CUSTOMER UPDATE` för den. Raden bär källans kontaktuppgifter och skydd ([§3.5]), och de ska inte försvinna
+De tre sista är automatisk radering. Kontaktpersoner från REST är raderna i `contact` med `source = REST` ([§5.3]).
+`CUSTOMER`-data betyder att kunden har en rad i `source_object` för `CUSTOMER`, alltså att någon källa har skickat ett
+`CUSTOMER UPDATE` för den. Raden bär källans kontaktuppgifter och skydd ([§3.5]), och de ska inte försvinna
 för att kundens sista engagemang gör det.
 
 - Raderingen görs som en bulk-delete (`@Modifying(flushAutomatically = true, clearAutomatically = true)`). Databasens
@@ -341,11 +341,12 @@ för att kundens sista engagemang gör det.
   laddade entiteter, så en ändring som görs på en entitet efter raderingen skrivs aldrig.
 - Den tekniska loggraden `CUSTOMER_DELETED` skrivs i samma transaktion som raderingen.
 - Vid varje radering, också en automatisk, raderas personens kontaktrader från källornas objekt hos andra kunder i
-  kommunen (`contact.party_id`, [§5.3]). Anger källan fortfarande personen som kontaktperson kommer raden tillbaka nästa
+  kommunen (`contact.party_id`, [§5.3]). Vid en automatisk radering är det raderna vars källa inte är `LEGAL_ENTITY`
+  eller `REST`. Anger källan fortfarande personen som kontaktperson kommer raden tillbaka nästa
   gång objektet ändras i källan ([beslut 52]).
 - Personens rader som funktionär hos andra kunder (`contact` med `source = LEGAL_ENTITY`) raderas bara när personen
   raderas med `CUSTOMER DELETE` eller via REST ([§5.5], [beslut 70]).
-- Personens kontaktpersoner från REST hos andra kunder (`manual_contact_person.party_id`) raderas bara när personen
+- Personens kontaktpersoner från REST hos andra kunder (`contact` med `source = REST`) raderas bara när personen
   raderas med `CUSTOMER DELETE` eller via REST, aldrig vid en automatisk radering ([beslut 65]). En kund som på det
   sättet förlorar sin sista kontaktperson från REST, och inget annat har kvar, raderas av den nattliga kontrollen
   ([§5.4], [beslut 69]).
@@ -430,4 +431,5 @@ konsument i en egen virtuell tråd ([§9], [§12]), så under ett omförsök st�
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
 [§6.1]: 06-rest-api.md#61-endpoints
 [§13.3]: 13-risker-och-oppna-fragor.md#133-risker
+[§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 

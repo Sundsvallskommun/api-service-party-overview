@@ -42,15 +42,15 @@ En kund kan ha flera adresser, var och en med en typ ([beslut 57]):
 | `POPULATION_REGISTRATION_ADDRESS` | folkbokföringsadress | Citizen, för en privatkund                  |
 
 - Namn och adresser sätts från kundparten i varje tillämpat meddelande som har namn eller adresser. Det gäller bara om
-  `customer.name_address_modified` är null eller ≤ meddelandets `sourceModified`. Då sätts `name_address_modified` till
-  `sourceModified`.
+  `customer.name_address_source_modified` är null eller ≤ meddelandets `sourceModified`. Då sätts
+  `name_address_source_modified` till `sourceModified`.
 - Uppgifterna ersätts som helhet: kundens adresser raderas och meddelandets skrivs. Ett meddelande som har namn men
   saknar adresser tömmer adresserna.
 - Adressfälten trimmas, och tomma fält blir null. Identiska adresser, med samma typ och samma fält, sparas en gång. En
   adress där alla fält utom typen är tomma sparas inte. Adresserna returneras i typernas ordning i tabellen ovan och
   sedan sorterade på gatuadress och `id`.
 - En kund som skapas av en notering får sina uppgifter från Citizen eller LegalEntity, med
-  `name_address_modified = now()` ([§7.2]). Detsamma gäller när den nattliga kontrollen fyller i namn och
+  `name_address_source_modified = now()` ([§7.2]). Detsamma gäller när den nattliga kontrollen fyller i namn och
   folkbokföringsadress för en privatkund, eller namn och adresser för en företagskund, som aldrig har fått några
   ([§5.4]).
 - Namn och adresser sparas på samma sätt för en skyddad kund ([§5.4]).
@@ -121,7 +121,8 @@ samma värden som kundens ([§5.4]). Nivån visar att uppgifterna inte får läm
 - Folkbokföringens status lagras en gång per person, i `registry_person`, med nivån, Citizens värden och `checked`.
   Varje `registry_party_id` på en kontaktrad har en rad där. Raden skapas med `UNKNOWN` när Citizen inte svarar eller
   saknar post. Ett svar skrivs bara om dess anrop startade senare än det sparade, som för kunden ([§5.4]).
-- Kontaktraderna ersätts som helhet och uppdateras aldrig. Skyddsnivån räknas fram när raden läses, som den högsta av
+- Kontaktraderna från källorna och LegalEntity ersätts som helhet och uppdateras aldrig. Skyddsnivån räknas fram när
+  en kontaktrad läses, också för en kontaktperson från REST, som den högsta av
   `party_protection` och:
   - kundens `protection_level`, om `party_id` är kund i radens kommun
   - personens rad i `registry_person`, om raden har `registry_party_id`. Saknas personens rad räknas nivån som
@@ -143,8 +144,10 @@ samma värden som kundens ([§5.4]). Nivån visar att uppgifterna inte får läm
 **Kontaktpersoner som läggs till via REST** ([beslut 65]). De kan läggas till på privatkunder och företag ([§6.1]).
 Tillsammans med ett företags funktionärer ([§5.5]) är de kundens enda kontaktpersoner.
 
-- Kontaktpersonen sparas i `manual_contact_person`. Namespace är valfritt och anges i kroppen, och en kontaktperson
-  utan namespace är global. Namespace går inte att ändra efteråt.
+- Kontaktpersonen sparas i `contact` med `source = REST`, `contact_type = CONTACT_PERSON` och utan `engagement_id`
+  ([§4.3]). Meddelandena och LegalEntity ersätter bara sina egna rader och rör aldrig den.
+- Namespace är valfritt och anges i kroppen, och en kontaktperson utan namespace är global. Namespace går inte att
+  ändra efteråt.
 - Kundens kontaktpersoner från REST hämtas med en egen endpoint och i kundens `contactPersons[]`. De följer filtret i
   [§5.1].
 - Kontaktpersonen har namn, roll, kontaktkanaler och en adress. Den kan anges med partyId eller med legalId, och då med
@@ -293,17 +296,17 @@ beskriver alla fem värden. För `UNKNOWN` står när värdet uppstår, att kund
 nattliga kontrollen ersätter det. För `UNVERIFIED` står att det bara gäller kontaktpersoner, att skyddet inte går att
 kontrollera och att värdet inte ersätts förrän källan skriver om kontaktpersonen. Beskrivningen säger att en nivå som
 inte är `NONE` betyder att uppgifterna inte får lämnas ut utan prövning, och att konsumenten ansvarar för prövningen.
-`classified` och `protectedNR` beskrivs som Citizens värden.
+`classified` och `protectedNr` beskrivs som Citizens värden.
 
 **Hantering när kunden är skyddad** (`protection_level ≠ NONE`, [beslut 27]):
 
 1. Namn, adresser, kontaktuppgifter, kontaktpersoner och företagsprofil sparas och uppdateras som för en oskyddad
    kund. Ingenting töms eller raderas när ett skydd tillkommer eller upphör, bara nivån ändras.
 2. Kunden indexeras i OpenSearch med alla uppgifter. Sökträffen har kundens `protectionLevel`, `classified` och
-   `protectedNR`, och `hasProtectedContacts`, som visar om någon synlig kontaktperson på kunden eller på kundens
+   `protectedNr`, och `hasProtectedContacts`, som visar om någon synlig kontaktperson på kunden eller på kundens
    engagemang har nivån `UNKNOWN`, `SECRECY_MARKING` eller `PROTECTED_REGISTRATION`. `UNVERIFIED` räknas inte ([§6.2],
    [beslut 48]).
-3. API:et returnerar uppgifterna med `protectionLevel`, `classified` och `protectedNR`, på kunden och på varje
+3. API:et returnerar uppgifterna med `protectionLevel`, `classified` och `protectedNr`, på kunden och på varje
    kontaktperson ([§5.3]). Frontend ska visa skyddet tydligt i varje vy och lista som rör kunden eller kontaktpersonen,
    skilja nivåerna åt, också `UNKNOWN`, och se till att uppgifterna inte lämnas ut utan prövning.
 4. Läsningar av skyddade kunder loggas inte särskilt ([beslut 35]).
@@ -327,37 +330,37 @@ kund är den då null.
   - kunder som har `registry_party_id` eller `registry_protection = UNKNOWN`, alltså privatkunder, enskilda firmor
     och företag med okänd status, och vars `registry_checked` saknas eller är äldre än körningens start
   - företagskunder som saknar företagsprofil, och så länge ändringskön inte är konfigurerad även de vars natt för
-    omhämtning det är. Den avgörs av kundens id: en hash av id:t modulo `protection.profile-refresh-days` (förval 30)
-    är lika med körningens dagnummer modulo samma tal. Profilen hämtas från LegalEntity ([§5.5], [beslut 59]). En
-    profil som inte gick att hämta på sin natt hämtas nästa gång.
-  - företagskunder vars `name_address_modified` är null, vars namn och adresser hämtas från LegalEntity
+    omhämtning det är. Den avgörs av kundens id: en hash av id:t modulo antalet dagar i
+    `protection.profile-refresh-interval` (förval `P30D`) är lika med körningens dagnummer modulo samma tal. Profilen
+    hämtas från LegalEntity ([§5.5], [beslut 59]). En profil som inte gick att hämta på sin natt hämtas nästa gång.
+  - företagskunder vars `name_address_source_modified` är null, vars namn och adresser hämtas från LegalEntity
 - Kunderna gås igenom med keyset på `id` i batchar om `protection.batch-size` (förval 100), så att en batch som
   misslyckas inte väljs igen i samma körning. Nästan alla kunder tas med varje natt, så urvalet går i primärnyckelns
   ordning och har inget eget index.
 - För en kund utan `registry_party_id` görs först uppslaget av organisationsnumret och ägaren, som när kunden skapas.
   Sedan hämtas skyddet med `POST /{municipalityId}/batch?ShowClassified=true`.
-- Svarar LegalEntity 404 sätts `legal_entity_not_found` till tidpunkten då anropet startade, och ett svar med
-  företaget sätter den till null. LegalEntity anropas sedan inte för kunden förrän `protection.legal-entity-retry`
-  (förval `P7D`) har gått ([beslut 64]). Ett företag med `UNKNOWN` utan `registry_party_id`, ett företag utan profil
-  eller namn, och ett företag vars profil ska hämtas om, tas inte med under tiden. En enskild firma med
-  `registry_party_id` kontrolleras ändå mot Citizen, men profilen hämtas inte. 5xx, en timeout eller en öppen circuit
-  breaker ändrar inte `legal_entity_not_found`.
+- Svarar LegalEntity 404 sätts `legal_entity_not_found_checked` till tidpunkten då anropet startade, och ett svar med
+  företaget sätter den till null. LegalEntity anropas sedan inte för kunden förrän
+  `protection.legal-entity-not-found-backoff` (förval `P7D`) har gått ([beslut 64]). Ett företag med `UNKNOWN` utan
+  `registry_party_id`, ett företag utan profil eller namn, och ett företag vars profil ska hämtas om, tas inte med under
+  tiden. En enskild firma med `registry_party_id` kontrolleras ändå mot Citizen, men profilen hämtas inte. 5xx, en
+  timeout eller en öppen circuit breaker ändrar inte `legal_entity_not_found_checked`.
 - Varje batch skrivs i en egen transaktion med READ COMMITTED ([§3.3]). Batchens kunder låses med `FOR UPDATE` i
   partyId-ordning, som i meddelandeflödet. En kund som har hunnit raderas hoppas över och skapas inte på nytt. Nivån och
   flaggorna skrivs, och nivån räknas om. De kunder vars nivå ändrades markeras för omindexering ([§6.2]). En batch som
   faller på deadlock görs om ([§3.6]).
-- En privatkund vars `name_address_modified` är null får namn och folkbokföringsadress från svaret, med
-  `name_address_modified = now()` ([§5.2]). Det gäller t.ex. en kund som bara har skapats av meddelanden utan namn,
-  eller som skapades med `UNKNOWN` när en notering skapade den ([§7.2]). En företagskund vars `name_address_modified`
-  är null får på samma sätt namn, postadress och besöksadress från LegalEntitys svar, mappade som i [§7.2]. En enskild
-  firma får aldrig ägarens namn eller adress från Citizen, bara sina egna från LegalEntity. Ifyllnaden loggas som
-  `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
+- En privatkund vars `name_address_source_modified` är null får namn och folkbokföringsadress från svaret, med
+  `name_address_source_modified = now()` ([§5.2]). Det gäller t.ex. en kund som bara har skapats av meddelanden utan
+  namn, eller som skapades med `UNKNOWN` när en notering skapade den ([§7.2]). En företagskund vars
+  `name_address_source_modified` är null får på samma sätt namn, postadress och besöksadress från LegalEntitys svar,
+  mappade som i [§7.2]. En enskild firma får aldrig ägarens namn eller adress från Citizen, bara sina egna från
+  LegalEntity. Ifyllnaden loggas som `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
 - Sedan gås `registry_person` igenom med keyset på `id`, i batchar om `protection.batch-size`. De rader vars `checked`
   saknas eller är äldre än körningens start tas med. Citizen anropas en gång per kommun i batchen, med radernas
   `municipality_id`. Svaren skrivs med ordningsvakten, i en transaktion per batch. Svarar Citizen inte lämnas raderna
   orörda.
-- Sist raderas de rader i `registry_person` som ingen kontaktrad i `contact` eller `manual_contact_person` pekar på, i
-  batchar om `protection.batch-size`. Därefter skapas en rad med `UNKNOWN` för varje `registry_party_id` på en
+- Sist raderas de rader i `registry_person` som ingen rad i `contact` pekar på, i batchar om
+  `protection.batch-size`. Därefter skapas en rad med `UNKNOWN` för varje `registry_party_id` på en
   kontaktrad som saknar rad. Det händer när ett meddelande skrev kontaktraden samtidigt som raden rensades. Nästa natt
   får raden folkbokföringens nivå.
 - Ändringskön startar samma kontroll direkt för en person som har ändrats ([§5.5]).
@@ -367,21 +370,21 @@ kund är den då null.
 En företagskund har en profil med uppgifter från LegalEntity, som hämtar dem från Bolagsverket och SCB:s
 företagsregister ([beslut 58]). Profilen syns för alla namespaces, som kundens namn ([§5.1]).
 
-|                                                                     Uppgift                                                                     |                               Från LegalEntity                               |                                     Kolumn ([§4.3])                                     |
-|-------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| Juridisk form enligt SCB, t.ex. `49` "Övriga aktiebolag"                                                                                        | `legalForm`                                                                  | `legal_form_code`, `legal_form`                                                         |
-| Företagsform enligt Bolagsverket, t.ex. "Aktiebolag"                                                                                            | `form`                                                                       | `company_form`                                                                          |
-| Kommunen där företaget har sitt säte, t.ex. `2281` "Sundsvall kommun". Kan skilja sig från kundens `municipality_id`.                           | `countyMunicipalityCode`, `municipality`                                     | `registered_office_municipality_code`, `registered_office_municipality`                 |
-| Registrering och avregistrering, med orsak                                                                                                      | `registerDate`, `unRegisterDate`, `unRegisterReasonCode`, `unRegisterReason` | `registered`, `deregistered`, `deregistration_reason_code`, `deregistration_reason`     |
-| Pågående likvidation, konkurs eller rekonstruktion                                                                                              | `liquidationOrRestructuring[]`                                               | `enterprise_proceeding`                                                                 |
-| Antal anställda, som storleksklass                                                                                                              | `employeeSize`                                                               | `employee_size_class`, `employee_size`                                                  |
-| Omsättning, som storleksklass, och året den gäller                                                                                              | `annualRevenue`, `revenueYear`                                               | `revenue_size_class`, `revenue_size`, `revenue_year`                                    |
-| Antal arbetsställen                                                                                                                             | `totalWorkplaces`                                                            | `workplace_count`                                                                       |
-| Verksamhetsbeskrivning                                                                                                                          | `businessDescription`                                                        | `business_description`                                                                  |
-| Registrerad e-post och telefon                                                                                                                  | `eMail`, `phoneNumber`                                                       | `email`, `phone_number`                                                                 |
-| Arbetsställen: CFAR-nummer, namn, om det är huvudarbetsstället, postadress och besöksadress, telefon, storleksklass för anställda och SNI-koder | `workplaces[]`                                                               | `enterprise_workplace`, `enterprise_workplace_address`, `enterprise_workplace_sni_code` |
-| SNI-kodernas sökväg, från avdelningen till koden (se nedan)                                                                                     | kommer med F3                                                                | `sni_classification`                                                                    |
-| Funktionärer, t.ex. styrelseledamöter, firmatecknare och revisorer: namn och funktion                                                           | `officers[]`                                                                 | kontaktpersoner i `contact` med `source = LEGAL_ENTITY` (se nedan)                      |
+|                                                                     Uppgift                                                                     |                               Från LegalEntity                               |                                     Kolumn ([§4.3])                                      |
+|-------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------|------------------------------------------------------------------------------------------|
+| Juridisk form enligt SCB, t.ex. `49` "Övriga aktiebolag"                                                                                        | `legalForm`                                                                  | `legal_form_code`, `legal_form_name`                                                     |
+| Företagsform enligt Bolagsverket, t.ex. "Aktiebolag"                                                                                            | `form`                                                                       | `company_form`                                                                           |
+| Kommunen där företaget har sitt säte, t.ex. `2281` "Sundsvall kommun". Kan skilja sig från kundens `municipality_id`.                           | `countyMunicipalityCode`, `municipality`                                     | `registered_office_municipality_code`, `registered_office_municipality_name`             |
+| Registrering och avregistrering, med orsak                                                                                                      | `registerDate`, `unRegisterDate`, `unRegisterReasonCode`, `unRegisterReason` | `registered`, `deregistered`, `deregistration_reason_code`, `deregistration_reason_name` |
+| Pågående likvidation, konkurs eller rekonstruktion                                                                                              | `liquidationOrRestructuring[]`                                               | `enterprise_proceeding`                                                                  |
+| Antal anställda, som storleksklass                                                                                                              | `employeeSize`                                                               | `employee_size_code`, `employee_size_name`                                               |
+| Omsättning, som storleksklass, och året den gäller                                                                                              | `annualRevenue`, `revenueYear`                                               | `revenue_size_code`, `revenue_size_name`, `revenue_year`                                 |
+| Antal arbetsställen                                                                                                                             | `totalWorkplaces`                                                            | `workplace_count`                                                                        |
+| Verksamhetsbeskrivning                                                                                                                          | `businessDescription`                                                        | `business_description`                                                                   |
+| Registrerad e-post och telefon                                                                                                                  | `eMail`, `phoneNumber`                                                       | `email`, `phone_number`                                                                  |
+| Arbetsställen: CFAR-nummer, namn, om det är huvudarbetsstället, postadress och besöksadress, telefon, storleksklass för anställda och SNI-koder | `workplaces[]`                                                               | `enterprise_workplace`, `enterprise_workplace_address`, `enterprise_workplace_sni_code`  |
+| SNI-kodernas sökväg, från avdelningen till koden (se nedan)                                                                                     | kommer med F3                                                                | `sni_classification`                                                                     |
+| Funktionärer, t.ex. styrelseledamöter, firmatecknare och revisorer: namn och funktion                                                           | `officers[]`                                                                 | kontaktpersoner i `contact` med `source = LEGAL_ENTITY` (se nedan)                       |
 
 Antalet anställda finns bara som storleksklass, t.ex. "200–499 anställda", eftersom SCB sekretesskyddar det exakta
 antalet.
@@ -476,8 +479,8 @@ och ett värde som är längre än kolumnen kortas.
   Svarar LegalEntity inte får kunden ingen profil, men ett organisationsnummer från meddelandet räcker ändå för att
   känna igen en enskild firma.
 - när ändringskön säger att företaget har ändrats (se nedan)
-- i den nattliga kontrollen, för en företagskund som saknar profil, och så länge ändringskön inte är konfigurerad var
-  `protection.profile-refresh-days` natt för varje företagskund ([§5.4], [beslut 59])
+- i den nattliga kontrollen, för en företagskund som saknar profil, och så länge ändringskön inte är konfigurerad en
+  gång per `protection.profile-refresh-interval` för varje företagskund ([§5.4], [beslut 59])
 
 Profilen skrivs under kundens lås. Ändringskön och den nattliga kontrollen låser kunden med `FOR UPDATE`. En kund som
 har hunnit raderas hoppas över och skapas inte på nytt. `fetched` är tidpunkten då anropet till LegalEntity startade,

@@ -762,8 +762,8 @@ kund hämtar party-overview företaget från LegalEntity och skriver profilen. D
 meddelande om en person som är kund, äger en enskild firma som är kund eller är kontaktperson startar kontrollen av
 skyddad identitet direkt ([§5.5]). Övriga meddelanden kastas.
 
-Så länge ändringskön inte är konfigurerad hämtar den nattliga kontrollen i stället om varje profil var
-`protection.profile-refresh-days` natt (förval 30), den natt som kundens id avgör ([§5.4]). När kön är konfigurerad
+Så länge ändringskön inte är konfigurerad hämtar den nattliga kontrollen i stället om varje profil en gång per
+`protection.profile-refresh-interval` (förval `P30D`), den natt som kundens id avgör ([§5.4]). När kön är konfigurerad
 görs det inte.
 
 **Valdes bort:**
@@ -828,7 +828,8 @@ Primärnycklarna är UUID version 4 från `@UuidGenerator`, som i organisationen
 ## Beslut 64: Den nattliga kontrollen väntar efter 404 från LegalEntity
 
 När LegalEntity svarar 404 för en kund i den nattliga kontrollen anropas LegalEntity inte för kunden igen förrän
-`protection.legal-entity-retry` har gått, med förvalet en vecka ([§5.4]). Kontrollen mot Citizen påverkas inte.
+`protection.legal-entity-not-found-backoff` har gått, med förvalet en vecka ([§5.4]). Kontrollen mot Citizen påverkas
+inte.
 
 **Valdes bort:**
 
@@ -845,23 +846,27 @@ Kontaktpersoner kan läggas till, ändras och raderas på en kund via REST ([§5
 funktionärer från LegalEntity är det kundens enda kontaktpersoner, eftersom kontaktpersonerna från källorna bara hör
 till sitt objekt ([beslut 15], [beslut 70]). Namespace är valfritt och anges i kroppen, och en kontaktperson utan
 namespace är global. Kundens kontaktpersoner från REST hämtas alla, eller filtrerade på ett eller flera namespaces, som
-i [beslut 7]. Kontaktpersonerna lagras i `manual_contact_person` och ändras med optimistisk låsning, som en notering
-([beslut 61]). Skyddsnivån räknas fram som för kontaktpersoner från källorna ([beslut 52]). Finns kunden inte skapas
-den, som av en notering ([beslut 6]). En kund som har sådana kontaktpersoner raderas inte automatiskt. En persons
-kontaktpersoner från REST hos andra kunder raderas bara när personen raderas med `CUSTOMER DELETE` eller via REST, inte
-vid en automatisk radering, eftersom ingen källa kan skapa dem igen ([§3.6]).
+i [beslut 7]. Kontaktpersonerna lagras i `contact` med `source = REST`, bland kontaktpersonerna från källorna, och
+ändras med optimistisk låsning, som en notering ([beslut 61]). Skyddsnivån räknas fram som för kontaktpersoner från
+källorna ([beslut 52]). Finns kunden inte skapas den, som av en notering ([beslut 6]). En kund som har sådana
+kontaktpersoner raderas inte automatiskt. En persons kontaktpersoner från REST hos andra kunder raderas bara när
+personen raderas med `CUSTOMER DELETE` eller via REST, inte vid en automatisk radering, eftersom ingen källa kan skapa
+dem igen ([§3.6]).
 
 **Valdes bort:**
 
 - Att kontaktpersoner bara kommer från källornas objekt.
-- Att lagra dem i `contact`, bland raderna från meddelandena.
+- En egen tabell för kontaktpersonerna från REST, med en egen kanaltabell.
 - Att namespace krävs.
 - Att en kontaktperson aldrig kan vara global.
 
 **Skäl:** Verksamheterna behöver kontaktpersoner som inget källsystem känner till, och varje verksamhet ska kunna ha
 sina egna. Alla kontaktpersoner hör inte till en verksamhet, och den som läser ska kunna se alla eller välja
-namespaces. Raderna i `contact` ersätts som helhet av meddelandena och uppdateras aldrig, medan en kontaktperson från
-REST ändras på plats, har en version och visar vem som skapade och ändrade den.
+namespaces. En kontaktperson från REST har samma uppgifter som en från en källa och följer samma regler för skydd,
+sökning och radering. I samma tabell räcker en kanaltabell, en fråga för kundens kontaktpersoner och en kontroll av
+`registry_person`. Källan skiljer raderna åt. Meddelandena och LegalEntity ersätter bara ett engagemangs eller sin
+egen källas rader, och en automatisk radering av en person lämnar raderna med `source = REST` orörda, som
+funktionärernas.
 
 ## Beslut 66: Köernas inställningar sätts med policyer
 
@@ -1049,6 +1054,36 @@ REST-API:erna skrivs på samma sätt, kod först med springdoc, och party-assets
 Springwolf 2.9.0 bygger på Jackson 2, dokumenterar inte stöd för lyssnare som registreras programmatiskt, som de i [§9],
 och gör kanaler av köer i stället för av routing keys. Med tjänstens version skulle en ändring i REST-API:t se ut som en
 ändring av formatet för publicerarna.
+
+## Beslut 77: Alla tabeller har tidsstämplar för gallring
+
+Varje tabell i party-overview har `created`, och de tabeller vars rader ändras har också `modified`, så att kandidater
+för gallring kan väljas ut när reglerna för gallringen finns ([§4.2], [§13.1]). Undantagen är kanaltabellerna
+`contact_channel` och `contact_setting_channel`, tabellen `engagement_role`, och ramverkens `shedlock` och
+`flyway_schema_history`.
+
+- `created` är när party-overview skrev raden, och `modified` när party-overview senast ändrade den. `modified` är
+  null tills raden ändras. Källornas egna tider står i `source_created` och `source_modified`, där de finns.
+- En tabell vars rader skrivs en gång, eller ersätts som helhet, har bara `created`. En rad som ersätts får en ny
+  `created`.
+- Tidsstämplarna gäller raden själv. Kundens `modified` säger inte när kundens engagemang eller noteringar ändrades
+  senast.
+- I `search_index_queue` är `created` tiden för den första markeringen ([§6.2]).
+- Inga index läggs till för gallringen. Gallringen lägger till de index som dess frågor behöver.
+
+**Valdes bort:**
+
+- `modified` också i tabeller vars rader aldrig ändras.
+- Att sätta `modified` redan när raden skapas.
+- Tidsstämplar också i kanaltabellerna och `engagement_role`.
+- Index för gallringen redan nu.
+
+**Skäl:** Med `created` i alla tabeller kan gallringen välja rader på ålder utan att schemat ändras. Den väljer på
+`modified`, och på `created` där `modified` är null eller saknas. I en tabell vars rader aldrig ändras skulle `modified`
+alltid vara null och inte användas. Ett null i `modified` visar att raden aldrig har ändrats. En kanal eller en roll
+gallras aldrig för sig, utan raderas med sin förälder, som har tidsstämplarna. Kanalerna är element i en `Set`, och
+Hibernate bygger kollektionstabellens primärnyckel av elementets kolumner, så en tidsstämpel i elementet skulle ändra
+nyckeln. Ett index kostar vid varje skrivning, och gallringens frågor är inte kända än.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter

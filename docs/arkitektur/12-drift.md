@@ -31,13 +31,13 @@ technical-log:
   delete-batch-size: 1000
 protection:
   batch-size: 100
-  legal-entity-retry: P7D        # uppehåll efter 404 från LegalEntity i den nattliga kontrollen (§5.4)
-  profile-refresh-days: 30       # varje profil hämtas om var 30:e natt så länge ändringskön saknas (beslut 59)
+  legal-entity-not-found-backoff: P7D # uppehåll efter 404 från LegalEntity i den nattliga kontrollen (§5.4)
+  profile-refresh-interval: P30D # hela dagar. Varje profil hämtas om en gång per intervall utan ändringskö (beslut 59)
 search:
   timeout: PT5S
   relay:
     batch-size: 500
-    max-run-time: PT4M           # under relayns shedlock-lock-at-most-for (§6.2)
+    maximum-run-time: PT4M       # under relayns shedlock-lock-at-most-for (§6.2)
   reindex:
     lock-at-most-for: PT5M       # förlängs av KeepAliveLockProvider medan ombyggnaden pågår
 scheduler:
@@ -117,7 +117,8 @@ resilience4j:
   driftkonfiguration.
 - En ny källa kräver en rad under `integration.sources`, kön och dead letter-kön i driftkonfigurationen och, om den
   publicerar objekt med parter, partsroller via REST. Kön ska finnas innan raden driftsätts. Annars försöker lyssnaren
-  igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden.
+  igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden. En källa kan inte heta `LEGAL_ENTITY` eller
+  `REST`, eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]).
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT` och
   `CASE_DATA` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
   `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund, och
@@ -157,4 +158,5 @@ resilience4j:
 [§12.1]: #121-larm-för-dead-letter-köer
 [beslut 68]: 00-beslutslogg.md#beslut-68-lyssnarna-använder-direct-containern
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
+[§4.3]: 04-datamodell.md#43-tabellerna
 

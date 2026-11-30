@@ -14,9 +14,9 @@ Ett meddelande kan ge flera rader per kund, t.ex. `ENGAGEMENT_REMOVED` följt av
 | `ENGAGEMENT_CREATED`      | Kunden fick ett nytt engagemang                                                                                                                                                                                                                                                          |
 | `ENGAGEMENT_UPDATED`      | Ett befintligt engagemang uppdaterades. Det gäller även en rättning med samma version.                                                                                                                                                                                                   |
 | `ENGAGEMENT_REMOVED`      | Objektet raderades, eller kunden är inte längre part i det                                                                                                                                                                                                                               |
-| `IGNORED_STALE`           | Meddelandet var äldre än det lagrade och ändrade ingenting                                                                                                                                                                                                                               |
+| `STALE_MESSAGE_IGNORED`   | Meddelandet var äldre än det lagrade och ändrade ingenting                                                                                                                                                                                                                               |
 | `PROTECTION_CHANGED`      | Kundens effektiva skyddsnivå ändrades ([§5.4]). Den nya nivån står i raden.                                                                                                                                                                                                              |
-| `CONTACT_REMOVED`         | En kontaktpersons rader hos kunden raderades, eftersom parten raderades ([§5.3]). Raden har kundens partyId, inte kontaktpersonens, och kontaktradens källa i `source`. En kund som förlorar rader från flera källor får en rad per källa. För en kontaktperson från REST saknas källan. |
+| `CONTACT_REMOVED`         | En kontaktpersons rader hos kunden raderades, eftersom parten raderades ([§5.3]). Raden har kundens partyId, inte kontaktpersonens, och kontaktradens källa i `source`, som är `REST` för en kontaktperson från REST. En kund som förlorar rader från flera källor får en rad per källa. |
 | `PROFILE_UPDATED`         | Företagsprofilen skrevs av ändringskön eller den nattliga kontrollen ([§5.5])                                                                                                                                                                                                            |
 | `PROFILE_NOT_FOUND`       | LegalEntity känner inte företaget som ändringskön angav, och profilen lämnades orörd ([§5.5])                                                                                                                                                                                            |
 | `NAME_ADDRESS_FILLED`     | Den nattliga kontrollen fyllde i namn och folkbokföringsadress från Citizen för en privatkund, eller namn och adresser från LegalEntity för en företagskund, som saknade dem ([§5.4])                                                                                                    |
@@ -37,9 +37,10 @@ Noteringens ämne och text loggas aldrig. En notering som raderas med kunden ger
 Ändringar i `registry_person` loggas inte, eftersom raden inte hör till någon kund. En kunds egen nivå loggas som
 `PROTECTION_CHANGED`.
 
-Vid `UPDATE` skrivs `IGNORED_STALE` för meddelandets kundparter. En `DELETE` för `ERRAND`, `ASSET` och `CONTRACT` saknar
-parter, så där skrivs det för de kunder som har engagemang i objektet. Ett `CUSTOMER DELETE` har kunden som enda part.
-Ett inaktuellt `CONTACT_SETTING`-meddelande ger `IGNORED_STALE` för kunden, om personen är kund ([§5.6]).
+Vid `UPDATE` skrivs `STALE_MESSAGE_IGNORED` för meddelandets kundparter. En `DELETE` för `ERRAND`, `ASSET` och
+`CONTRACT` saknar parter, så där skrivs det för de kunder som har engagemang i objektet. Ett `CUSTOMER DELETE` har
+kunden som enda part. Ett inaktuellt `CONTACT_SETTING`-meddelande ger `STALE_MESSAGE_IGNORED` för kunden, om personen är
+kund ([§5.6]).
 
 Rader från ändringskön har kanalen `MESSAGE` och meddelandets id, men ingen källa, objekttyp, operation eller version.
 Rader från den nattliga kontrollen har kanalen `SCHEDULER` och inget av dem ([§5.5]).

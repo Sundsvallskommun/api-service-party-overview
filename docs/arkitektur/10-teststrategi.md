@@ -48,13 +48,14 @@ som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
   Allt ligger i en klass, eftersom `@DynamicPropertySource` ger en egen Spring-context. Mönster: party-assets
   `origin/publish-asset-events` `AssetEventsIT`.
 - **`CascadeIT`**: `DELETE FROM customer` med `JdbcTemplate` raderar `customer_address`, `engagement`,
-  `engagement_history`, `contact`, `contact_channel`, `manual_contact_person`, `manual_contact_person_channel`,
+  `engagement_history`, `contact`, `contact_channel`,
   `note`, `note_history`, `asserted_protection`, `customer_label` och profilens tabeller (`enterprise_*`).
   `technical_log`, `source_object`, `search_index_queue`, `registry_person`, `contact_setting`, `sni_classification`,
   `label` och personens kontaktrader hos andra kunder (`party_id`) lämnas orörda. `DELETE FROM label` raderar
   etikettens rader i `customer_label` men ingen kund.
 - **`SchemaParityIT`**: Jämför index (namn, kolumner, unikhet) och FK (namn, `DELETE_RULE`) i `information_schema`
-  mellan den Flyway-migrerade IT-databasen och ett schema som skapats från `schema.sql`.
+  mellan den Flyway-migrerade IT-databasen och ett schema som skapats från `schema.sql`. Visar också att varje tabell
+  har `created`, och `modified` bara där [beslut 77] anger.
 - **`OpenApiSpecificationIT`**: `openapi.yaml` stämmer med koden.
 - **Sök (enhet)**: `CustomerDocumentBinder`: deduplicering, gruppering per namespace, att en skyddad kund
   indexeras med alla fält, telefonnormalisering, taket på 500 värden med kundens egna värden först, etiketter,
@@ -79,4 +80,5 @@ i PR:en mot driftkonfigurationen.
 [§3.6]: 03-meddelanden.md#36-kundradering
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
+[beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
 

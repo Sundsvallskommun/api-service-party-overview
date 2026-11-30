@@ -21,14 +21,13 @@ Del av [arkitekturen för party-overview](README.md).
    raderas med `CUSTOMER DELETE` eller via REST ([§5.6]). Etiketterna i `label` hör
    inte heller till någon kund. Kundens referenser till dem i `customer_label` raderas med kunden och med etiketten
    ([§5.7]).
-5. **Spårbarhet.** Tabellerna har `created`, utom kollektionstabellerna `contact_channel`,
-   `manual_contact_person_channel` och `contact_setting_channel`, `search_index_queue`, som har `queued`, och profilens
-   barntabeller, som ersätts med profilen. De tabeller som uppdateras har även `modified`.
-   Noteringar och kontaktpersoner från REST har `created_by`/`modified_by`, och partsroller, etiketter och kundens
-   etiketter `created_by`. För andra ändringar via REST står anroparen i den tekniska loggens `performed_by`. Varje
-   ändring av en kund, dess engagemang eller dess noteringar, vare sig den kom via meddelande, REST, ändringskön eller
-   ett schemalagt jobb, syns i den tekniska loggen med id:t på meddelandet eller anropet bakom den ([beslut 47]).
-   Noteringar har dessutom en egen historik.
+5. **Spårbarhet.** Varje tabell har `created`, och de tabeller vars rader ändras har också `modified`, så att kandidater
+   för gallring kan väljas ut. Undantagen är kanaltabellerna och `engagement_role`, vars rader raderas med sin förälder,
+   och ramverkens tabeller ([beslut 77]). Noteringar och kontaktpersoner från REST har `created_by`/`modified_by`, och
+   partsroller, etiketter och kundens etiketter `created_by`. För andra ändringar via REST står anroparen i den tekniska
+   loggens `performed_by`. Varje ändring av en kund, dess engagemang eller dess noteringar, vare sig den kom via
+   meddelande, REST, ändringskön eller ett schemalagt jobb, syns i den tekniska loggen med id:t på meddelandet eller
+   anropet bakom den ([beslut 47]). Noteringar har dessutom en egen historik.
 6. **Skyddad identitet syns alltid.** Uppgifterna om en kund eller kontaktperson med skyddade personuppgifter sparas,
    och skyddsnivån visas i varje svar och varje sökträff, så att konsumenten kan pröva ett utlämnande ([§5.4]).
 7. **Ingen över-engineering.** Det finns en lyssnarklass för källornas köer (med en container per kö) och en för
@@ -46,4 +45,5 @@ Del av [arkitekturen för party-overview](README.md).
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
+[beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
 

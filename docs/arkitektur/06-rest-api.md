@@ -104,20 +104,26 @@ blir `CUSTOM`.
   finns i party-overview, blir svaret 404. Svarar Citizen eller LegalEntity inte, eller med 5xx, blir svaret 503.
   Problem-detail innehåller aldrig numret.
 - Responsmodeller:
-  - `Customer`: `partyId`, `partyType`, `protectionLevel`, `classified`, `protectedNR`, `name`, `addresses[]`,
+  - `Customer`: `partyId`, `partyType`, `protectionLevel`, `classified`, `protectedNr`, `name`, `addresses[]`,
     `contactChannels[]`, `contactPersons[]` och `labels[]`, och för ett företag `enterpriseProfile`. `classified` och
-    `protectedNR` är Citizens värden ([§5.4]). `contactChannels[]` är kundens egna kontaktuppgifter utanför
+    `protectedNr` är Citizens värden ([§5.4]). `contactChannels[]` är kundens egna kontaktuppgifter utanför
     engagemangen, från `CUSTOMER`-meddelanden och ContactSettings ([§5.6]), och `contactPersons[]` är ett företags
     funktionärer och kontaktpersonerna som har lagts till via REST ([§5.3]). `labels[]` är kundens etiketter enligt
     filtret, sorterade på namn ([§5.7]).
   - `Label`: `id`, `namespace`, `name`, `created` och `createdBy`, både i katalogen och i kundens `labels[]`.
     `namespace` saknas för en global etikett. I katalogen är `created` och `createdBy` när och av vem etiketten
     skapades, och i kundens `labels[]` när och av vem den lades på kunden (`customer_label`).
-  - `Engagement`: engagemangets uppgifter, `contactChannels[]` med kundens kontaktuppgifter i objektet och
-    `contactPersons[]` med objektets kontaktpersoner, utan `id` och `version` ([§5.3]).
+  - `Engagement`: `id`, `namespace`, `objectType`, `source`, `objectId`, `reference`, `category`, `title`, `status`,
+    `roles[]`, `validFrom`, `validTo`, `sourceCreated`, `sourceModified`, `contactChannels[]` med kundens
+    kontaktuppgifter i objektet och `contactPersons[]` med objektets kontaktpersoner, utan `id` och `version`
+    ([§5.3]). `namespace` saknas för ett globalt engagemang.
+  - `HistoryEntry`: `type`, `description`, `performedBy` (`type` och `value`, som i meddelandet, [§3.1]) och
+    `occurredAt`, för både engagemangets och noteringens historik
+  - `TechnicalLogEntry`: `outcome`, `channel`, `source`, `objectType`, `objectId`, `operation`, `sourceVersion`,
+    `messageId`, `requestId`, `performedBy`, `protectionLevel` och `created` ([§8.1])
   - `Address`: `type`, `careOf`, `street`, `postalCode`, `city` och `country` ([§5.2])
   - `ContactPerson`: `id`, `version`, `namespace`, `name`, `role`, `contactChannels[]`, `address`, `protectionLevel`,
-    `classified` och `protectedNR` ([§5.3]). `namespace` saknas för en global kontaktperson. `id` och `version` finns
+    `classified` och `protectedNr` ([§5.3]). `namespace` saknas för en global kontaktperson. `id` och `version` finns
     bara för en kontaktperson som har lagts till via REST. Den har också `created`, `createdBy`, `modified` och
     `modifiedBy`.
   - `Note`: `id`, `namespace`, `subject`, `body`, `version`, `created`, `createdBy`, `modified` och `modifiedBy`.
@@ -131,9 +137,9 @@ blir `CUSTOM`.
     `deregistrationReason`, `proceedings[]`, `employeeSize`, `revenueSize`, `revenueYear`, `workplaceCount`,
     `businessDescription`, `email`, `phoneNumber`, `sniCodes[]` och `fetched` ([§5.5]). Koder med namn, som
     `legalForm` och `employeeSize`, är objekt med `code` och `name`. `sniCodes[]` är företagets framräknade koder i
-    ordning, och `proceedings[]` har `code`, `name` och `fromDate`. Profilen saknas för en privatkund och för ett
+    ordning, och `proceedings[]` har `code`, `name` och `started`. Profilen saknas för en privatkund och för ett
     företag som ännu inte har någon profil.
-  - `CustomerSearchHit` ([§6.2]), `HistoryEntry`, `TechnicalLogEntry` och `PartyRole` (`role` och `classification`)
+  - `CustomerSearchHit` ([§6.2]) och `PartyRole` (`role` och `classification`)
 
   `openapi.yaml` regenereras och verifieras av `OpenApiSpecificationIT`.
 
@@ -191,13 +197,14 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
 **Indexering**
 
 1. *Markering:* kunden markeras i samma transaktion som ändringen med
-   `insert into search_index_queue … on duplicate key update version = version + 1, attempts = 0, priority =
-   priority or ?`. Det sker varje gång en rad skrivs till den tekniska loggen för kunden, utom `IGNORED_STALE`.
-   Markeringen görs i `TechnicalLogService`, så den täcker meddelanden, REST, noteringarna och den nattliga
-   skyddskontrollen utan att varje flöde behöver komma ihåg den. Undantaget är en kontaktinställning för en person som
+   `insert into search_index_queue … on duplicate key update version = version + 1, attempts = 0, prioritized =
+   prioritized or ?`. `created` ändras inte, så kunden behåller sin plats i kön ([§4.3]). Det sker varje
+   gång en rad skrivs till den tekniska loggen för kunden, utom `STALE_MESSAGE_IGNORED`. Markeringen görs i
+   `TechnicalLogService`, så den täcker meddelanden, REST, noteringarna och den nattliga skyddskontrollen utan att
+   varje flöde behöver komma ihåg den. Undantaget är en kontaktinställning för en person som
    inte var kund när den tillämpades, som markerar kunden efter commit ([§5.6]).
 
-   En markering från `CONTACT_REMOVED` eller `CUSTOMER_DELETED` sätter `priority`, så att uppgifter om en raderad
+   En markering från `CONTACT_REMOVED` eller `CUSTOMER_DELETED` sätter `prioritized`, så att uppgifter om en raderad
    person försvinner ur indexet före andra ändringar ([§8.1]).
 
    Markeringarna samlas per transaktion och skrivs före commit i `customer_id`-ordning. Två transaktioner tar därför
@@ -214,8 +221,8 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
    - En ändring blir sökbar inom någon sekund, eftersom OpenSearchs `refresh_interval` är 1 s.
 
    Varje körning hämtar högst `search.relay.batch-size` (förval 500) av raderna med `attempts < 5`: först de
-   prioriterade och sedan övriga, de äldsta först i båda. Det görs med två frågor, `priority = 1` och sedan
-   `priority = 0`, så att båda läser `idx_search_index_queue_priority_queued` i ordning utan filesort ([§4.3]).
+   prioriterade och sedan övriga, de äldsta först i båda. Det görs med två frågor, `prioritized = 1` och sedan
+   `prioritized = 0`, så att båda läser `idx_search_index_queue_prioritized_created` i ordning utan filesort ([§4.3]).
    - I en read-only `TransactionTemplate` med `writeSync`-strategi får kunder som finns `addOrUpdate`, och kunder som
    saknas får `purge`.
    - Efter lyckad skrivning körs `delete … where customer_id = ? and version = ?`. En markering som kom in under tiden
@@ -226,7 +233,7 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
    ensam får `attempts + 1`.
    - Ett tillfälligt databasfel (`TransientDataAccessException`) räknas som ett avbrott. Andra fel, t.ex. ett undantag
    när dokumentet byggs, hanteras som ett avvisat dokument, så att en rad som alltid felar inte stoppar kön.
-   - Körningen avslutas när den har hållit på i `search.relay.max-run-time` (förval `PT4M`), en bit under låsets
+   - Körningen avslutas när den har hållit på i `search.relay.maximum-run-time` (förval `PT4M`), en bit under låsets
    `shedlock-lock-at-most-for`, så att två relayer aldrig skriver samtidigt.
 
 3. *Larm:* `OpenSearchHealthIndicator`, kopierad från SM, blir `DOWN` när OpenSearch inte svarar eller när någon rad i
@@ -302,7 +309,7 @@ kroppen ([beslut 46]).
 - Hibernate Search laddar träffarna från databasen.
 - En kund som har raderats ger ingen träff.
 
-*Svar:* `Page<CustomerSearchHit>` med `partyId`, `partyType`, `protectionLevel`, `classified`, `protectedNR`, `name`,
+*Svar:* `Page<CustomerSearchHit>` med `partyId`, `partyType`, `protectionLevel`, `classified`, `protectedNr`, `name`,
 `addresses[]` och `hasProtectedContacts`, med värdena från databasen ([§5.4]). `hasProtectedContacts` är sant när någon
 kontaktperson på kunden eller på kundens engagemang som omfattas av filtret, eller någon alls utan filter, har nivån
 `UNKNOWN`, `SECRECY_MARKING` eller `PROTECTED_REGISTRATION`, räknad som i [§5.3]. `UNVERIFIED` räknas inte
@@ -340,6 +347,7 @@ fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3])
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.2]: 05-synlighet-och-kunddata.md#52-namn-och-adress
 [§4.3]: 04-datamodell.md#43-tabellerna
+[§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter
 [beslut 61]: 00-beslutslogg.md#beslut-61-noteringar-ändras-med-optimistisk-låsning
 [§8.1]: 08-teknisk-logg.md#81-utfall-i-den-tekniska-loggen

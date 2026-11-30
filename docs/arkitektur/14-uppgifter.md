@@ -72,7 +72,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 **Acceptans:**
 
 - Tjänsten startar med `dept44.rabbitmq.enabled=false` utan någon anslutning till RabbitMQ.
-- Tjänsten startar inte om `integration.sources` är tom eller om en källa saknar kö.
+- Tjänsten startar inte om `integration.sources` är tom, om en källa saknar kö eller om en källa heter `LEGAL_ENTITY`
+  eller `REST`, som är reserverade för kontaktraderna ([§4.3]).
 - `management.health.rabbit.enabled` är borttagen ur `application.yml`.
 - dept44:s PII-maskning är påslagen med alla kategorier.
 - `spring.task.scheduling.pool.size` är minst antalet schemalagda jobb ([§12]). Ett test med två schemalagda metoder
@@ -88,9 +89,9 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 
 - En ny `V1_0__create_tables.sql` med alla tabeller i [§4.3], inklusive `shedlock`.
 - Entiteter för alla tabeller i [§4.3], med mappning, index och FK, så att `schema.sql` kan genereras från dem. Det
-  gäller också `manual_contact_person`, `contact_setting`, `sni_classification`, `label` och `customer_label`, vars
-  frågor och flöden läggs till i C16, C17, C18 och C19. Dessutom `AbstractHistoryEntity`, adressens `@Embeddable`
-  och enums.
+  gäller också kolumnerna i `contact` som bara kontaktpersonerna från REST använder, och `contact_setting`,
+  `sni_classification`, `label` och `customer_label`, vars frågor och flöden läggs till i C16, C17, C18 och C19.
+  Dessutom `AbstractHistoryEntity`, adressens `@Embeddable` och enums.
 - Repositories med grundfrågorna: IODKU och låsning av `source_object` och `customer`, och markeringen i
   `search_index_queue` ([§6.2]). Frågorna för ett visst flöde läggs till i uppgiften som bygger flödet.
 - Valet av modell för `contact_channel` ([§4.2]), med primärnyckeln `(contact_id, type, value)` i båda fallen.
@@ -105,17 +106,21 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - `SchemaVerificationTest` och `SchemaParityIT` är gröna. Om ett index tas bort i bara den ena källan blir
   `SchemaParityIT` röd. Det provas manuellt en gång.
 - `CascadeIT`: `DELETE FROM customer WHERE id = ?` lämnar noll rader i `customer_address`, `engagement`,
-  `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `manual_contact_person`,
-  `manual_contact_person_channel`, `note`, `note_history`, `asserted_protection`, `enterprise_profile`,
-  `enterprise_workplace`, `enterprise_workplace_address`, `enterprise_workplace_sni_code`, `enterprise_proceeding` och
-  `customer_label` för kunden. Raderna i `technical_log`, `source_object`, `search_index_queue`, `registry_person`,
-  `contact_setting`, `sni_classification` och `label` finns kvar, och likaså kundens kontaktrader hos andra kunder
-  (`party_id`).
+  `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `note`, `note_history`, `asserted_protection`,
+  `enterprise_profile`, `enterprise_workplace`, `enterprise_workplace_address`, `enterprise_workplace_sni_code`,
+  `enterprise_proceeding` och `customer_label` för kunden. Raderna i `technical_log`, `source_object`,
+  `search_index_queue`, `registry_person`, `contact_setting`, `sni_classification` och `label` finns kvar, och likaså
+  kundens kontaktrader hos andra kunder (`party_id`).
 - `CascadeIT`: `DELETE FROM label WHERE id = ?` lämnar noll rader i `customer_label` för etiketten, och kunderna finns
   kvar.
-- `created` och `modified` sätts av `@PrePersist`/`@PreUpdate`, trunkeras till millisekunder och testas per entitet.
-- Repository-tester: IODKU för `source_object` och `customer` är idempotent. Samtidighetstestet med två trådar som
-  skapar samma kund ger en rad och inget undantag.
+- Varje tabell utom kanaltabellerna, `engagement_role`, `shedlock` och `flyway_schema_history` har `created` som
+  `datetime(6) not null`. Tabellerna som [§4.2] räknar upp har också `modified` som `datetime(6)` som får vara null, och
+  övriga har ingen `modified` ([beslut 77]). `SchemaParityIT` läser det i `information_schema` och blir röd för en
+  tabell som saknar en kolumn den ska ha, har en `modified` den inte ska ha eller har fel typ eller nullbarhet.
+- `created` och `modified` sätts av `@PrePersist`/`@PreUpdate`, trunkeras till millisekunder och testas per entitet. En
+  ny rad har `modified` null. En ändrad rad får `modified` och behåller `created`.
+- Repository-tester: IODKU för `source_object` och `customer` är idempotent och sätter `created` bara på en ny rad.
+  Samtidighetstestet med två trådar som skapar samma kund ger en rad och inget undantag.
 - `DeadlockRetry` gör om en transaktion som faller på deadlock och kastar felet efter tre misslyckade försök. Det testas
   med en `CannotAcquireLockException` i första försöket.
 - Adressens `@Embeddable` har nullbara kolumner, och `address_type` är `not null` i `customer_address` och
@@ -138,7 +143,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
     organisationsnummer, och företagsprofilen med arbetsställen, förfaranden och funktionärer, mappad av
     `EnterpriseProfileMapper` ([§5.5], [§7.2]). Vilka fält i `officers` som ger namn, funktion och nummer verifieras
     mot LegalEntitys specifikation och dokumenteras i [§5.5].
-- `CompanySniCodes`, en ren funktion som räknar fram företagets SNI-koder ur arbetsställenas sparade rader ([§5.5]).
+- `EnterpriseSniCodes`, en ren funktion som räknar fram företagets SNI-koder ur arbetsställenas sparade rader ([§5.5]).
   C7 och C12 använder den.
 - Partytypen för ett partyId avgörs med `getCitizen` och `getLegalEntity` ([§7.2]). En enskild firma känns igen på att
   organisationsnumret är ett personnummer ([§5.4]). Numret sparas aldrig.
@@ -199,9 +204,9 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   - storleksklassen `8` "200–499 anställda", juridisk form `49` och kommunen för företagets säte `2281`
   - besöksadressen "SKEPPARPLATSEN 1" och en postadress med bara postnummer och ort
   - att tomma strängar blir null
-- `CompanySniCodes` ger 70100, 72190, 86212 och 91012, i den ordningen, för arbetsställena i SCA-stubben. Enhetstester
-  täcker ett företag utan huvudarbetsställe, ett med två, och ett arbetsställe utan storleksklass eller med en som inte
-  är ett tal, som räknas som minst.
+- `EnterpriseSniCodes` ger 70100, 72190, 86212 och 91012, i den ordningen, för arbetsställena i SCA-stubben.
+  Enhetstester täcker ett företag utan huvudarbetsställe, ett med två, och ett arbetsställe utan storleksklass eller med
+  en som inte är ett tal, som räknas som minst.
 - En SNI-kod sparas utan punkter och blanksteg, så att `62.010` blir `62010` ([§5.5]). Enhetstest.
 - `fullSignatureDescription` finns inte i integrationens modell, och ingenting ur LegalEntitys svar loggas. `officers`
   mappas med namn, funktion och nummer, och numret finns bara i minnet, aldrig i en entitet eller loggrad ([§5.5]).
@@ -219,7 +224,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 
 **Acceptans:**
 
-- `PUT` ersätter källans roller som en helhet. En tom lista tar bort alla.
+- `PUT` ersätter källans roller som en helhet: källans rader raderas och listan skrivs, så `created` och `created_by`
+  visar den senaste ändringen. En tom lista tar bort alla.
 - Ett `PUT` som faller på deadlock görs om med `DeadlockRetry` från C2.
 - En källa som saknas i `integration.sources` ger 400. En tom eller blank roll, eller en roll över 64 tecken, ger 400.
 - Varje roll har `classification` `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED`. Ett annat värde, ett saknat värde och
@@ -234,7 +240,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - Valideringen av de regler i [§3.1] som beror på ett annat fält. De står bara i beskrivningarna i `ObjectMessage` och
   `Party`, så de valideras med en egen constraint på `ObjectMessage`.
 - `ObjectChange` och mappningen från `ObjectMessage` ([§3.1]).
-- `TechnicalLogService`, som markerar kunden i `search_index_queue` för varje rad utom `IGNORED_STALE` ([§6.2]).
+- `TechnicalLogService`, som markerar kunden i `search_index_queue` för varje rad utom `STALE_MESSAGE_IGNORED` ([§6.2]).
 - `MessageService` utan transaktion och `MessageWriter` med `@Transactional`, enligt [§3.3]–[§3.6] för `ERRAND`, `ASSET`
   och `CONTRACT`.
 - `EnterpriseProfileService`, som skriver företagsprofilen under kundens lås ([§5.5]).
@@ -328,7 +334,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   kontaktuppgifter sparas, och befintliga står kvar. Skyddet upphör när varken något engagemang eller folkbokföringen
   längre anger det.
 - En ändrad skyddsnivå loggas som `PROTECTION_CHANGED`.
-- Varje kund som får en rad i den tekniska loggen, utom `IGNORED_STALE`, markeras i `search_index_queue` i samma
+- Varje kund som får en rad i den tekniska loggen, utom `STALE_MESSAGE_IGNORED`, markeras i `search_index_queue` i samma
   transaktion, och markeringarna skrivs i `customer_id`-ordning ([§6.2]).
 - Varje loggrad från ett meddelande har meddelandets `message-id` och request-id, och `PROTECTION_CHANGED` har den nya
   nivån ([§4.3]).
@@ -411,11 +417,11 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - Arbetsställena returneras sidvis, med huvudarbetsstället först och sedan efter namn, var och en med sina adresser och
   SNI-koder. Ett arbetsställe utan namn kommer sist. En privatkund och ett företag utan profil ger en tom sida, och en
   okänd kund ger 404.
-- En skyddad kund, också en med `UNKNOWN`, returneras med `protectionLevel`, `classified`, `protectedNR`, namn,
+- En skyddad kund, också en med `UNKNOWN`, returneras med `protectionLevel`, `classified`, `protectedNr`, namn,
   adresser och kontaktkanaler.
 - `protectionLevel` i OpenAPI-specen beskriver alla fem värden, också `UNVERIFIED` för kontaktpersoner. Där står att
   `UNKNOWN` betyder okänd skyddsstatus som ska hanteras som skyddad, och att en nivå som inte är `NONE` betyder att
-  uppgifterna inte får lämnas ut utan prövning. `classified` och `protectedNR` beskrivs som Citizens värden ([§5.4]).
+  uppgifterna inte får lämnas ut utan prövning. `classified` och `protectedNr` beskrivs som Citizens värden ([§5.4]).
 - Uppslaget tar `legalId` och `partyType` i kroppen och ger samma svar som `GET` på kunden. Finns inte numret eller
   kunden blir svaret 404. Svarar Citizen eller LegalEntity inte, eller med 5xx, blir svaret 503. Numret finns aldrig
   i svar, loggrader eller Problem-detail. En enskild firma slås upp med `ENTERPRISE` och ägarens personnummer, med 10
@@ -501,10 +507,10 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 
 - `DELETE` på kund raderar kunden med allt den äger, inklusive dess rader i `source_object` för `CUSTOMER`, och skriver
   `CUSTOMER_DELETED` med kanalen `REST` och `performed_by`.
-- `DELETE` på kund raderar också personens kontaktrader hos andra kunder i kommunen, i `contact` och i
-  `manual_contact_person` (`party_id`), även när personen bara är kontaktperson. De kunderna loggas som
+- `DELETE` på kund raderar också personens kontaktrader hos andra kunder i kommunen (`contact.party_id`), med alla
+  källor, även `LEGAL_ENTITY` och `REST`, och även när personen bara är kontaktperson. De kunderna loggas som
   `CONTACT_REMOVED`, med en rad per källa, och markeras för omindexering. Kontaktrader i en annan kommun lämnas orörda.
-  Svaret blir 404 bara när varken kund eller kontaktrader i någon av tabellerna finns.
+  Svaret blir 404 bara när varken kund eller kontaktrader finns.
 - `DELETE` på en person raderar inte de enskilda firmor som personen äger ([§3.6]).
 - `DELETE` på kund låser kundens rader i `source_object` för `CUSTOMER` före kunden ([§3.6]). Samtidighetstest: ett
   `CUSTOMER UPDATE` för samma kund tillämpas samtidigt, och båda lyckas.
@@ -529,10 +535,10 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 **Bygg:**
 
 - `ProtectionRefreshScheduler` enligt [§5.4]: urval på `registry_party_id`, `registry_protection`,
-  `registry_checked` och `legal_entity_not_found`, keyset på `id`, uppslaget av ägaren för företag utan
+  `registry_checked` och `legal_entity_not_found_checked`, keyset på `id`, uppslaget av ägaren för företag utan
   `registry_party_id`, uppehållet efter 404 från LegalEntity, Citizen batch, en transaktion per batch, omräkning av
   skyddsnivån, `PROTECTION_CHANGED`, ifyllnaden av namn och adresser för privatkunder och företagskunder som saknar
-  dem, omhämtningen av varje profil var `protection.profile-refresh-days` natt så länge ändringskön inte är
+  dem, omhämtningen av varje profil en gång per `protection.profile-refresh-interval` så länge ändringskön inte är
   konfigurerad ([beslut 59]), och markering av ändrade kunder för omindexering.
 - Passet över `registry_person`, med keyset på `id`, och rensningen av rader som ingen kontaktrad pekar på ([§5.4]).
 - Rensningen av kunder som inte har något kvar, först i körningen, med samma låsning som raderingen via REST i C9
@@ -549,7 +555,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   inget FK-fel uppstår.
 - En kund som rensningen raderar tas inte med i kontrollen mot Citizen samma natt.
 - `EXPLAIN` i ett repository-test visar att rensningens urval använder indexen som börjar med `customer_id` i
-  `engagement`, `note` och `manual_contact_person`, och nyckeln i `source_object` ([§4.3]).
+  `engagement`, `note` och `contact`, och nyckeln i `source_object` ([§4.3]).
 - Alla kunder med `registry_party_id` eller `registry_protection = UNKNOWN` vars `registry_checked` saknas eller är
   äldre än körningens start tas med, även en kund som skapades kl. 10 dagen före. Undantaget är ett företag med
   `UNKNOWN` utan `registry_party_id` under uppehållet efter 404 från LegalEntity. Ett företag med känd status som inte
@@ -561,37 +567,39 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - En batch som misslyckas väljs inte igen i samma körning.
 - En kund med `UNKNOWN` får folkbokföringens nivå och Citizens värden när Citizen svarar. Svarar Citizen inte förblir
   kunden `UNKNOWN` och tas med nästa natt.
-- En privatkund vars `name_address_modified` är null får namn och folkbokföringsadress från Citizens svar och
-  `name_address_modified = now()`, också när den är skyddad. En privatkund som redan har namn eller adresser från ett
-  meddelande eller en notering ändras inte, och en enskild firma får aldrig ägarens namn eller adress ([§5.4]).
-  Ifyllnaden loggas som `NAME_ADDRESS_FILLED` med kanalen `SCHEDULER`, och kunden markeras för omindexering, också
-  när nivån inte ändrades.
-- En företagskund vars `name_address_modified` är null tas med och får namn, postadress och besöksadress från
+- En privatkund vars `name_address_source_modified` är null får namn och folkbokföringsadress från Citizens svar och
+  `name_address_source_modified = now()`, också när den är skyddad. En privatkund som redan har namn eller adresser från
+  ett meddelande eller en notering ändras inte, och en enskild firma får aldrig ägarens namn eller adress ([§5.4]).
+  Ifyllnaden loggas som `NAME_ADDRESS_FILLED` med kanalen `SCHEDULER`, och kunden markeras för omindexering, också när
+  nivån inte ändrades.
+- En företagskund vars `name_address_source_modified` är null tas med och får namn, postadress och besöksadress från
   LegalEntitys svar, loggat som `NAME_ADDRESS_FILLED`. En enskild firma får sina egna uppgifter från LegalEntity och
   aldrig ägarens från Citizen. En företagskund som har namn från ett meddelande ändras inte.
 - Utan konfigurerad ändringskö tas en företagskund med på sin natt för omhämtning, och profilen hämtas igen. Med
   konfigurerad ändringskö tas den inte med. Testet sätter klockan på kundens natt och natten före, och en oförändrad
   profil flyttar bara `fetched` ([§5.5]).
 - 3 000 företagskunder vars profiler hämtades samma dag fördelas på de 30 nätterna, högst 150 på någon natt.
+- Tjänsten startar inte om `protection.profile-refresh-interval` inte är ett helt antal dagar, minst en ([§12]).
 - Ett företag med `UNKNOWN` utan `registry_party_id` slås upp i LegalEntity igen. En enskild firma får ägaren som
   `registry_party_id` och ägarens nivå. Ett annat företag får `registry_protection = null` och sin profil från samma
   svar, och tas inte med igen.
 - En företagskund utan profil tas med och får sin profil, loggad som `PROFILE_UPDATED`, också när den är skyddad
   ([§5.5]). Svarar Citizen inte när funktionärernas nummer slås upp får kunden ingen profil, och den tas med nästa natt.
-- Svarar LegalEntity 404 får kunden `legal_entity_not_found`. Ett företag med `UNKNOWN` utan `registry_party_id`, och
-  ett företag utan profil, tas då inte med förrän `protection.legal-entity-retry` har gått. Testet har en kund vars
-  `legal_entity_not_found` ligger inom intervallet och en vars värde ligger utanför. En enskild firma med
-  `registry_party_id` inom intervallet kontrolleras mot Citizen men får ingen profil. 5xx från LegalEntity ändrar inte
-  `legal_entity_not_found`, och ett svar med företaget sätter den till null ([§5.4]).
+- Svarar LegalEntity 404 får kunden `legal_entity_not_found_checked`. Ett företag med `UNKNOWN` utan
+  `registry_party_id`, och ett företag utan profil, tas då inte med förrän `protection.legal-entity-not-found-backoff`
+  har gått. Testet har en kund vars `legal_entity_not_found_checked` ligger inom intervallet och en vars värde ligger
+  utanför. En enskild firma med `registry_party_id` inom intervallet kontrolleras mot Citizen men får ingen profil. 5xx
+  från LegalEntity ändrar inte `legal_entity_not_found_checked`, och ett svar med företaget sätter den till null
+  ([§5.4]).
 - När en kund blir skyddad står namn, adresser, egna kontaktuppgifter och profil kvar, och kunden markeras för
   omindexering. Ingen kontaktrad skrivs om ([§5.3]).
 - Alla rader i `registry_person` vars `checked` saknas eller är äldre än körningens start tas med och får
   folkbokföringens nivå och Citizens värden, med ordningsvakten. Citizen anropas en gång per kommun i batchen, med
   radernas `municipality_id`. Svarar Citizen inte lämnas raderna orörda.
-- En rad i `registry_person` som ingen rad i `contact` eller `manual_contact_person` pekar på raderas. En rad som någon
-  av dem pekar på står kvar. En kontaktrad vars `registry_party_id` saknar rad får en rad med `UNKNOWN`, och läses
-  fram till dess som `UNKNOWN`. `EXPLAIN` i ett repository-test visar att kontrollerna använder
-  `idx_contact_registry_party_id` och `idx_manual_contact_person_registry_party_id`.
+- En rad i `registry_person` som ingen rad i `contact` pekar på raderas. En rad som någon kontaktrad pekar på står
+  kvar, också när det bara är en kontaktperson från REST. En kontaktrad vars `registry_party_id` saknar rad får en
+  rad med `UNKNOWN`, och läses fram till dess som `UNKNOWN`. `EXPLAIN` i ett repository-test visar att kontrollerna
+  använder `idx_contact_registry_party_id`.
 - Citizens värden som är längre än kolumnen kortas och loggas på WARN med längden, utan att batchen faller ([§5.4]).
 - En batch som faller på deadlock görs om med `DeadlockRetry` från C2.
 - En batch där Citizen svarar 5xx lämnar kundernas `registry_checked` orört, och övriga batchar körs ändå.
@@ -640,11 +648,13 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   - ökar `attempts` bara på en rad vars dokument avvisas ensamt
   - avbryter körningen utan att ändra `attempts` när OpenSearch inte går att nå eller svarar med timeout, 5xx eller 429
   - ökar `attempts` på en rad vars dokument inte går att bygga, och fortsätter med de andra raderna
-  - avslutar körningen efter `search.relay.max-run-time`
+  - avslutar körningen efter `search.relay.maximum-run-time`
 - `OpenSearchHealthIndicator` blir `DOWN` när någon rad har `attempts ≥ 5` och ingår inte i `readiness`.
-- En markering från `CONTACT_REMOVED` eller `CUSTOMER_DELETED` sätter `priority`, och relayn tar de prioriterade raderna
-  före äldre rader utan prioritet ([§6.2]). En senare markering utan prioritet tar inte bort den. `EXPLAIN` i ett
-  repository-test visar att relayns två frågor läser `idx_search_index_queue_priority_queued` utan filesort.
+- En markering från `CONTACT_REMOVED` eller `CUSTOMER_DELETED` sätter `prioritized`, och relayn tar de prioriterade
+  raderna före äldre rader utan prioritet ([§6.2]). En senare markering utan prioritet tar inte bort den. `EXPLAIN` i
+  ett repository-test visar att relayns två frågor läser `idx_search_index_queue_prioritized_created` utan filesort.
+- En ny markering av en kund som redan står i kön lämnar `created` orörd, så att kunden behåller sin plats i kön
+  ([§6.2]).
 - `POST /search/reindex` utan `X-Sent-By` ger 400.
 - Reindexeringen svarar 202, 409 om låset redan är taget och 503 om sökningen är avstängd. Den pausar relayn medan den
   pågår, och låset förlängs med `KeepAliveLockProvider`.
@@ -677,7 +687,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   titeln eller referensen på ett engagemang i B ([§6.2]).
 
 - En skyddad kund hittas på ärendenummer, namn, adresser, kontaktuppgifter, titel och notering, som andra kunder.
-  Träffen har kundens `protectionLevel`, `classified` och `protectedNR` från databasen, också när dokumentet är
+  Träffen har kundens `protectionLevel`, `classified` och `protectedNr` från databasen, också när dokumentet är
   inaktuellt ([§6.2]).
 
 - En sökning på namnet på en skyddad kontaktperson hos ett oskyddat företag ger företaget med
@@ -1065,7 +1075,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 **Bygg:**
 
 - `ContactPersonResource` och `ContactPersonService` med listan, `POST`, `GET`, `PATCH` och `DELETE` enligt [§6.1],
-  och frågorna för `manual_contact_person` enligt [§4.3] och [§5.3]. Entiteten och tabellen finns redan från C2.
+  och frågorna för kontaktpersonerna från REST, raderna i `contact` med `source = REST`, enligt [§4.3] och [§5.3].
+  Kolumnerna finns redan från C2.
 - Mappningen av kontaktpersonens partyId eller legalId till `registry_party_id`, och skrivningen i `registry_person`
   ([§5.3]).
 - Kontaktpersonerna i kundens `contactPersons[]` enligt namespace-filtret, i sökindexet och i kontrollen av
@@ -1081,6 +1092,10 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   globala, men inte C:s. Ett ogiltigt namespace i filtret ger 400, och en okänd kund ger 404. Varje kontaktperson har
   sitt `namespace`, eller inget för en global.
 - `PATCH` med ett `namespace` i kroppen ändrar inte kontaktpersonens namespace.
+- Listan och `GET`, `PATCH` och `DELETE` på ett id ser bara raderna med `source = REST`. Ett id för en kontaktrad från
+  en källa eller för en funktionär ger 404.
+- Ett meddelande som ersätter kundens egna rader eller ett engagemangs rader, och en ny hämtning av ett företags
+  funktionärer, lämnar kontaktpersonerna från REST orörda ([§4.3]).
 - `POST` utan `name`, med `name` över 255 tecken, `role` över 64 tecken, fler än 10 kanaler, en kanal med okänd typ,
   en kanal utan värde eller med ett värde över 255 tecken, ett adressfält över sin längd (`postalCode` 16, övriga 255),
   ett ogiltigt `partyId` eller ett `legalId` med fel format ger 400. `partyId` eller `legalId` utan `partyType`, eller
@@ -1110,7 +1125,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   sista notering raderas. När den sista kontaktpersonen från REST raderas och kunden inget annat har kvar raderas
   kunden ([§3.6]).
 - `DELETE` på en kund och `CUSTOMER DELETE` raderar personens kontaktpersoner från REST hos andra kunder i kommunen, i
-  alla namespaces, och loggar `CONTACT_REMOVED` utan källa för de kunderna ([§3.6]). En automatisk radering av
+  alla namespaces, och loggar `CONTACT_REMOVED` med källan `REST` för de kunderna ([§3.6]). En automatisk radering av
   personen som kund lämnar dem orörda.
 - En kund som på det sättet förlorar sin sista kontaktperson från REST, och inget annat har kvar, står kvar tills den
   nattliga kontrollen raderar den med `CUSTOMER_DELETED` och kanalen `SCHEDULER` ([beslut 69]).
@@ -1185,7 +1200,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   ingenting ([§3.4]).
 - Finns kunden loggas `CONTACT_SETTING_UPDATED` eller `CONTACT_SETTING_DELETED` med kanalen `MESSAGE` och källan
   `CONTACT_SETTINGS`. Finns den inte skrivs ingen loggrad.
-- Ett inaktuellt meddelande ger `IGNORED_STALE` för kunden när personen är kund, och ingen loggrad annars ([§8.1]).
+- Ett inaktuellt meddelande ger `STALE_MESSAGE_IGNORED` för kunden när personen är kund, och ingen loggrad annars
+  ([§8.1]).
 - Samtidighetstest: en kund skapas medan en inställning för samma partyId tillämpas. Efter relayn innehåller kundens
   sökdokument inställningens kanaler.
 - Meddelandet klassas inte med partsrollerna, ger ingen WARN och anropar varken Citizen eller LegalEntity.
@@ -1364,4 +1380,5 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 [beslut 46]: 00-beslutslogg.md#beslut-46-sökfrågan-skickas-i-kroppen
 [beslut 48]: 00-beslutslogg.md#beslut-48-okänd-skyddsstatus-när-citizen-inte-svarar
 [beslut 59]: 00-beslutslogg.md#beslut-59-ändringskön-uppdaterar-företagsprofilen-och-kontrollerar-personers-skydd
+[beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
 

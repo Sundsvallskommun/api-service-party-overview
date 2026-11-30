@@ -16,7 +16,7 @@ se.sundsvall.partyoverview
 │  ├─ message/                  MessageService (ingen tx), MessageWriter (@Transactional)
 │  ├─ protection/               ProtectionService (räknar om kundens skyddsnivå och skriver personer i registry_person)
 │  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileMapper (mappar svaret),
-│  │                            CompanySniCodes (räknar fram företagets SNI-koder ur arbetsställenas),
+│  │                            EnterpriseSniCodes (räknar fram företagets SNI-koder ur arbetsställenas),
 │  │                            SniClassificationService (skriver och läser SNI-trädet)
 │  ├─ search/                   CustomerSearchService, SearchIndexMarker, SearchIndexRelay,
 │  │                            SearchReindexService, SearchAvailability, SearchSchemaInitializer
@@ -64,3 +64,4 @@ se.sundsvall.partyoverview
 [beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källors-köer
 [beslut 68]: 00-beslutslogg.md#beslut-68-lyssnarna-använder-direct-containern
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
+
