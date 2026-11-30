@@ -140,7 +140,7 @@ Exempel:
 
 Formatet är records i `api.message.model`, med `ObjectMessage` som meddelandets kropp ([beslut 76]).
 `MessagesAsyncApi` bygger AsyncAPI-dokumentet från dem, och party-overview publicerar det på `/api-docs/asyncapi.yaml`.
-Dokumentet har en egen version, `ObjectMessage.CONTRACT_VERSION`, som inte är tjänstens version. Publicerarna kopierar
+Dokumentet har en egen version, `ObjectMessage.FORMAT_VERSION`, som inte är tjänstens version. Publicerarna kopierar
 dokumentet och genererar sina modeller från det med ZenWave SDK ([§9]). Varje fälts egen regel finns i schemat. Regler
 som beror på ett annat fält, som `sourceModified` vid `UPDATE`, står bara i beskrivningarna, och party-overview
 validerar dem själv.

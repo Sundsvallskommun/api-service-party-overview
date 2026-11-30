@@ -42,7 +42,7 @@ se.sundsvall.partyoverview
     `generated.se.sundsvall.*`, som i POC:ens `pom.xml`.
   - Meddelandemodellen genereras inte. Formatets records är källan, och `MessagesAsyncApi` bygger AsyncAPI-dokumentet
     från dem ([§3.1]). ZenWave SDK (`zenwave-sdk-maven-plugin` med `asyncapi-jsonschema2pojo`, 2.8.1) körs bara i
-    testfasen. `ProducerModelTest` genererar modellerna med publicerarnas inställningar och kontrollerar att det de
+    testfasen. `PublisherModelTest` genererar modellerna med publicerarnas inställningar och kontrollerar att det de
     skriver är det party-overview läser.
 - **Entiteter:** ingen Lombok, utan `create()`/`withX()` och `equals`/`hashCode`/`toString` som i POC:en.
 - **Lyssnaren:** en klass, `MessageListener`, men en direct-container per kö ([beslut 17], [beslut 68]). Endpointerna

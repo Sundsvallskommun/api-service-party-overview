@@ -113,10 +113,10 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   kundens kontaktrader hos andra kunder (`party_id`).
 - `CascadeIT`: `DELETE FROM label WHERE id = ?` lämnar noll rader i `customer_label` för etiketten, och kunderna finns
   kvar.
-- Varje tabell utom kanaltabellerna, `engagement_role`, `shedlock` och `flyway_schema_history` har `created` som
-  `datetime(6) not null`. Tabellerna som [§4.2] räknar upp har också `modified` som `datetime(6)` som får vara null, och
-  övriga har ingen `modified` ([beslut 77]). `SchemaParityIT` läser det i `information_schema` och blir röd för en
-  tabell som saknar en kolumn den ska ha, har en `modified` den inte ska ha eller har fel typ eller nullbarhet.
+- Varje tabell utom kanaltabellerna, `shedlock` och `flyway_schema_history` har `created` som `datetime(6) not null`.
+  Tabellerna som [§4.2] räknar upp har också `modified` som `datetime(6)` som får vara null, och övriga har ingen
+  `modified` ([beslut 77]). `SchemaParityIT` läser det i `information_schema` och blir röd för en tabell som saknar en
+  kolumn den ska ha, har en `modified` den inte ska ha eller har fel typ eller nullbarhet.
 - `created` och `modified` sätts av `@PrePersist`/`@PreUpdate`, trunkeras till millisekunder och testas per entitet. En
   ny rad har `modified` null. En ändrad rad får `modified` och behåller `created`.
 - Repository-tester: IODKU för `source_object` och `customer` är idempotent och sätter `created` bara på en ny rad.

@@ -85,8 +85,8 @@ både kunden och etiketten ([beslut 73]).
   - `request_id`: `x-request-id`
 - Tidsstämplar är `datetime(6)` med `@TimeZoneStorage(NORMALIZE)`.
 - Varje tabell har `created`, så att kandidater för gallring kan väljas ut ([beslut 77]). Undantagen är
-  kanaltabellerna och `engagement_role`, vars rader är värden i sin förälder och raderas med den, och `shedlock` och
-  Flyways `flyway_schema_history`. `created` är not null.
+  kanaltabellerna, vars rader raderas med sin förälder, och `shedlock` och Flyways `flyway_schema_history`. `created`
+  är not null.
   - Tabellerna vars rader ändras har också `modified`: `customer`, `asserted_protection`, `enterprise_profile`,
     `sni_classification`, `engagement`, `contact`, `registry_person`, `contact_setting`, `note` och `source_object`.
     `modified` är null tills raden ändras första gången. Övriga tabellers rader skrivs en gång, eller ersätts som
@@ -118,7 +118,7 @@ både kunden och etiketten ([beslut 73]).
   också skiftläget. Värdena trimmas innan dubbletterna rensas ([§5.3]), eftersom kollationen bortser från blanksteg på
   slutet.
 - Barnrader ersätts mitt i en transaktion med en bulk-delete med `flushAutomatically = true` men utan
-  `clearAutomatically`, och de nya raderna skrivs på nytt, med nya id:n och ny `created` där tabellen har dem. Det
+  `clearAutomatically`, och de nya raderna skrivs på nytt, med ny `created` och nya id:n där tabellen har dem. Det
   gäller kundens adresser, engagemangens roller och kontakter samt profilens arbetsställen och förfaranden, vars egna
   barn tas bort av databasens kaskad. En skrivande transaktion laddar aldrig barnraderna. `clearAutomatically` används
   bara när kunden raderas, sist i transaktionen ([§3.6]). Profilen själv uppdateras på den hanterade entiteten, så att
@@ -305,6 +305,7 @@ gånger i meddelandet slås rollerna ihop, och varje roll sparas en gång ([§3.
 |-----------------|-------------|------|-------------------------------------------------------|
 | `engagement_id` | varchar(36) | nej  | PK och FK `fk_engagement_role_engagement_id`, cascade |
 | `role`          | varchar(64) | nej  | PK. Källans rollkod, `parties[].roles[]` i [§3.1]     |
+| `created`       | datetime(6) | nej  | Raderna ersätts som helhet och uppdateras aldrig.     |
 
 Primärnyckeln `(engagement_id, role)` ger engagemangets roller, som läses sorterade på `role`. Entiteten
 `EngagementRoleEntity` har en `@EmbeddedId` och en `@ManyToOne(fetch = LAZY)` med `@MapsId`, `@ForeignKey` och

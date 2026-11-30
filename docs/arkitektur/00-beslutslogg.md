@@ -1040,7 +1040,7 @@ bulk-delete, och inte av Hibernate via en kollektion.
 
 Det gemensamma formatet (F1) definieras av records i party-overview, med bean validation på varje fält ([§3.1]).
 party-overview bygger AsyncAPI-dokumentet från dem och publicerar det på `/api-docs/asyncapi.yaml`. Publicerarna
-genererar sina modeller från dokumentet med ZenWave SDK. Formatet har en egen version, `ObjectMessage.CONTRACT_VERSION`,
+genererar sina modeller från dokumentet med ZenWave SDK. Formatet har en egen version, `ObjectMessage.FORMAT_VERSION`,
 skild från tjänstens version.
 
 **Valdes bort:**
@@ -1059,8 +1059,7 @@ och gör kanaler av köer i stället för av routing keys. Med tjänstens versio
 
 Varje tabell i party-overview har `created`, och de tabeller vars rader ändras har också `modified`, så att kandidater
 för gallring kan väljas ut när reglerna för gallringen finns ([§4.2], [§13.1]). Undantagen är kanaltabellerna
-`contact_channel` och `contact_setting_channel`, tabellen `engagement_role`, och ramverkens `shedlock` och
-`flyway_schema_history`.
+`contact_channel` och `contact_setting_channel`, och ramverkens `shedlock` och `flyway_schema_history`.
 
 - `created` är när party-overview skrev raden, och `modified` när party-overview senast ändrade den. `modified` är
   null tills raden ändras. Källornas egna tider står i `source_created` och `source_modified`, där de finns.
@@ -1075,15 +1074,15 @@ för gallring kan väljas ut när reglerna för gallringen finns ([§4.2], [§13
 
 - `modified` också i tabeller vars rader aldrig ändras.
 - Att sätta `modified` redan när raden skapas.
-- Tidsstämplar också i kanaltabellerna och `engagement_role`.
+- Tidsstämplar också i kanaltabellerna.
 - Index för gallringen redan nu.
 
 **Skäl:** Med `created` i alla tabeller kan gallringen välja rader på ålder utan att schemat ändras. Den väljer på
 `modified`, och på `created` där `modified` är null eller saknas. I en tabell vars rader aldrig ändras skulle `modified`
-alltid vara null och inte användas. Ett null i `modified` visar att raden aldrig har ändrats. En kanal eller en roll
-gallras aldrig för sig, utan raderas med sin förälder, som har tidsstämplarna. Kanalerna är element i en `Set`, och
-Hibernate bygger kollektionstabellens primärnyckel av elementets kolumner, så en tidsstämpel i elementet skulle ändra
-nyckeln. Ett index kostar vid varje skrivning, och gallringens frågor är inte kända än.
+alltid vara null och inte användas. Ett null i `modified` visar att raden aldrig har ändrats. En kanal gallras aldrig
+för sig, utan raderas med sin förälder, som har tidsstämplarna. Kanalerna är element i en `Set`, och Hibernate bygger
+kollektionstabellens primärnyckel av elementets kolumner, så en tidsstämpel i elementet skulle ändra nyckeln. Ett index
+kostar vid varje skrivning, och gallringens frågor är inte kända än.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
