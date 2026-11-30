@@ -2,12 +2,11 @@
 
 Del av [arkitekturen för party-overview](README.md).
 
-Varje uppgift går att slå ihop för sig. Acceptanskriterierna kan klistras in i en Jira-subtask. **C** är
-party-overview, **T** är infrastrukturen (RabbitMQ, OpenSearch och driftsättningens förutsättningar) och **SM**, **PA**,
-**CT**, **CD** och **CS** är
-publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Ändringskön för företag och personer
-(**F2**) ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. Det som
-återstår att ta reda på står i [§13.1].
+Varje uppgift går att slå ihop för sig. Acceptanskriterierna kan klistras in i en Jira-subtask. **C** är party-overview,
+**T** är infrastrukturen (RabbitMQ, OpenSearch och driftsättningens förutsättningar) och **SM**, **PA**, **CT**, **CD**
+och **CS** är publicerarna. Formatet (**F1**) ägs av beställaren och definieras av records i party-overview ([§3.1]).
+Ändringskön för företag och personer (**F2**) ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs
+av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1].
 
 **Gäller alla uppgifter (Definition of Done):**
 
@@ -90,8 +89,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - En ny `V1_0__create_tables.sql` med alla tabeller i [§4.3], inklusive `shedlock`.
 - Entiteter för alla tabeller i [§4.3], med mappning, index och FK, så att `schema.sql` kan genereras från dem. Det
   gäller också `manual_contact_person`, `contact_setting`, `sni_classification`, `label` och `customer_label`, vars
-  frågor och flöden läggs till i C16, C17, C18 och C19. Dessutom `AbstractHistoryEntity`, adressens `@Embeddable`,
-  enums och `RolesConverter`.
+  frågor och flöden läggs till i C16, C17, C18 och C19. Dessutom `AbstractHistoryEntity`, adressens `@Embeddable`
+  och enums.
 - Repositories med grundfrågorna: IODKU och låsning av `source_object` och `customer`, och markeringen i
   `search_index_queue` ([§6.2]). Frågorna för ett visst flöde läggs till i uppgiften som bygger flödet.
 - Valet av modell för `contact_channel` ([§4.2]), med primärnyckeln `(contact_id, type, value)` i båda fallen.
@@ -106,11 +105,12 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - `SchemaVerificationTest` och `SchemaParityIT` är gröna. Om ett index tas bort i bara den ena källan blir
   `SchemaParityIT` röd. Det provas manuellt en gång.
 - `CascadeIT`: `DELETE FROM customer WHERE id = ?` lämnar noll rader i `customer_address`, `engagement`,
-  `engagement_history`, `contact`, `contact_channel`, `manual_contact_person`, `manual_contact_person_channel`, `note`,
-  `note_history`, `asserted_protection`, `enterprise_profile`, `enterprise_workplace`, `enterprise_workplace_address`,
-  `enterprise_workplace_sni_code`, `enterprise_proceeding` och `customer_label` för kunden. Raderna i `technical_log`,
-  `source_object`, `search_index_queue`, `registry_person`, `contact_setting`, `sni_classification` och `label` finns
-  kvar, och likaså kundens kontaktrader hos andra kunder (`party_id`).
+  `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `manual_contact_person`,
+  `manual_contact_person_channel`, `note`, `note_history`, `asserted_protection`, `enterprise_profile`,
+  `enterprise_workplace`, `enterprise_workplace_address`, `enterprise_workplace_sni_code`, `enterprise_proceeding` och
+  `customer_label` för kunden. Raderna i `technical_log`, `source_object`, `search_index_queue`, `registry_person`,
+  `contact_setting`, `sni_classification` och `label` finns kvar, och likaså kundens kontaktrader hos andra kunder
+  (`party_id`).
 - `CascadeIT`: `DELETE FROM label WHERE id = ?` lämnar noll rader i `customer_label` för etiketten, och kunderna finns
   kvar.
 - `created` och `modified` sätts av `@PrePersist`/`@PreUpdate`, trunkeras till millisekunder och testas per entitet.
@@ -231,8 +231,9 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 
 **Bygg:**
 
-- Kodgenereringen för AsyncAPI-dokumentet `party-overview-messages.yaml` med ZenWave SDK ([§9]).
-- `ObjectChange` och mappningen från den genererade meddelandemodellen.
+- Valideringen av de regler i [§3.1] som beror på ett annat fält. De står bara i beskrivningarna i `ObjectMessage` och
+  `Party`, så de valideras med en egen constraint på `ObjectMessage`.
+- `ObjectChange` och mappningen från `ObjectMessage` ([§3.1]).
 - `TechnicalLogService`, som markerar kunden i `search_index_queue` för varje rad utom `IGNORED_STALE` ([§6.2]).
 - `MessageService` utan transaktion och `MessageWriter` med `@Transactional`, enligt [§3.3]–[§3.6] för `ERRAND`, `ASSET`
   och `CONTRACT`.
@@ -342,8 +343,7 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - En `DELETE` där den första av två kunder raderas automatiskt markerar ändå `source_object` som raderat, och den andra
   kundens skyddsnivå räknas om ([§3.6]).
 - En part utan id behöver ingen `partyType`. En part med id men utan `partyType`, ett textfält över maxlängden, en
-  adress utan typ, en part med fler än 10 adresser och en part med fler än 15 roller, eller en roll med kommatecken,
-  ger valideringsfel ([§3.1]).
+  adress utan typ och en part med fler än 10 adresser ger valideringsfel ([§3.1]).
 
 ## C6 — Kundmeddelanden (`CUSTOMER`)
 

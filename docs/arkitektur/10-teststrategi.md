@@ -7,7 +7,7 @@ felfall testas på ett ställe. Undantagen är de felfall som bara går att visa
 OpenSearch: ett ogiltigt meddelande som hamnar i dead letter-kön, en kö som saknas vid start (C11), och en OpenSearch
 som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
 
-- **Entitetstester**: `@PrePersist`/`@PreUpdate`, `RolesConverter`, `equals`/`hashCode`/`toString`.
+- **Entitetstester**: `@PrePersist`/`@PreUpdate`, `equals`/`hashCode`/`toString`.
 - **`SchemaVerificationTest`**: `schema.sql` stämmer med entiteterna, inklusive `on delete cascade`.
 - **Repository-tester** (`@DataJpaTest`, junit-profil): Att IODKU är idempotent, `FOR UPDATE`, synlighetsfrågorna,
   sortering och paginering, raderingen av "kunder som inte längre är parter", radering av teknisk logg med `LIMIT`,

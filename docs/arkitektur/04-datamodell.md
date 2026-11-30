@@ -23,6 +23,7 @@ erDiagram
     sni_classification |o--o{ sni_classification : "är förälder till"
     enterprise_profile ||--o{ enterprise_proceeding : "har"
     engagement ||--o{ engagement_history : "har"
+    engagement ||--o{ engagement_role : "har"
     engagement ||--o{ contact : "härleds från"
     contact ||--o{ contact_channel : "har"
     note ||--o{ note_history : "har"
@@ -61,9 +62,9 @@ både kunden och etiketten ([beslut 73]).
 ## 4.2 Gemensamt för alla tabeller
 
 - `id varchar(36)`, UUID från `@UuidGenerator` ([beslut 63]). Undantagen är `contact_channel`,
-  `manual_contact_person_channel`, `contact_setting_channel` och `customer_label`, som har sammansatta primärnycklar,
-  `search_index_queue` och `enterprise_profile`, som nycklas på `customer_id`, `sni_classification`, som nycklas på
-  SNI-koden, och `shedlock`.
+  `manual_contact_person_channel`, `contact_setting_channel`, `customer_label` och `engagement_role`, som har
+  sammansatta primärnycklar, `search_index_queue` och `enterprise_profile`, som nycklas på `customer_id`,
+  `sni_classification`, som nycklas på SNI-koden, och `shedlock`.
 - `municipality_id varchar(8)` finns på `customer` och på de tabeller som läses utan att gå via en kund: `engagement`
   (uppslag per källobjekt, [§3.5]), `source_object`, `technical_log`, `party_role`, `registry_person`,
   `contact_setting` och `label`. Övriga tabeller nås via sin förälder och har ingen egen
@@ -109,10 +110,10 @@ både kunden och etiketten ([beslut 73]).
   också skiftläget. Värdena trimmas innan dubbletterna rensas ([§5.3]), eftersom kollationen bortser från blanksteg på
   slutet.
 - Barnrader ersätts mitt i en transaktion med en bulk-delete med `flushAutomatically = true` men utan
-  `clearAutomatically`, och de nya raderna skrivs med nya id:n. Det gäller kundens adresser, engagemangens kontakter
-  och profilens arbetsställen och förfaranden, vars egna barn tas bort av databasens kaskad. En skrivande transaktion
-  laddar aldrig barnraderna. `clearAutomatically` används bara när kunden raderas, sist i transaktionen ([§3.6]).
-  Profilen själv uppdateras på den hanterade entiteten, så att `created` ligger kvar och `modified` sätts.
+  `clearAutomatically`, och de nya raderna skrivs med nya id:n. Det gäller kundens adresser, engagemangens roller och
+  kontakter samt profilens arbetsställen och förfaranden, vars egna barn tas bort av databasens kaskad. En skrivande
+  transaktion laddar aldrig barnraderna. `clearAutomatically` används bara när kunden raderas, sist i transaktionen
+  ([§3.6]). Profilen själv uppdateras på den hanterade entiteten, så att `created` ligger kvar och `modified` sätts.
 
 ## 4.3 Tabellerna
 
@@ -259,24 +260,23 @@ Index: `idx_enterprise_proceeding_customer_id`.
 
 **`engagement`**: ett källobjekt sett från en kund ([beslut 8]).
 
-|          Kolumn          |      Typ      |  Null  |                                     Anmärkning                                      |
-|--------------------------|---------------|--------|-------------------------------------------------------------------------------------|
-| `id`                     | varchar(36)   | nej    | PK                                                                                  |
-| `customer_id`            | varchar(36)   | nej    | FK `fk_engagement_customer_id`, cascade                                             |
-| `municipality_id`        | varchar(8)    | nej    |                                                                                     |
-| `namespace`              | varchar(32)   | ja     | null betyder globalt                                                                |
-| `object_type`            | varchar(32)   | nej    | `ERRAND`, `ASSET` eller `CONTRACT`                                                  |
-| `source`                 | varchar(64)   | nej    | `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT` eller `CASE_DATA`                  |
-| `object_id`              | varchar(255)  | nej    | Objektets id i källsystemet. Ingen FK ([§4.2]).                                     |
-| `reference`, `category`  | varchar(255)  | ja     |                                                                                     |
-| `title`                  | varchar(512)  | ja     |                                                                                     |
-| `status`                 | varchar(255)  | ja     |                                                                                     |
-| `roles`                  | varchar(1024) | ja     | Kundens roller, sorterade och kommaseparerade (`AttributeConverter`)                |
-| `party_protection`       | varchar(32)   | ja     | Skyddsnivån som källan angav för kunden i det här objektet                          |
-| `valid_from`, `valid_to` | date          | ja     |                                                                                     |
-| `source_created`         | datetime(6)   | ja     |                                                                                     |
-| `source_modified`        | datetime(6)   | nej    | Sorteringsnyckel. `modified` ändras av varje grundladdning och duger inte till det. |
-| `created`, `modified`    | datetime(6)   | nej/ja |                                                                                     |
+|          Kolumn          |     Typ      |  Null  |                                     Anmärkning                                      |
+|--------------------------|--------------|--------|-------------------------------------------------------------------------------------|
+| `id`                     | varchar(36)  | nej    | PK                                                                                  |
+| `customer_id`            | varchar(36)  | nej    | FK `fk_engagement_customer_id`, cascade                                             |
+| `municipality_id`        | varchar(8)   | nej    |                                                                                     |
+| `namespace`              | varchar(32)  | ja     | null betyder globalt                                                                |
+| `object_type`            | varchar(32)  | nej    | `ERRAND`, `ASSET` eller `CONTRACT`                                                  |
+| `source`                 | varchar(64)  | nej    | `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT` eller `CASE_DATA`                  |
+| `object_id`              | varchar(255) | nej    | Objektets id i källsystemet. Ingen FK ([§4.2]).                                     |
+| `reference`, `category`  | varchar(255) | ja     |                                                                                     |
+| `title`                  | varchar(512) | ja     |                                                                                     |
+| `status`                 | varchar(255) | ja     |                                                                                     |
+| `party_protection`       | varchar(32)  | ja     | Skyddsnivån som källan angav för kunden i det här objektet                          |
+| `valid_from`, `valid_to` | date         | ja     |                                                                                     |
+| `source_created`         | datetime(6)  | ja     |                                                                                     |
+| `source_modified`        | datetime(6)  | nej    | Sorteringsnyckel. `modified` ändras av varje grundladdning och duger inte till det. |
+| `created`, `modified`    | datetime(6)  | nej/ja |                                                                                     |
 
 Index:
 
@@ -285,6 +285,19 @@ Index:
   och ryms inom InnoDB:s gräns på 3072 byte.
 - `idx_engagement_customer_id_source_modified`: kundvyns lista, och kontrollen om kunden har engagemang kvar.
 - `idx_engagement_customer_id_object_type_source_modified`: listan filtrerad på typ.
+
+**`engagement_role`**: kundens roller i objektet, en rad per roll ([§5.3], [beslut 75]). Förekommer kunden flera
+gånger i meddelandet slås rollerna ihop, och varje roll sparas en gång ([§3.5]).
+
+|     Kolumn      |     Typ     | Null |                      Anmärkning                       |
+|-----------------|-------------|------|-------------------------------------------------------|
+| `engagement_id` | varchar(36) | nej  | PK och FK `fk_engagement_role_engagement_id`, cascade |
+| `role`          | varchar(64) | nej  | PK. Källans rollkod, `parties[].roles[]` i [§3.1]     |
+
+Primärnyckeln `(engagement_id, role)` ger engagemangets roller, som läses sorterade på `role`. Entiteten
+`EngagementRoleEntity` har en `@EmbeddedId` och en `@ManyToOne(fetch = LAZY)` med `@MapsId`, `@ForeignKey` och
+`@OnDelete(action = CASCADE)` mot engagemanget, som `CustomerLabelEntity`. Engagemanget har ingen kollektion, och
+rollerna ersätts med en bulk-delete när engagemangsraden skrivs ([§4.2]).
 
 **`engagement_history`**: aktiviteter från meddelandena ([beslut 18]).
 
@@ -377,14 +390,14 @@ Index: `uq_registry_person_party_id`.
 **`contact_setting`**: kontaktinställningar från ContactSettings, en rad per kommun och partyId ([§5.6], [beslut 71]).
 Tabellen har ingen FK, eftersom raden finns också när personen inte är kund.
 
-|        Kolumn         |     Typ     |  Null  |                                             Anmärkning                                              |
-|-----------------------|-------------|--------|-----------------------------------------------------------------------------------------------------|
-| `id`                  | varchar(36) | nej    | PK                                                                                                  |
-| `municipality_id`     | varchar(8)  | nej    |                                                                                                     |
-| `party_id`            | varchar(36) | nej    | Personens eller företagets partyId                                                                  |
-| `setting_id`          | varchar(36) | nej    | Inställningens id i ContactSettings, samma som `object_id` i `source_object`                        |
-| `source_modified`     | datetime(6) | nej    | Meddelandets `sourceModified`. Avgör om en inställning med ett annat id får ersätta raden ([§5.6]). |
-| `created`, `modified` | datetime(6) | nej/ja |                                                                                                     |
+|        Kolumn         |     Typ      |  Null  |                                             Anmärkning                                              |
+|-----------------------|--------------|--------|-----------------------------------------------------------------------------------------------------|
+| `id`                  | varchar(36)  | nej    | PK                                                                                                  |
+| `municipality_id`     | varchar(8)   | nej    |                                                                                                     |
+| `party_id`            | varchar(36)  | nej    | Personens eller företagets partyId                                                                  |
+| `setting_id`          | varchar(255) | nej    | Inställningens id i ContactSettings, samma som `object_id` i `source_object`                        |
+| `source_modified`     | datetime(6)  | nej    | Meddelandets `sourceModified`. Avgör om en inställning med ett annat id får ersätta raden ([§5.6]). |
+| `created`, `modified` | datetime(6)  | nej/ja |                                                                                                     |
 
 Index: `uq_contact_setting_municipality_id_party_id`, som också används när kunden läses och indexeras, och
 `uq_contact_setting_setting_id`.
@@ -567,4 +580,5 @@ rader med var sin fråga, med likhet på `priority`, så att indexet ger `queued
 [beslut 72]: 00-beslutslogg.md#beslut-72-sni-kodernas-sökväg-kommer-från-legalentity-och-lagras-som-ett-träd
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
 [beslut 73]: 00-beslutslogg.md#beslut-73-etiketter-finns-i-en-katalog-som-kunden-pekar-på
+[beslut 75]: 00-beslutslogg.md#beslut-75-engagemangets-roller-lagras-i-en-egen-tabell
 

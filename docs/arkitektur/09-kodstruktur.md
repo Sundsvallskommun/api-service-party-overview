@@ -6,7 +6,10 @@ Del av [arkitekturen för party-overview](README.md).
 se.sundsvall.partyoverview
 ├─ api/                         CustomerResource, CustomerSearchResource, EngagementResource,
 │  │                            NoteResource, ContactPersonResource, TechnicalLogResource, PartyRoleResource,
-│  │                            SearchIndexResource, WorkplaceResource, LabelResource, CustomerLabelResource
+│  │                            SearchIndexResource, WorkplaceResource, LabelResource, CustomerLabelResource,
+│  │                            AsyncApiResource
+│  ├─ message/                  MessagesAsyncApi, som bygger AsyncAPI-dokumentet
+│  │  └─ model/                 ObjectMessage, Party, …: meddelandeformatet (§3.1)
 │  └─ model/                    Customer, EnterpriseProfile, Workplace, Engagement, HistoryEntry, Note, Label, …
 ├─ service/                     CustomerService, EngagementService, NoteService, ContactPersonService,
 │  │                            TechnicalLogService, PartyRoleService, LabelService (katalogen och kundens etiketter)
@@ -21,7 +24,7 @@ se.sundsvall.partyoverview
 │  └─ model/                    ObjectChange, PartyChange, Activity
 ├─ integration/
 │  ├─ db/                       repositories
-│  │  ├─ model/                 entiteter, AbstractHistoryEntity, enums, RolesConverter
+│  │  ├─ model/                 entiteter, AbstractHistoryEntity, enums
 │  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
 │  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (källa → kö),
 │  │                            DeadLetterHealthIndicator
@@ -37,9 +40,10 @@ se.sundsvall.partyoverview
 - **Genererade modeller:**
   - `citizen.yaml` och `legalentity.yaml` genereras med openapi-generator till
     `generated.se.sundsvall.*`, som i POC:ens `pom.xml`.
-  - `party-overview-messages.yaml` är ett AsyncAPI-dokument. openapi-generator kan inte läsa AsyncAPI, så modellerna
-    genereras med ZenWave SDK (`zenwave-sdk-maven-plugin` med `asyncapi-jsonschema2pojo`, 2.8.1), som på grenen
-    `publish-events` i det här repot.
+  - Meddelandemodellen genereras inte. Formatets records är källan, och `MessagesAsyncApi` bygger AsyncAPI-dokumentet
+    från dem ([§3.1]). ZenWave SDK (`zenwave-sdk-maven-plugin` med `asyncapi-jsonschema2pojo`, 2.8.1) körs bara i
+    testfasen. `ProducerModelTest` genererar modellerna med publicerarnas inställningar och kontrollerar att det de
+    skriver är det party-overview läser.
 - **Entiteter:** ingen Lombok, utan `create()`/`withX()` och `equals`/`hashCode`/`toString` som i POC:en.
 - **Lyssnaren:** en klass, `MessageListener`, men en direct-container per kö ([beslut 17], [beslut 68]). Endpointerna
   registreras med `RabbitListenerConfigurer`, en per post i `integration.sources`, så att de ligger i Springs
@@ -59,4 +63,4 @@ se.sundsvall.partyoverview
 [§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter
 [beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källors-köer
 [beslut 68]: 00-beslutslogg.md#beslut-68-lyssnarna-använder-direct-containern
-
+[§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet

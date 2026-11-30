@@ -1012,6 +1012,44 @@ grundladdningen hittar det inte när det är raderat. Engagemanget skulle då li
 tombstone för ett objekt som aldrig har publicerats är ofarlig och innehåller inga personuppgifter ([§3.4]). Eftersom
 varje radering skriver en rad med version, har objektets `DELETE` redan publicerats när ingen väntande rad har version.
 
+## Beslut 75: Engagemangets roller lagras i en egen tabell
+
+Kundens roller i ett objekt lagras i `engagement_role`, en rad per engagemang och roll ([§4.3]). Engagemanget har
+ingen kollektion, och rollerna ersätts med en bulk-delete när engagemangsraden skrivs ([§4.2]). Formatet sätter ingen
+gräns för antalet roller och ställer inga krav på en rollkod utöver längden, högst 64 tecken ([§3.1]).
+
+**Valdes bort:**
+
+- Rollerna sorterade och kommaseparerade i en `varchar(1024)` på `engagement`, med en `AttributeConverter`.
+- Samma kolumn, med högst 15 roller per part och inga kommatecken i en rollkod.
+- En `@ElementCollection` på engagemanget, som `contact_channel` på `contact`.
+
+**Skäl:** En rollkod med kommatecken skulle läsas tillbaka som två roller, och 16 roller på 64 tecken får inte plats i
+1 024 tecken. Ett tak per part räcker inte, eftersom rollerna slås ihop när kunden förekommer flera gånger i
+meddelandet ([§3.5]). Gränserna skulle dessutom dead-lettera meddelanden som är riktiga i källan, bara för att
+kolumnen är för smal. I en egen tabell får varje roll plats. En kontaktrads kanaler skrivs bara när raden skapas, men
+rollerna ändras på ett befintligt engagemang. De ska då ersättas som de andra barnraderna i [§4.2], med en
+bulk-delete, och inte av Hibernate via en kollektion.
+
+## Beslut 76: Meddelandeformatet definieras med kod i party-overview
+
+Det gemensamma formatet (F1) definieras av records i party-overview, med bean validation på varje fält ([§3.1]).
+party-overview bygger AsyncAPI-dokumentet från dem och publicerar det på `/api-docs/asyncapi.yaml`. Publicerarna
+genererar sina modeller från dokumentet med ZenWave SDK. Formatet har en egen version, `ObjectMessage.CONTRACT_VERSION`,
+skild från tjänstens version.
+
+**Valdes bort:**
+
+- Ett handskrivet AsyncAPI-dokument, `party-overview-messages.yaml`, som party-overview genererar sina modeller från.
+- Springwolf, som bygger dokumentet från lyssnarna.
+- Att formatet har tjänstens version.
+
+**Skäl:** party-overview behöver valideringen på klasserna ändå, och med records finns varje regel på ett ställe.
+REST-API:erna skrivs på samma sätt, kod först med springdoc, och party-assets bygger sitt AsyncAPI-dokument från kod.
+Springwolf 2.9.0 bygger på Jackson 2, dokumenterar inte stöd för lyssnare som registreras programmatiskt, som de i [§9],
+och gör kanaler av köer i stället för av routing keys. Med tjänstens version skulle en ändring i REST-API:t se ut som en
+ändring av formatet för publicerarna.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
