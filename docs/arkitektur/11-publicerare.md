@@ -26,8 +26,11 @@ Del av [arkitekturen för party-overview](README.md).
    - Väntande rader grupperas per objekt i den ordning de skrevs. Relayn läser objektets **aktuella** tillstånd, bygger
      ett meddelande med alla väntande aktiviteter och publicerar `UPDATE`. Den publicerar `DELETE` när objektet är borta
      eller inte ska synas: soft-deletat (SM), ett utkast (SM, party-assets och contract, [beslut 67]),
-     sekretessmarkerat (Casedata), i ett namespace utan opt-in eller med åtkomstkontroll (SM), eller av en asset-typ
-     som inte står på vitlistan (party-assets).
+     sekretessmarkerat (Casedata), i ett namespace utan opt-in (SM, Casedata) eller med åtkomstkontroll (SM), eller av
+     en asset-typ som inte står på vitlistan (party-assets).
+   - Är objektet borta och saknar alla väntande rader version, tar relayn bort raderna utan att publicera, eftersom
+     objektets `DELETE` redan har publicerats ([beslut 74]). Det händer när en grundladdning skriver en rad för ett
+     objekt som raderas samtidigt.
    - Relayn tar ett delat lås på objektets rad innan den läser raderna och tillståndet, så att de hör ihop. I MariaDB
      heter det `SELECT … LOCK IN SHARE MODE`, eftersom `FOR SHARE` ger syntaxfel i både 10.6 och 11.4. I JPA används
      `@Lock(PESSIMISTIC_READ)`, som Hibernates MariaDB-dialekt skriver om till `lock in share mode`. Utan låset kan en
@@ -40,15 +43,16 @@ Del av [arkitekturen för party-overview](README.md).
      MariaDB:s förval REPEATABLE READ läser en vanlig fråga ögonblicksbilden från transaktionens första läsning.
      Relayn kan då få den nya versionen genom låset men bara de gamla raderna. Raderna låses inte, eftersom Hibernate
      kan skriva outbox-raden innan objektet uppdateras, och en relay som håller objektet och sedan låser raderna kan
-     då hamna i deadlock med en skrivare. SM:s `ProcessEventRelay` låser sina rader och är därför inget mönster för
-     den delen.
+     då hamna i deadlock med en skrivare.
    - Raderna tas bort först när brokern har bekräftat meddelandet. En rad som misslyckas blockerar senare rader för
      samma objekt.
    - En health-indikator blir `DOWN` när den äldsta väntande raden är äldre än en konfigurerbar gräns, som
      `ProcessEventRelay.findHealthFault` i SM. Annars märks det inte om publiceringen har stannat, t.ex. för att
      brokern returnerar meddelandena.
    - `message-id` är ett nytt UUID per publicering. En publicering som görs om efter `TIMEOUT` kan ge en dubblett, och
-     party-overview tillämpar den som en rättning med samma version ([§3.4]).
+     party-overview tillämpar den som en rättning med samma version ([§3.4]). Har objektet hunnit ändras innan
+     publiceringen görs om, får meddelandet den högre versionen och alla väntande aktiviteter, och då skrivs den första
+     ändringens aktiviteter en gång till i historiken ([§13.3]).
 4. **Version:** objektets `@Version`. Den ska öka vid varje ändring som publiceras.
 5. **Vem:** `performedBy` fångas när raden skrivs, från dept44:s `Identifier` (`X-Sent-By`).
 6. **Parter:** Varje part skickas med sina roller i källan, och party-overview avgör efter dem vem som blir kund och
@@ -78,6 +82,8 @@ Del av [arkitekturen för party-overview](README.md).
      valfritt namespace eller en asset-typ som parameter. Utan parameter går den igenom det som ska synas. Med ett
      namespace som har stängt av opt-in, eller en typ som har tagits bort från vitlistan, skriver den rader för de
      objekten ändå, och relayn publicerar `DELETE` för dem, eftersom de inte ska synas.
+   - En radering skriver alltid en outbox-rad med version, också i ett namespace utan opt-in och för en asset-typ som
+     inte står på vitlistan ([beslut 74]).
    - Ett objekt som har publicerats som `DELETE` kommer tillbaka först när dess version har ökat, eftersom tombstonen
      har samma version ([§3.4], [§13.3]).
 8. **AsyncAPI:** publiceraren exponerar sitt AsyncAPI-dokument enligt det gemensamma formatet. Mönster: party-assets
@@ -86,9 +92,9 @@ Del av [arkitekturen för party-overview](README.md).
 ## 11.2 SupportManagement (`ERRAND`)
 
 - **Opt-in:** En ny egenskap i `namespace_config` slår på publiceringen per namespace. En ändring i ett namespace utan
-  den ger ingen outbox-rad ([§11.1]). Ett namespace med åtkomstkontroll (`accessControl = true`) kan inte slå på
-  publiceringen ([beslut 51]). Slås åtkomstkontrollen på för ett namespace som publicerar, behandlas det som att opt-in
-  stängs av ([§13.3]).
+  den ger ingen outbox-rad, utom en radering ([§11.1]). Ett namespace med åtkomstkontroll (`accessControl = true`) kan
+  inte slå på publiceringen ([beslut 51]). Slås åtkomstkontrollen på för ett namespace som publicerar, behandlas det
+  som att opt-in stängs av ([§13.3]).
 - **Publiceringspunkter:** De ställen där ärendet självt ändras: när det skapas, ändras (även parter, status och
   klassning), raderas eller återställs. Det är de anrop till `publishToProcess` i `service/EventService.java` som
   följer en sådan ändring. Kommunikation till och från ärendet publiceras inte, om den inte också ändrar ärendet
@@ -130,15 +136,15 @@ commit. Den har också en republish-endpoint och ett AsyncAPI-dokument. Den bygg
   (`integration.party-overview.asset-types`) publiceras ([beslut 50]). Parkeringstillstånd för rörelsehindrade
   (`PARKINGPERMIT` och `PARKING_PERMIT`) står inte på listan förrän dataskyddsombudet har svarat ([§13.1]), som för
   Casedatas parkeringsärenden ([beslut 37]). En ändring ger en outbox-rad om assetens typ står på listan före eller
-  efter ändringen. Tas en typ bort från listan körs grundladdningen för typen, och dess assets publiceras som `DELETE`.
-  Läggs en typ till körs grundladdningen, och dess assets publiceras som `UPDATE`. En typ som tidigare har tagits bort
-  kommer tillbaka per asset först när versionen har ökat ([§11.1]).
+  efter ändringen, och en radering ger alltid en ([§11.1]). Tas en typ bort från listan körs grundladdningen för
+  typen, och dess assets publiceras som `DELETE`. Läggs en typ till körs grundladdningen, och dess assets publiceras
+  som `UPDATE`. En typ som tidigare har tagits bort kommer tillbaka per asset först när versionen har ökat ([§11.1]).
 - **Outbox:** Servicemetoderna och `PR3Importer` skickar en Spring-händelse, och en `BEFORE_COMMIT`-lyssnare skriver
   outbox-raden. `PR3Importer` saknar i dag transaktion och får en `TransactionTemplate` per asset ([§11.1]).
   `AssetEntityListener` kan inte skicka händelsen, eftersom dess callbacks körs efter BEFORE_COMMIT ([§11.1]). Det
   täcker `createAsset`, `updateAsset` (även originalet som blir `REPLACED`), `deleteAsset`, `AssetExpirationWorker` och
   `PR3Importer`, som sparar direkt i repositoryt.
-- **Version:** `AssetEntity.version`, inte `revision`, som inte ökar för drafts och delete.
+- **Version:** `AssetEntity.version`, JPA-versionen, som ökar vid varje ändring, också av ett utkast.
 - **Vem:** `Identifier` sparas med typ, även vid delete.
 - **Envelope:** `objectId` = `id`, UUID:t som `GET /{municipalityId}/assets/{id}` tar, `reference` = `assetId`,
   `title`, `category` = `type`, `status`, `validFrom` = `issued`, `validTo`, `sourceModified` = `updated`, annars
@@ -160,7 +166,7 @@ commit. Den har också en republish-endpoint och ett AsyncAPI-dokument. Den bygg
   de andra källornas efter grundladdningen ([§5.2]).
 - **Vem:** `Identifier` fångas när `X-Sent-By` finns, och blir `performedBy`. Utan headern saknas `performedBy`, så att
   contracts befintliga klienter inte behöver ändras.
-- **Outbox:** En egen CRM-outbox. Den befintliga är byggd för billing, har ett enda mål och tar bort raden.
+- **Outbox:** En egen outbox enligt [§11.1], vid sidan av den befintliga för billing, som fortsätter som i dag.
   Publiceringspunkter: `ContractService` (create, patch, update, delete), `ContractTerminationWorker` och
   `ContractAutoExtensionWorker`, även vid vanlig periodförlängning, som saknar outbox-rad idag.
 - **Version:** `lockVersion`.
@@ -228,8 +234,15 @@ kundens kontaktuppgifter i party-overview ([§5.6], [beslut 71]). ContactSetting
 
 - **Version:** en ny kolumn `version` på `contact_setting`, med `@Version`. Migreringen är additiv, och befintliga
   rader får 0.
+- **En inställning per kommun och partyId:** `ContactSettingsService` kontrollerar det i dag bara i koden, och
+  `contact_setting` har bara ett vanligt index på `party_id`. En migrering lägger till en unik nyckel på
+  `(municipality_id, party_id)`, efter att dubbletterna i produktion har räknats och rättats ([§5.6]). Virtuella
+  inställningar saknar partyId, och MariaDB räknar varje null som ett eget värde, så de påverkas inte.
 - **Publiceringspunkter:** `ContactSettingsService` (create, update och delete). Bara inställningar med partyId
   publiceras. Virtuella inställningar, som saknar partyId, och ombuden (`Delegate`, `DelegateFilter`) publiceras inte.
+  `ContactSettingsService` saknar i dag `@Transactional`, så publiceringspunkterna får en transaktion ([§11.1]).
+- **ShedLock:** ContactSettings saknar `dept44-starter-scheduler`, som relayn och grundladdningen behöver. Den läggs
+  till.
 - **Envelope:** `objectId` = inställningens `id`, `sourceModified` = `modified`, annars `created`. Inget namespace,
   inga `object`-fält och inga aktiviteter.
 - **Part:** exakt en, inställningens `partyId`, utan partytyp och roller. ContactSettings känner inte partytypen, och
@@ -263,4 +276,5 @@ kundens kontaktuppgifter i party-overview ([§5.6], [beslut 71]). ContactSetting
 [beslut 33]: 00-beslutslogg.md#beslut-33-partsrollerna-sätts-via-rest-vid-driftsättning
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [beslut 71]: 00-beslutslogg.md#beslut-71-kontaktinställningarna-sparas-för-alla-med-partyid
+[beslut 74]: 00-beslutslogg.md#beslut-74-en-radering-publiceras-alltid
 

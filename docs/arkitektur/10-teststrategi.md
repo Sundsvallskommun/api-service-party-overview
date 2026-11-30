@@ -3,7 +3,9 @@
 Del av [arkitekturen för party-overview](README.md).
 
 **Regel:** IT-tester täcker bara happy case, men för alla vägar. Felfall testas i JUnit- och resource-tester, och varje
-felfall testas på ett ställe. JaCoCo-gränsen i dept44-service-parent gäller.
+felfall testas på ett ställe. Undantagen är de felfall som bara går att visa mot en riktig broker eller en riktig
+OpenSearch: ett ogiltigt meddelande som hamnar i dead letter-kön, en kö som saknas vid start (C11), och en OpenSearch
+som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
 
 - **Entitetstester**: `@PrePersist`/`@PreUpdate`, `RolesConverter`, `equals`/`hashCode`/`toString`.
 - **`SchemaVerificationTest`**: `schema.sql` stämmer med entiteterna, inklusive `on delete cascade`.
@@ -18,7 +20,12 @@ felfall testas på ett ställe. JaCoCo-gränsen i dept44-service-parent gäller.
 - **Servicetester** (Mockito): Skyddsnivån: tabelldrivet över alla kombinationer av de tre källorna, Citizens flaggor
   och `UNKNOWN` ([§5.4]), att namn, adresser, kontaktuppgifter och profil sparas och står kvar när kunden blir skyddad,
   att en kontaktpersons nivå räknas fram från källans `protection`, kunden, `registry_person` och den fasta nivån
-  ([§5.3]), och `PROTECTION_CHANGED`. Uppslag på personnummer.
+  ([§5.3]), också när personens rad har en högre nivå än kunden, och `PROTECTION_CHANGED`. Uppslag på personnummer.
+  Funktionärerna ([§5.5]): att `officers` blir kontaktrader med partyId, att numret aldrig sparas, `UNVERIFIED` för ett
+  nummer som inte finns och att raderna står kvar vid en automatisk radering. Kontaktinställningarna ([§5.6]): ett
+  annat id för samma partyId avgörs på `sourceModified`, en kanal som finns på flera ställen visas en gång, och raden
+  raderas med `CUSTOMER DELETE` och via REST. Ändringskön ([§5.5]): urvalet via index, kommunen för första träffen,
+  `PROFILE_NOT_FOUND` och omförsök. Kanalvärden som skiljer sig bara i skiftläge eller blanksteg ([§5.3]).
   `DeadLetterHealthIndicator` (tom kö, kö med meddelanden, kö som saknas). Hela versionsmatrisen, tabelldrivet med
   alla celler i [§3.4]. Klassningen av parter ([§5.3]), "nyast vinner" för namn och adresser, valet av
   kontaktpersonens adress, historik bara när raden är ny eller `v > s`, att sista engagemanget tar bort kunden men inte
@@ -31,7 +38,7 @@ felfall testas på ett ställe. JaCoCo-gränsen i dept44-service-parent gäller.
   med bara etiketter raderas automatiskt ([§5.7]).
 - **Integrationstester (enhet)**: `CitizenIntegration`, `LegalEntityIntegration`: mappning,
   `Optional.empty` vid 404, att undantag inte sväljs och att legalId inte finns i några meddelanden. `MessageListener`:
-  källan slås upp från kön.
+  källan slås upp från kön. `RegistryChangeListener`: ett meddelande som inte berör någon kund kastas utan anrop.
 - **Resource-tester** (`@ResourceTest`, WebTestClient): Happy path per endpoint. `*ResourceFailureTest`: alla
   valideringsfel och Problem-mappningar.
 - **IT** (`AbstractAppTest`, WireMock): En klass per resurs (happy case). `MessageIT`: en `RabbitMQContainer` som
@@ -50,14 +57,17 @@ felfall testas på ett ställe. JaCoCo-gränsen i dept44-service-parent gäller.
   mellan den Flyway-migrerade IT-databasen och ett schema som skapats från `schema.sql`.
 - **`OpenApiSpecificationIT`**: `openapi.yaml` stämmer med koden.
 - **Sök (enhet)**: `CustomerDocumentBinder`: deduplicering, gruppering per namespace, att en skyddad kund
-  indexeras med alla fält, telefonnormalisering och taket på 500 värden. `SearchIndexRelay`: kund som finns, kund som
+  indexeras med alla fält, telefonnormalisering, taket på 500 värden med kundens egna värden först, etiketter,
+  kontaktinställningar, funktionärer, `business` och `workplaces`. `SearchIndexRelay`: kund som finns, kund som
   saknas, fel i batch, fel på enskild rad och `attempts`. `CustomerSearchService`: 503, gränsen för result window,
-  sortering och att träffens `protectionLevel` kommer från databasen. Fasaden mot Hibernate Search mockas, men inte
-  DSL:en.
+  taken på ord och namespaces, när telefon- och referensklausulen tas med, att ett fel från OpenSearch ger 400 utan
+  dess meddelande, sortering och att träffens `protectionLevel` kommer från databasen. Fasaden mot Hibernate Search
+  mockas, men inte DSL:en.
 - **Sök (IT)**: `CustomerSearchIT` med en OpenSearch-testcontainer, som startas av en `EnvironmentPostProcessor` som i
   SM. Happy case: sökning på namn, en av flera adresser och telefon i ett annat format, kontakt i ett namespace och
-  globalt, med och utan namespace-filter, en etikett i ett namespace och globalt, ett meddelande som via relayn blir
-  sökbart, och reindexering.
+  globalt, med och utan namespace-filter, en etikett i ett namespace och globalt (C19), ett meddelande som via relayn
+  blir sökbart, reindexering, och den största tillåtna frågan utan filter mot ett index med 90 namespaces, där varje
+  namespace har värden i alla sina textfält.
 
 Topologins argument och policyer (single-active-consumer, delivery-limit och DLX) testas inte automatiskt. De granskas
 i PR:en mot driftkonfigurationen.

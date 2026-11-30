@@ -32,6 +32,7 @@ technical-log:
 protection:
   batch-size: 100
   legal-entity-retry: P7D        # uppehåll efter 404 från LegalEntity i den nattliga kontrollen (§5.4)
+  profile-refresh-days: 30       # varje profil hämtas om var 30:e natt så länge ändringskön saknas (beslut 59)
 search:
   timeout: PT5S
   relay:
@@ -65,7 +66,7 @@ spring:
         consumers-per-queue: 1
   datasource:
     hikari:
-      maximum-pool-size: 20      # fem lyssnare, de schemalagda jobben och REST samtidigt (§3.7)
+      maximum-pool-size: 20      # sex lyssnare, de schemalagda jobben och REST samtidigt (§3.7)
   data:
     web:
       pageable:
@@ -105,12 +106,12 @@ resilience4j:
   tills de finns. Då markerar dept44-startern inte liveness som `BROKEN`, podden startas inte om, och REST-API:t
   fungerar. `missing-queues-fatal` sätts till `false` uttryckligen, så att ett annat förval i driftkonfigurationen inte
   gäller. En kö som saknas larmar i stället via `DeadLetterHealthIndicator` ([§12.1]).
-- Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Fem köer ger fem
-  lyssnare som kan hålla en databasanslutning var, så poolen är 20 i stället för dept44:s tio.
+- Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Fem källor och
+  ändringskön ger sex lyssnare som kan hålla en databasanslutning var, så poolen är 20 i stället för dept44:s tio.
 - Circuit breakern för Citizen och LegalEntity räknar inte `ClientProblem` (4xx) som fel. Annars skulle en serie 400
   från LegalEntity, som betyder att numret inte finns, öppna den, och varje uppslag skulle bli ett avbrott ([§7.1]).
   Instanserna heter som klienternas `CLIENT_ID`.
-- Varje integration behöver OAuth2-klient, URL och sealed secrets per miljö.
+- Varje integration behöver OAuth2-klient, URL och sealed secrets per miljö. T4 sätter upp dem ([§13.2]).
 - Köerna, dead letter-köerna och policyerna deklareras i tjänstens egen driftkonfiguration (spring-boot-chart), inte i
   ett gemensamt topologi-repo och inte av tjänsten själv ([§3.2]). Publicerarnas exchanges ligger i deras egen
   driftkonfiguration.
@@ -123,7 +124,8 @@ resilience4j:
   varje part loggas på WARN.
 - I SupportManagement är rollerna metadata per namespace, och `CONTACT_PERSON` finns inte i SM:s testdata. Vilka roller
   som är kundroller och kontaktroller i SM, och vilka som ska ignoreras, tas fram ur produktionens metadata tillsammans
-  med verksamheterna innan rollerna sätts ([§13.2]).
+  med verksamheterna innan rollerna sätts. Detsamma gäller Casedatas övriga roller i `SBK_MEX`. Det görs i T5
+  ([§13.2]).
 - dept44:s PII-maskning är påslagen med alla kategorier, även `uuid`. Den maskar personnummer, telefonnummer, e-post och
   UUID:n i loggradernas meddelanden, payload-loggen inräknad, men inte i stacktraces. Därför får inga undantag ha
   personuppgifter i sina meddelanden ([§7.1]). Meddelande-id och request-id är också UUID:n och maskeras i

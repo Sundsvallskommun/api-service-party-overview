@@ -102,7 +102,11 @@ Fel från Citizen hanteras olika beroende på var anropet görs:
 - *När partyId slås upp i meddelandeflödet:* ett fel görs om som andra avbrott ([§3.7]), eftersom en part utan
   partyId inte kan tillämpas. Undantaget är funktionärernas nummer för en ny företagskund, där kunden i stället skapas
   utan profil ([§5.5]).
-- *När en notering eller en kontaktperson från REST skapar kunden:* 503, enligt steg 3 ovan.
+- *När en notering eller en kontaktperson från REST skapar kunden:* 503 när kundens partyId eller partytyp inte går att
+  avgöra, enligt steg 3 ovan. Funktionärernas nummer och kontaktpersonens skyddsstatus från Citizen ger aldrig 503.
+  Kunden skapas då utan profil ([§5.5]), och personens rad i `registry_person` får `UNKNOWN` ([§5.3]). För
+  kontaktpersonen själv blir det däremot 503 när dess partyId, partytyp, om den är en enskild firma eller firmans ägare
+  inte går att avgöra ([§5.3]).
 - *I uppslaget via REST:* 503 ([§6.1]).
 - *I den nattliga kontrollen:* en batch som misslyckas loggas, och dess kunder tas med nästa natt.
 - *401:* betyder att behörigheten i Metakatalogen saknas. Det är ett konfigurationsfel. I meddelandeflödet blir det en

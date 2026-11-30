@@ -4,24 +4,25 @@ Del av [arkitekturen för party-overview](README.md).
 
 ## 13.1 Öppna frågor
 
-| # |                                                                                                                                                 Fråga                                                                                                                                                 |                                                                                                            Förslag tills den är besvarad                                                                                                             |
-|---|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| 1 | Det gemensamma meddelandeformatet (AsyncAPI) definieras senare.                                                                                                                                                                                                                                       | [§3.1] är kravlistan. Uppgifterna som beror på F1 (C5, SM1, CD1, PA1, CT2 och CS1), och de som bygger på C5, kan inte avslutas innan formatet är klart.                                                                                              |
-| 2 | Får Casedatas namespaces `SBK_PARKING_PERMIT` och `ANGE_PARKING_PERMIT` publiceras, och party-assets parkeringstillstånd för rörelsehindrade (`PARKINGPERMIT`, `PARKING_PERMIT`)? Parkeringstillstånd och färdtjänst kan avslöja hälsorelaterade förhållanden, och engagemang syns för hela kommunen. | Nej, inte förrän dataskyddsombudet har svarat ([beslut 37], [beslut 50]).                                                                                                                                                                            |
-| 3 | Ändringskön för företag och personer finns inte ännu, och dess meddelandemodell är inte fastställd ([§5.5]). Vem förvaltar den, och vad heter exchangen?                                                                                                                                              | Kraven i [§5.5]: partyId, partens typ, vad som har hänt och ett id per meddelande, enligt CloudEvents ([beslut 62]). C14, C15 och T3 kan inte avslutas innan kön finns. Tills dess skrivs profilen när kunden skapas och av den nattliga kontrollen. |
-| 4 | Hur länge ska den tekniska loggen sparas ([beslut 60])?                                                                                                                                                                                                                                               | Fem år, tills arkivfunktionen och dataskyddsombudet har svarat.                                                                                                                                                                                      |
-| 5 | Kan LegalEntity ge företagets egna SNI-koder, rangordnade som i SCB:s företagsregister?                                                                                                                                                                                                               | Fråga LegalEntitys förvaltare. Tills dess räknas koderna fram ur arbetsställenas ([§5.5]).                                                                                                                                                           |
-| 6 | Kan LegalEntity ge varje SNI-kods sökväg, med kod och namn för varje nivå från avdelningen till koden (F3)? Ger LegalEntity koderna i SNI 2025, som gäller sedan december 2025?                                                                                                                       | Fråga LegalEntitys förvaltare, tillsammans med fråga 5. Tills dess har alla koder en tom sökväg ([§5.5]), och C18 kan inte avslutas. Trädet följer den version som LegalEntity ger ([beslut 72]).                                                    |
+| # |                                                                                                                                                 Fråga                                                                                                                                                 |                                                                                                                                                                     Förslag tills den är besvarad                                                                                                                                                                     |
+|---|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 1 | Det gemensamma meddelandeformatet (AsyncAPI) definieras senare.                                                                                                                                                                                                                                       | [§3.1] är kravlistan. Uppgifterna som beror på F1 (C5, SM1, CD1, PA1, CT2 och CS1), och de som bygger på C5, kan inte avslutas innan formatet är klart.                                                                                                                                                                                                               |
+| 2 | Får Casedatas namespaces `SBK_PARKING_PERMIT` och `ANGE_PARKING_PERMIT` publiceras, och party-assets parkeringstillstånd för rörelsehindrade (`PARKINGPERMIT`, `PARKING_PERMIT`)? Parkeringstillstånd och färdtjänst kan avslöja hälsorelaterade förhållanden, och engagemang syns för hela kommunen. | Nej, inte förrän dataskyddsombudet har svarat ([beslut 37], [beslut 50]).                                                                                                                                                                                                                                                                                             |
+| 3 | Ändringskön för företag och personer finns inte ännu, och dess meddelandemodell är inte fastställd ([§5.5]). Vem förvaltar den, och vad heter exchangen?                                                                                                                                              | Kraven i [§5.5]: partyId, partens typ, vad som har hänt och ett id per meddelande, enligt CloudEvents ([beslut 62]). C14, C15 och T3 kan inte avslutas innan kön finns. Tills dess skrivs profilen när kunden skapas och av den nattliga kontrollen, som hämtar en saknad profil och hämtar om varje profil var `protection.profile-refresh-days` natt ([beslut 59]). |
+| 4 | Hur länge ska den tekniska loggen sparas ([beslut 60])?                                                                                                                                                                                                                                               | Fem år, tills arkivfunktionen och dataskyddsombudet har svarat.                                                                                                                                                                                                                                                                                                       |
+| 5 | Kan LegalEntity ge företagets egna SNI-koder, rangordnade som i SCB:s företagsregister?                                                                                                                                                                                                               | Fråga LegalEntitys förvaltare. Tills dess räknas koderna fram ur arbetsställenas ([§5.5]).                                                                                                                                                                                                                                                                            |
+| 6 | Kan LegalEntity ge varje SNI-kods sökväg, med kod och namn för varje nivå från avdelningen till koden (F3)? Ger LegalEntity koderna i SNI 2025, som gäller sedan december 2025?                                                                                                                       | Fråga LegalEntitys förvaltare, tillsammans med fråga 5. Tills dess har alla koder en tom sökväg ([§5.5]), och C18 kan inte avslutas. Trädet följer den version som LegalEntity ger ([beslut 72]).                                                                                                                                                                     |
 
 ## 13.2 Förutsättningar före driftsättning
 
-|                                                                    Förutsättning                                                                     |                                                                            Behövs för                                                                             |
-|------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| party-overviews applikation i WSO2 är registrerad som behörig för `ShowClassified=true` i Metakatalogens tabell ([§5.4]).                            | Meddelandeflödet (C11), noteringar och kontaktpersoner som skapar kunder (C8, C16) och den nattliga skyddskontrollen (C10). Utan behörigheten svarar Citizen 401. |
-| En egen OpenSearch-container per miljö (T2).                                                                                                         | Sökningen (C12, C13)                                                                                                                                              |
-| Köer och exchanges i driftkonfigurationen (T1).                                                                                                      | Meddelandeflödet (C11)                                                                                                                                            |
-| Ändringskön i driftkonfigurationen (T3).                                                                                                             | Ändringskön (C14, C15)                                                                                                                                            |
-| Partsrollerna är satta via REST innan lyssnarna slås på ([§12]). SM:s roller klassas utifrån produktionens metadata, tillsammans med verksamheterna. | Meddelandeflödet (C11). Utan rollerna blir ingen part kund.                                                                                                       |
+|                                                                                         Förutsättning                                                                                         |                                                                            Behövs för                                                                             |
+|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| party-overviews applikation i WSO2 är registrerad som behörig för `ShowClassified=true` i Metakatalogens tabell ([§5.4], T4).                                                                 | Meddelandeflödet (C11), noteringar och kontaktpersoner som skapar kunder (C8, C16) och den nattliga skyddskontrollen (C10). Utan behörigheten svarar Citizen 401. |
+| OAuth2-klienter och prenumerationer i WSO2 för Citizen och LegalEntity, med URL och sealed secrets per miljö ([§12], T4).                                                                     | Allt som anropar Citizen eller LegalEntity (C3 och de uppgifter som bygger på den)                                                                                |
+| En egen OpenSearch-container per miljö (T2).                                                                                                                                                  | Sökningen (C12, C13)                                                                                                                                              |
+| Köer och exchanges i driftkonfigurationen (T1).                                                                                                                                               | Meddelandeflödet (C11)                                                                                                                                            |
+| Ändringskön i driftkonfigurationen (T3).                                                                                                                                                      | Ändringskön (C14, C15)                                                                                                                                            |
+| Partsrollerna är satta via REST innan lyssnarna slås på ([§12]). SM:s roller och Casedatas övriga roller i `SBK_MEX` klassas utifrån produktionens data, tillsammans med verksamheterna (T5). | Meddelandeflödet (C11). Utan rollerna blir ingen part kund.                                                                                                       |
 
 ## 13.3 Risker
 
@@ -50,8 +51,10 @@ Del av [arkitekturen för party-overview](README.md).
 - Grundladdningen av SupportManagement (cirka 800 000 ärenden) går via en enda konsument.
 
   **Hantering:** Prefetch 1 och 10–20 ms per meddelande ger 50–100 meddelanden/s, så grundladdningen tar 2–5 timmar. Det
-  blir långsammare när nya privatkunder kräver ett Citizen-anrop. Grundladdningen körs utanför kontorstid, och tiden
-  mäts i test först. Casedata (cirka 5 000) tar några minuter.
+  blir långsammare när nya privatkunder kräver ett Citizen-anrop, och när nya företagskunder kräver anrop till
+  LegalEntity för profilen, uppslag av funktionärernas nummer och Citizen-anrop för deras skydd ([§3.3]).
+  Grundladdningen körs utanför kontorstid, och tiden mäts i test först, med företagskunder. Casedata (cirka 5 000) tar
+  några minuter.
 
 - Den nattliga skyddskontrollen belastar Citizen: antalet privatkunder och enskilda firmor plus antalet personer i
   `registry_person`, delat med 100, anrop per natt. En person som både är kund och kontaktperson kontrolleras två
@@ -90,12 +93,15 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** Publiceraren kör grundladdningen för namespacet eller typen, och relayn publicerar `DELETE` för
   objekten, eftersom de inte ska synas ([§11.1], SM2, CD2, PA2). Slås opt-in på igen, eller läggs typen tillbaka,
   kommer ett objekt tillbaka först när dess version har ökat, eftersom tombstonen har samma version ([§3.4]). En typ
-  eller ett namespace som aldrig har publicerats har inga tombstones och kommer in direkt.
+  eller ett namespace som aldrig har publicerats har inga tombstones och kommer in direkt. En radering publiceras
+  alltid, också innan grundladdningen har körts ([§11.1]). Det ger tombstones även för objekt som aldrig har
+  publicerats, och de sparas för alltid men innehåller inga personuppgifter.
 
 - När Citizen eller LegalEntity inte svarar får nya kunder och kontaktpersoner `UNKNOWN` ([§5.3], [§5.4]). Den
   nattliga kontrollen ersätter nivån för kunderna och för personerna i `registry_person`. En kontaktperson med
   `ENTERPRISE` där det inte gick att avgöra om det är en enskild firma saknar `registry_party_id` och får
-  `UNVERIFIED`, som står kvar tills objektet ändras i källan ([beslut 48]).
+  `UNVERIFIED`, som står kvar tills objektet ändras i källan ([beslut 48]). Via REST blir det i stället 503, eftersom
+  ingen källa skriver om en kontaktperson från REST.
 
   **Hantering:** Varje sådant fel loggas på WARN med källan och antalet berörda kunder och kontaktpersoner ([§7.2]).
   En ny grundladdning av källan ger de kvarvarande kontaktraderna rätt nivå. README beskriver det.
@@ -112,18 +118,25 @@ Del av [arkitekturen för party-overview](README.md).
 
 - Varje namespace ger upp till sex fält i sökindexet (`contacts_ns_`, `engagements_ns_`, `notes_ns_`, `labels_ns_`,
   `phones_ns_` och `references_ns_`). OpenSearch tillåter förvalt 1 000 fält per index, och namespacet för
-  noteringar, kontaktpersoner och etiketter väljs av anroparen.
+  noteringar, kontaktpersoner och etiketter väljs av anroparen. En sökning utan filter söker dessutom i fyra fält per
+  namespace, och varje ord blir en delfråga per fält. Med 10 ord och `max_clause_count` 4096 räcker det till omkring
+  90 namespaces ([beslut 25b]).
 
   **Hantering:** Antalet namespaces är några tiotal. `index.mapping.total_fields.limit` höjs i indexinställningarna om
-  det behövs, och ett mappningsfel syns som `attempts ≥ 5` i `OpenSearchHealthIndicator`.
+  det behövs, och ett mappningsfel syns som `attempts ≥ 5` i `OpenSearchHealthIndicator`. Blir namespacena fler än
+  taket på delfrågor räcker till, ger en lång fråga utan filter 400 och en WARN i loggen ([§6.2]). Då höjs
+  `max_clause_count` i containern (T2).
 
 - En kund som bara har noteringar syns för alla verksamheter, och den tekniska loggen visar vem som skapade den. Den
   som kan anropa API:t kan skapa en notering eller en kontaktperson på ett partyId och sedan läsa kundens namn,
-  folkbokföringsadress, skyddsnivå och Citizens värden, också för en skyddad person ([§7.2]). PartyId:t måste komma
-  från annat håll, eftersom uppslaget ger 404 för den som inte är kund ([§6.1]).
+  folkbokföringsadress, skyddsnivå och Citizens värden, också för en skyddad person ([§7.2]). Uppslaget ger 404 för den
+  som inte är kund ([§6.1]), men en kontaktperson kan anges med ett personnummer som `legalId`. Svaret visar då om
+  numret finns (400 eller 201), och personens skyddsnivå och Citizens värden, för vilket personnummer som helst
+  ([§5.3]).
 
   **Hantering:** Accepteras ([beslut 6]). Kunden behöver namn och adress för att synas i kundvyn och i sökningen, och
-  skyddade uppgifter får sparas ([beslut 27]). Åtkomsten till API:t avgör vem som kan göra det ([beslut 30]).
+  skyddade uppgifter får sparas ([beslut 27]). Åtkomsten till API:t avgör vem som kan göra det ([beslut 30]). Varje
+  notering och kontaktperson loggas i den tekniska loggen med `performed_by` ([§8.1]).
 
 - Utan filter returnerar API:t alla verksamheters kontaktuppgifter, kontaktpersoner och noteringar för en kund, och
   sökningen söker i dem alla. Noteringar och kontaktpersoner kan läsas, ändras och raderas av alla som kan anropa
@@ -200,7 +213,8 @@ Del av [arkitekturen för party-overview](README.md).
 - party-overview sparar kontaktinställningar från ContactSettings också för personer som inte är kunder ([§5.6]).
 
   **Hantering:** Accepteras ([beslut 71]). Den som har en inställning med partyId har en koppling till kommunen. Raden
-  följer ContactSettings och tas bort när inställningen tas bort där.
+  följer ContactSettings och tas bort när inställningen tas bort där, eller när personen raderas med `CUSTOMER DELETE`
+  eller via REST.
 
 - Ett företags funktionärer sparas med namn och funktion, och de är sökbara ([§5.5]). En sökning på en styrelseledamots
   namn ger företaget.
@@ -228,10 +242,13 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** Accepteras. En ägare som är 100 år eller äldre får fel århundrade. Då hittas ingen ägare, och kunden
   får `UNKNOWN`. I värsta fall hittas en annan person med samma nummer i ett annat århundrade.
 
-- En företagsprofil är inaktuell om ett meddelande i ändringskön har dead-letterats, och tills kön finns ([§5.5]).
+- En företagsprofil är inaktuell om ett meddelande i ändringskön har dead-letterats. Tills kön finns kan den vara upp
+  till `protection.profile-refresh-days` dagar gammal, eller äldre om LegalEntity inte svarade på profilens natt, och
+  funktionärer som har lämnat företaget står kvar som kontaktpersoner under tiden ([§5.5], [beslut 59]).
 
   **Hantering:** Dead letter-kön larmar ([§12.1]), och meddelandet kan flyttas tillbaka när LegalEntity svarar igen.
-  `fetched` visar hur gammal profilen är.
+  `fetched` visar hur gammal profilen är. Utan kön hämtas ungefär en trettiondel av företagskunderna om varje natt,
+  spritt på kundens id också efter en grundladdning, och belastningen på LegalEntity stäms av med dess förvaltare.
 
 - Ändringskön innehåller alla företag och personer, och det mesta berör inte party-overview.
 
@@ -239,7 +256,9 @@ Del av [arkitekturen för party-overview](README.md).
   till LegalEntity eller Citizen ([§5.5]).
 
 - En kontaktperson som källan fortfarande anger försvinner från andra kunders engagemang när personen raderas
-  automatiskt som kund, och kommer tillbaka först när objektet ändras i källan ([§3.6]).
+  automatiskt som kund, och kommer tillbaka först när objektet ändras i källan ([§3.6]). Det gäller också inom ett
+  meddelande: en part som går från kund till kontaktperson i ett objekt, och inget annat har kvar, raderas i steg f, och
+  då försvinner kontaktraden som samma meddelande skrev i steg d ([§3.3]).
 
   **Hantering:** Accepteras ([beslut 52]).
 
@@ -257,7 +276,8 @@ Del av [arkitekturen för party-overview](README.md).
 
 - SNI-kodernas sökväg kräver en ändring i LegalEntity (F3). Innan den finns har alla koder en tom sökväg. Efter
   ändringen får en kod sin sökväg först när ett företag med koden hämtas, och ett företag vars koder ingen annan har
-  väntar tills dess profil hämtas igen ([§5.5]).
+  väntar tills dess profil hämtas igen ([§5.5]). Utan ändringskön sker det inom `protection.profile-refresh-days`
+  dagar, och med kön när företaget ändras.
 
   **Hantering:** Accepteras. Alla kunder delar trädet, så de vanliga koderna får sin sökväg snabbt. Kommer F3 före
   driftsättningen finns ingen lucka.
@@ -280,6 +300,34 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** Accepteras, som för noteringar. Den tekniska loggen visar vem som lade på och tog bort varje etikett,
   också när en etikett raderades för alla kunder ([§8.1]). Vilka etiketter som får skapas bestäms av verksamheterna.
   Etikettnamnen skrivs aldrig till applikationsloggen.
+
+- En etikett som raderas för alla kunder raderas i en transaktion, med en rad i den tekniska loggen och en markering i
+  sökindexets kö per kund ([§5.7]). En etikett på tusentals kunder håller då köns radlås för de kunderna tills
+  transaktionen är klar.
+
+  **Hantering:** Accepteras. Att radera en etikett är en sällsynt administrativ åtgärd, markeringarna skrivs i
+  `customer_id`-ordning, och ett deadlock gör om anropet ([§3.6]).
+
+- Den tekniska loggen raderas inte med kunden. Efter en radering enligt GDPR visar den under lagringstiden att personen
+  har haft en viss skyddsnivå och vilka etiketter den har haft, eftersom etikettens id pekar på ett namn i katalogen
+  ([beslut 29]).
+
+  **Hantering:** Accepteras. Den som hanterar en begäran enligt GDPR prövar om loggen ska raderas på partyId
+  ([§8.2]), och loggen gallras efter lagringstiden.
+
+- En publicering vars utfall är okänt, t.ex. efter `TIMEOUT`, görs om. Har objektet hunnit ändras under tiden får
+  meddelandet en högre version och alla väntande aktiviteter, och då skrivs den första ändringens aktiviteter en gång
+  till i historiken ([§3.4], [§11.1]).
+
+  **Hantering:** Accepteras. Det kräver en utebliven bekräftelse och en ändring av samma objekt innan relayn försöker
+  igen, och följden är en dubblerad rad i engagemangets historik.
+
+- En kontaktinställning för en person som inte är kund markerar en kund som skapas samtidigt först efter commit, utanför
+  indexeringskön ([§5.6], [beslut 25]). Dör podden innan markeringen skrivs saknar kundens sökdokument
+  inställningens kanaler.
+
+  **Hantering:** Accepteras. Det kräver att kunden skapas samtidigt som inställningen, och nästa ändring av kunden eller
+  en reindexering rättar dokumentet ([§6.2]).
 
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.4]: 03-meddelanden.md#34-versionsmatrisen
@@ -320,4 +368,9 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 70]: 00-beslutslogg.md#beslut-70-ett-företags-funktionärer-blir-kontaktpersoner
 [beslut 72]: 00-beslutslogg.md#beslut-72-sni-kodernas-sökväg-kommer-från-legalentity-och-lagras-som-ett-träd
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
+[§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
+[beslut 25]: 00-beslutslogg.md#beslut-25-fritextsökning-med-hibernate-search-och-en-indexeringskö
+[beslut 25b]: 00-beslutslogg.md#beslut-25b-begränsad-frågesyntax-och-kontaktfält-per-namespace
+[beslut 29]: 00-beslutslogg.md#beslut-29-den-tekniska-loggen-raderas-inte-automatiskt-vid-gdpr-radering
+[beslut 59]: 00-beslutslogg.md#beslut-59-ändringskön-uppdaterar-företagsprofilen-och-kontrollerar-personers-skydd
 

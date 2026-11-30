@@ -3,7 +3,8 @@
 Del av [arkitekturen för party-overview](README.md).
 
 Varje uppgift går att slå ihop för sig. Acceptanskriterierna kan klistras in i en Jira-subtask. **C** är
-party-overview, **T** är infrastrukturen (RabbitMQ och OpenSearch) och **SM**, **PA**, **CT**, **CD** och **CS** är
+party-overview, **T** är infrastrukturen (RabbitMQ, OpenSearch och driftsättningens förutsättningar) och **SM**, **PA**,
+**CT**, **CD** och **CS** är
 publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Ändringskön för företag och personer
 (**F2**) ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. Det som
 återstår att ta reda på står i [§13.1].
@@ -16,41 +17,43 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - Inga TODO:s.
 - README är uppdaterad när konfiguration eller drift påverkas.
 
-| Steg | Id  |                       Uppgift                        |              Beror på              |
-|------|-----|------------------------------------------------------|------------------------------------|
-| 1    | C1  | Projektgrund                                         | —                                  |
-| 2    | C2  | Datamodell, Flyway och schemaverifiering             | C1                                 |
-| 3    | C3  | Integrationer mot Citizen och LegalEntity            | C1, C2, behörighet i Metakatalogen |
-| 4    | C4  | Partsroller via REST                                 | C2                                 |
-| 5    | C5  | Meddelandekärnan                                     | C2, C3, C4, F1                     |
-| 6    | C6  | Kundmeddelanden (`CUSTOMER`)                         | C5                                 |
-| 7    | C7  | Läs-API för kund, kontakter, engagemang och historik | C2, C3                             |
-| 8    | C8  | Noteringar                                           | C3, C5                             |
-| 9    | C9  | Kundradering via REST och API för teknisk logg       | C5                                 |
-| 10   | C10 | Skyddad identitet: nattlig kontroll                  | C3, C5, C9                         |
-| 11   | T2  | Egen OpenSearch-container per miljö                  | —                                  |
-| 12   | C12 | Sökindex: Hibernate Search, kö och relay             | C2, C3, C5, T2                     |
-| 13   | C13 | Sök-endpoint                                         | C5, C7, C12                        |
-| 14   | T1  | Köer och exchanges i driftkonfigurationen            | —                                  |
-| 15   | C11 | RabbitMQ-lyssnare och `MessageIT`                    | C5, C6, T1                         |
-| 16   | SM1 | SupportManagement: outbox, relay och publicering     | F1                                 |
-| 17   | SM2 | SupportManagement: grundladdning                     | SM1                                |
-| 18   | CD1 | Casedata: outbox, relay och publicering              | F1                                 |
-| 19   | CD2 | Casedata: grundladdning                              | CD1                                |
-| 20   | PA1 | party-assets: outbox, relay och publicering          | F1                                 |
-| 21   | PA2 | party-assets: grundladdning via outbox               | PA1                                |
-| 22   | CT1 | contract: tidsstämplar                               | —                                  |
-| 23   | CT2 | contract: outbox, relay och publicering              | CT1, F1                            |
-| 24   | CT3 | contract: grundladdning                              | CT2                                |
-| 25   | T3  | Ändringskön i driftkonfigurationen                   | F2                                 |
-| 26   | C14 | Företagsprofilen från ändringskön                    | C3, C5, C11, T3, F2                |
-| 27   | C15 | Skyddskontroll från ändringskön                      | C10, C14, F2                       |
-| 28   | C16 | Kontaktpersoner via REST                             | C7, C8, C9, C10, C13               |
-| 29   | CS1 | ContactSettings: outbox, relay och publicering       | F1                                 |
-| 30   | CS2 | ContactSettings: grundladdning                       | CS1                                |
-| 31   | C17 | Kontaktinställningar från ContactSettings            | C5, C6, C7, C9, C11, C12           |
-| 32   | C18 | SNI-kodernas sökväg                                  | C2, C3, C5, C7, F3                 |
-| 33   | C19 | Etiketter                                            | C2, C5, C7, C9, C12, C13           |
+| Steg | Id  |                       Uppgift                        |         Beror på         |
+|------|-----|------------------------------------------------------|--------------------------|
+| 1    | C1  | Projektgrund                                         | —                        |
+| 1    | T4  | Behörighet och klienter för Citizen och LegalEntity  | —                        |
+| 2    | C2  | Datamodell, Flyway och schemaverifiering             | C1                       |
+| 3    | C3  | Integrationer mot Citizen och LegalEntity            | C1, C2, T4               |
+| 4    | C4  | Partsroller via REST                                 | C2                       |
+| 5    | C5  | Meddelandekärnan                                     | C2, C3, C4, F1           |
+| 6    | C6  | Kundmeddelanden (`CUSTOMER`)                         | C5                       |
+| 7    | C7  | Läs-API för kund, kontakter, engagemang och historik | C2, C3                   |
+| 8    | C8  | Noteringar                                           | C3, C5                   |
+| 9    | C9  | Kundradering via REST och API för teknisk logg       | C5, C6                   |
+| 10   | C10 | Skyddad identitet: nattlig kontroll                  | C3, C5, C7, C9           |
+| 11   | T2  | Egen OpenSearch-container per miljö                  | —                        |
+| 12   | C12 | Sökindex: Hibernate Search, kö och relay             | C2, C3, C5, T2           |
+| 13   | C13 | Sök-endpoint                                         | C5, C7, C12              |
+| 14   | T1  | Köer och exchanges i driftkonfigurationen            | —                        |
+| 15   | C11 | RabbitMQ-lyssnare och `MessageIT`                    | C5, C6, T1               |
+| 16   | SM1 | SupportManagement: outbox, relay och publicering     | T1, F1                   |
+| 17   | SM2 | SupportManagement: grundladdning                     | SM1                      |
+| 18   | CD1 | Casedata: outbox, relay och publicering              | T1, F1                   |
+| 19   | CD2 | Casedata: grundladdning                              | CD1                      |
+| 20   | PA1 | party-assets: outbox, relay och publicering          | T1, F1                   |
+| 21   | PA2 | party-assets: grundladdning via outbox               | PA1                      |
+| 22   | CT1 | contract: tidsstämplar                               | —                        |
+| 23   | CT2 | contract: outbox, relay och publicering              | CT1, T1, F1              |
+| 24   | CT3 | contract: grundladdning                              | CT2                      |
+| 25   | T3  | Ändringskön i driftkonfigurationen                   | F2                       |
+| 26   | C14 | Företagsprofilen från ändringskön                    | C3, C5, C11, T3, F2      |
+| 27   | C15 | Skyddskontroll från ändringskön                      | C7, C10, C14, F2         |
+| 28   | C16 | Kontaktpersoner via REST                             | C6, C7, C8, C9, C10, C13 |
+| 29   | CS1 | ContactSettings: outbox, relay och publicering       | T1, F1                   |
+| 30   | CS2 | ContactSettings: grundladdning                       | CS1                      |
+| 31   | C17 | Kontaktinställningar från ContactSettings            | C5, C6, C7, C9, C11, C12 |
+| 32   | C18 | SNI-kodernas sökväg                                  | C2, C3, C5, C7, F3       |
+| 33   | C19 | Etiketter                                            | C2, C5, C7, C9, C12, C13 |
+| 34   | T5  | Klassning av partsrollerna                           | —                        |
 
 ## C1 — Projektgrund
 
@@ -61,10 +64,10 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - I `pom.xml`: uppgradera `dept44-service-parent` till 8.2.0, byt `spring-boot-starter-amqp` mot
   `dept44-starter-rabbitmq`, och lägg till `dept44-starter-feign` och `dept44-starter-scheduler`.
   `dept44-common-validators` finns redan.
-- Lägg in `application.yml` och profilerna enligt [§12], och `SourceProperties` (`integration.sources`, `@Validated`),
-  som C4 och C11 använder.
+- Lägg in `application.yml` och profilerna enligt [§12], utom källan `CONTACT_SETTINGS`, som C17 lägger till, och
+  `SourceProperties` (`integration.sources`, `@Validated`), som C4 och C11 använder.
 - `SentBy`, som hämtar anroparen ur dept44:s `Identifier` och ger 400 enligt [§6] när `X-Sent-By` saknas, inte går att
-  tolka eller har ett värde över 255 tecken. C4, C8, C9, C12 och C16 använder den.
+  tolka eller har ett värde över 255 tecken. C4, C8, C9, C12, C16 och C19 använder den.
 - README skrivs om efter detta dokument.
 
 **Acceptans:**
@@ -85,7 +88,10 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 **Bygg:**
 
 - En ny `V1_0__create_tables.sql` med alla tabeller i [§4.3], inklusive `shedlock`.
-- Entiteter, `AbstractHistoryEntity`, adressens `@Embeddable`, enums och `RolesConverter`.
+- Entiteter för alla tabeller i [§4.3], med mappning, index och FK, så att `schema.sql` kan genereras från dem. Det
+  gäller också `manual_contact_person`, `contact_setting`, `sni_classification`, `label` och `customer_label`, vars
+  frågor och flöden läggs till i C16, C17, C18 och C19. Dessutom `AbstractHistoryEntity`, adressens `@Embeddable`,
+  enums och `RolesConverter`.
 - Repositories med grundfrågorna: IODKU och låsning av `source_object` och `customer`, och markeringen i
   `search_index_queue` ([§6.2]). Frågorna för ett visst flöde läggs till i uppgiften som bygger flödet.
 - Valet av modell för `contact_channel` ([§4.2]), med primärnyckeln `(contact_id, type, value)` i båda fallen.
@@ -114,6 +120,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   med en `CannotAcquireLockException` i första försöket.
 - Adressens `@Embeddable` har nullbara kolumner, och `address_type` är `not null` i `customer_address` och
   `enterprise_workplace_address` via `@AttributeOverride`. `text`-kolumnerna har `columnDefinition = "text"` ([§4.2]).
+- `value` i de tre kanaltabellerna har kollationen `utf8mb4_bin`, både i Flyway och i `schema.sql`. Ett
+  repository-test sparar `Anna@x.se` och `anna@x.se` som två kanaler på samma kontaktrad utan undantag ([§4.2]).
 
 ## C3 — Integrationer mot Citizen och LegalEntity
 
@@ -213,7 +221,7 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 
 - `PUT` ersätter källans roller som en helhet. En tom lista tar bort alla.
 - Ett `PUT` som faller på deadlock görs om med `DeadlockRetry` från C2.
-- En källa som saknas i `integration.sources` ger 400. En tom eller blank roll ger 400.
+- En källa som saknas i `integration.sources` ger 400. En tom eller blank roll, eller en roll över 64 tecken, ger 400.
 - Varje roll har `classification` `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED`. Ett annat värde, ett saknat värde och
   samma roll två gånger i listan ger 400. `GET` returnerar rollerna med sin klassning per källa.
 - `created_by` sätts från `X-Sent-By`, och ett anrop utan den headern ger 400.
@@ -259,6 +267,11 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   en företagskund och frågas inte i Citizens batch. En enskild firma får ägaren som `registry_party_id`, och ett annat
   företag får `fallback_protection = NONE` utan `registry_party_id`. Partens `protection` sparas som
   `party_protection`.
+- En `ENTERPRISE`-kontaktperson som finns som kund i kommunen, med känd status, slås inte upp mot LegalEntity. Raden
+  får kundens `registry_party_id`, eller `fallback_protection = NONE` när kunden är ett företag som inte är en enskild
+  firma, och aldrig båda. Har kunden okänd status slås kontaktpersonen upp som en ny företagskund ([§5.3]).
+- Kanalernas värden trimmas, och ett tomt värde sparas inte. `Anna@x.se` och `anna@x.se` i samma meddelande ger två
+  kanaler utan fel, och `x` och `x ` ger en ([§5.3]).
 - En kontaktperson som saknar både partyId och legalId, eller där det inte gick att avgöra om den är en enskild firma,
   får `fallback_protection = UNVERIFIED` utan `registry_party_id` ([§5.3]).
 - Varje `registry_party_id` på en kontaktrad har en rad i `registry_person` efter commit. Citizen anropas bara för de
@@ -269,8 +282,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   meddelandena ([§5.3]).
 - En automatisk radering av kunden raderar partens kontaktrader från källornas objekt hos andra kunder i kommunen, men
   inte partens kontaktpersoner från REST eller rader som funktionär. Varje kund som förlorar rader loggas som
-  `CONTACT_REMOVED` och markeras för omindexering ([§3.6]). När objektet sedan ändras i källan och fortfarande anger
-  personen som kontaktperson kommer raden tillbaka.
+  `CONTACT_REMOVED`, med en rad per källa, och markeras för omindexering ([§3.6]). När objektet sedan ändras i källan
+  och fortfarande anger personen som kontaktperson kommer raden tillbaka.
 - En ny `ENTERPRISE`-kund vars organisationsnummer är ett personnummer, med 10 eller 12 siffror, får ägarens partyId
   som `registry_party_id` och ägarens skydd från Citizen. Firman och ägaren blir två olika kunder. Ett vanligt
   organisationsnummer ger `registry_party_id = null` ([§5.4]).
@@ -279,10 +292,11 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - En ny företagskund får sin profil från LegalEntity, också när organisationsnumret finns i meddelandet. Svarar
   LegalEntity inte skapas kunden utan profil, och organisationsnumret från meddelandet avgör ändå om det är en enskild
   firma. En skyddad företagskund får sin profil, och en kund som blir skyddad behåller sin ([§5.5]).
-- Profilens funktionärer blir kontaktpersoner på företaget, med `source = LEGAL_ENTITY`, namn, funktion och partyId,
-  och syns i kundens `contactPersons[]` ([§5.5]). Ett personnummer slås upp via Citizen och ett organisationsnummer via
-  LegalEntity, och inget nummer finns i någon tabell eller loggrad. Ett nummer som inte finns ger en kontaktperson med
-  `UNVERIFIED`. En ändrad funktionär ger ny `content_hash`, och funktionärerna ersätts med profilen.
+- Profilens funktionärer blir rader i `contact` på företaget, utan `engagement_id`, med `source = LEGAL_ENTITY`,
+  namn, funktion och partyId ([§5.5]). C7 visar dem i kundens `contactPersons[]`. Ett personnummer slås upp via
+  Citizen och ett organisationsnummer via LegalEntity, och inget nummer finns i någon tabell eller loggrad. Ett nummer
+  som inte finns ger en kontaktperson med `UNVERIFIED`. En ändrad funktionär ger ny `content_hash`, och funktionärerna
+  ersätts med profilen.
 - Svarar Citizen eller LegalEntity inte, eller med 5xx, när funktionärernas nummer slås upp för en ny företagskund
   skapas kunden utan profil, och meddelandet tillämpas utan omförsök ([§3.7]).
 - En profil vars `fetched` är äldre än den sparade skriver inte över den. Det testas med två hämtningar som skrivs i
@@ -328,7 +342,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - En `DELETE` där den första av två kunder raderas automatiskt markerar ändå `source_object` som raderat, och den andra
   kundens skyddsnivå räknas om ([§3.6]).
 - En part utan id behöver ingen `partyType`. En part med id men utan `partyType`, ett textfält över maxlängden, en
-  adress utan typ och en part med fler än 10 adresser ger valideringsfel ([§3.1]).
+  adress utan typ, en part med fler än 10 adresser och en part med fler än 15 roller, eller en roll med kommatecken,
+  ger valideringsfel ([§3.1]).
 
 ## C6 — Kundmeddelanden (`CUSTOMER`)
 
@@ -349,7 +364,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - `DELETE` sparar aldrig någon tombstone. Efter ett `DELETE`, också ett som levereras igen, finns ingen rad i
   `source_object` för `CUSTOMER` med partyId:t, även när kunden saknades.
 - `DELETE` raderar personens kontaktrader hos andra kunder, också kontaktpersonerna från REST, och loggar
-  `CONTACT_REMOVED` för de kunderna ([§5.3]).
+  `CONTACT_REMOVED` för de kunderna, med en rad per källa ([§5.3]). De enskilda firmor som personen äger raderas inte
+  ([§3.6]).
 - En kund som har fått ett `CUSTOMER UPDATE` raderas inte automatiskt när dess sista engagemang försvinner, och dess
   kontaktuppgifter och skydd från källan finns kvar ([§3.6]).
 - Partens `protection` sparas som källans rad i `asserted_protection`, och skyddsnivån räknas om. En skyddad kund får
@@ -383,7 +399,9 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - En kontaktpersons nivå räknas fram enligt [§5.3], tabelldrivet med ett fall per gren: kontaktpersonen är kund i
   kommunen, är kund bara i en annan kommun, har en rad i `registry_person`, har bara `fallback_protection`, och har
   `party_protection` som är högre respektive lägre än övriga. En enskild firma som är kontaktperson och vars ägare är
-  kund i kommunen, men inte firman, får ägarens nivå från `registry_person`.
+  kund i kommunen, men inte firman, får ägarens nivå från `registry_person`. En kund vars rad i `registry_person` har
+  en högre nivå än kundraden visas som kontaktperson med den högre nivån och med Citizens värden från den raden. En
+  kund vars rad i `registry_person` har `UNKNOWN` visas med kundradens nivå.
 - När `registry_person` ändras visar nästa läsning den nya nivån på alla personens kontaktrader i alla kommuner, utan
   att någon kontaktrad har skrivits om.
 - En företagskund returneras med `enterpriseProfile` och SNI-koderna i ordning, också när den är skyddad. En
@@ -426,7 +444,7 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - En notering skapas med eller utan `namespace` i kroppen, och utan blir den global. Listan ger kundens alla noteringar
   utan filter, och med `namespace=A` A:s och de globala, men aldrig B:s ([§5.1]). En notering hämtas, ändras och
   raderas med sitt id oavsett namespace, och en notering som inte tillhör kunden i sökvägen ger 404. `PATCH` ändrar
-  aldrig namespace.
+  aldrig namespace. Noteringen returneras med sitt `namespace`, som saknas för en global notering ([§6.1]).
 - `POST` sätter `created_by` till värdet i `X-Sent-By`, och `PATCH` sätter `modified_by` men ändrar aldrig
   `created_by`. Båda returneras som `createdBy` och `modifiedBy` ([§4.3]).
 - `CREATED` och `UPDATED` skrivs till historiken med `performed_by` och `performed_by_type` från `X-Sent-By`.
@@ -436,7 +454,9 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   ett värde som inte går att tolka, ger de 412, och ingenting ändras ([beslut 61]). `W/"3"` godtas som `"3"`, och en
   lista med flera ETags godtas om en av dem stämmer.
 - Samtidighetstest: två `PATCH` med samma version ger en lyckad ändring och en 412, aldrig 500.
-- `PATCH` med `subject: null` lämnar ämnet orört.
+- `PATCH` med `subject: null` lämnar ämnet orört, och `subject: ""` tömmer det. `body: null` lämnar texten orörd, och
+  en tom `body` ger 400.
+- Noteringens historik sorteras förvalt på `occurredAt,desc` ([§6.1]).
 - `POST`, `PATCH` och `DELETE` utan `X-Sent-By`, med en header utan `type=` och med ett värde över 255 tecken ger 400,
   och ingenting sparas ([§6]).
 - En notering på en okänd kund skapar kunden:
@@ -448,11 +468,15 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   Kunden loggas som `CUSTOMER_CREATED` med kanalen `REST`.
 
 - En part som varken Citizen eller LegalEntity känner ger 404, och ingen kund skapas. Svarar Citizen eller LegalEntity
-  inte, eller med 5xx, blir svaret 503, och varken notering eller kund skapas. Ett tillfälligt fel ger aldrig 404.
+  inte, eller med 5xx, när partytypen avgörs, blir svaret 503, och varken notering eller kund skapas. Ett tillfälligt
+  fel ger aldrig 404. Svarar de inte när en ny företagskunds funktionärer slås upp, skapas kunden utan profil och
+  noteringen sparas ([§7.2]).
 
-- `subject` över 255 tecken och `body` över 10 000 tecken ger 400.
+- En saknad eller tom `body`, `subject` över 255 tecken och `body` över 10 000 tecken ger 400.
 
-- Att skapa, ändra eller radera en notering markerar kunden i `search_index_queue`.
+- Att skapa, ändra eller radera en notering loggas som `NOTE_CREATED`, `NOTE_UPDATED` eller `NOTE_DELETED`, med
+  noteringens id i `object_id` och anroparen i `performed_by`, och markerar kunden i `search_index_queue`. Ämnet och
+  texten finns aldrig i loggen ([§8.1]).
 
 - Om ett meddelande skapar kunden samtidigt blir det en kund och inget fel. Om ett meddelande raderar kunden medan en
   notering skapas blir det inget FK-fel, eftersom kunden är låst.
@@ -479,15 +503,18 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   `CUSTOMER_DELETED` med kanalen `REST` och `performed_by`.
 - `DELETE` på kund raderar också personens kontaktrader hos andra kunder i kommunen, i `contact` och i
   `manual_contact_person` (`party_id`), även när personen bara är kontaktperson. De kunderna loggas som
-  `CONTACT_REMOVED` och markeras för omindexering. Kontaktrader i en annan kommun lämnas orörda. Svaret blir 404 bara
-  när varken kund eller kontaktrader i någon av tabellerna finns.
+  `CONTACT_REMOVED`, med en rad per källa, och markeras för omindexering. Kontaktrader i en annan kommun lämnas orörda.
+  Svaret blir 404 bara när varken kund eller kontaktrader i någon av tabellerna finns.
+- `DELETE` på en person raderar inte de enskilda firmor som personen äger ([§3.6]).
 - `DELETE` på kund låser kundens rader i `source_object` för `CUSTOMER` före kunden ([§3.6]). Samtidighetstest: ett
   `CUSTOMER UPDATE` för samma kund tillämpas samtidigt, och båda lyckas.
 - En radering som faller på deadlock görs om med `DeadlockRetry` från C2.
 - Båda `DELETE`-anropen kräver `X-Sent-By`, och ett anrop utan den ger 400.
 - Den tekniska loggen kan läsas efter raderingen, sorteras förvalt på `created,desc` och pagineras.
-- `DELETE` på den tekniska loggen utan något filter ger 400. Med `partyId`, med `createdBefore` och med båda raderas
-  exakt de rader som matchar.
+- `DELETE` på den tekniska loggen utan något filter, eller med `createdBefore` i framtiden, ger 400. Med `partyId`, med
+  `createdBefore` och med båda raderas exakt de rader som matchar.
+- Varje radering av den tekniska loggen via REST ger en INFO-rad i applikationsloggen med anroparen, `createdBefore`,
+  om `partyId` angavs och antalet raderade rader. partyId:t finns inte i raden ([§8.2]).
 - Raderingen görs i batchar med `LIMIT`, med en transaktion per batch. Det testas med fler rader än en batch.
 - Gallringen raderar rader vars `created` är äldre än lagringstiden och lämnar yngre rader orörda ([§8.2]).
   `technical-log.retention` binds som `Period`, förvalet är `P5Y`, och ett annat värde i konfigurationen gäller.
@@ -504,8 +531,9 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - `ProtectionRefreshScheduler` enligt [§5.4]: urval på `registry_party_id`, `registry_protection`,
   `registry_checked` och `legal_entity_not_found`, keyset på `id`, uppslaget av ägaren för företag utan
   `registry_party_id`, uppehållet efter 404 från LegalEntity, Citizen batch, en transaktion per batch, omräkning av
-  skyddsnivån, `PROTECTION_CHANGED`, ifyllnaden av namn och folkbokföringsadress och markering av ändrade kunder för
-  omindexering.
+  skyddsnivån, `PROTECTION_CHANGED`, ifyllnaden av namn och adresser för privatkunder och företagskunder som saknar
+  dem, omhämtningen av varje profil var `protection.profile-refresh-days` natt så länge ändringskön inte är
+  konfigurerad ([beslut 59]), och markering av ändrade kunder för omindexering.
 - Passet över `registry_person`, med keyset på `id`, och rensningen av rader som ingen kontaktrad pekar på ([§5.4]).
 - Rensningen av kunder som inte har något kvar, först i körningen, med samma låsning som raderingen via REST i C9
   ([§3.6], [§5.4], [beslut 69]).
@@ -525,7 +553,7 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - Alla kunder med `registry_party_id` eller `registry_protection = UNKNOWN` vars `registry_checked` saknas eller är
   äldre än körningens start tas med, även en kund som skapades kl. 10 dagen före. Undantaget är ett företag med
   `UNKNOWN` utan `registry_party_id` under uppehållet efter 404 från LegalEntity. Ett företag med känd status som inte
-  är en enskild firma, och som har en profil, tas aldrig med ([§5.4]).
+  är en enskild firma, och som har namn och en profil, tas bara med när profilen ska hämtas om ([§5.4]).
 - Två kontroller av samma kund som skrivs i omvänd ordning ger nivån från det anrop som startade senast. Det äldre
   svaret ändrar varken nivå eller Citizens värden ([§5.4]).
 - Urvalet går i primärnyckelns ordning. `EXPLAIN` i ett repository-test visar en range-läsning på `PRIMARY` utan
@@ -538,6 +566,13 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   meddelande eller en notering ändras inte, och en enskild firma får aldrig ägarens namn eller adress ([§5.4]).
   Ifyllnaden loggas som `NAME_ADDRESS_FILLED` med kanalen `SCHEDULER`, och kunden markeras för omindexering, också
   när nivån inte ändrades.
+- En företagskund vars `name_address_modified` är null tas med och får namn, postadress och besöksadress från
+  LegalEntitys svar, loggat som `NAME_ADDRESS_FILLED`. En enskild firma får sina egna uppgifter från LegalEntity och
+  aldrig ägarens från Citizen. En företagskund som har namn från ett meddelande ändras inte.
+- Utan konfigurerad ändringskö tas en företagskund med på sin natt för omhämtning, och profilen hämtas igen. Med
+  konfigurerad ändringskö tas den inte med. Testet sätter klockan på kundens natt och natten före, och en oförändrad
+  profil flyttar bara `fetched` ([§5.5]).
+- 3 000 företagskunder vars profiler hämtades samma dag fördelas på de 30 nätterna, högst 150 på någon natt.
 - Ett företag med `UNKNOWN` utan `registry_party_id` slås upp i LegalEntity igen. En enskild firma får ägaren som
   `registry_party_id` och ägarens nivå. Ett annat företag får `registry_protection = null` och sin profil från samma
   svar, och tas inte med igen.
@@ -572,8 +607,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - `SearchAnalysisConfigurer`, `CustomerDocumentBinder` och `@Indexed` på `CustomerEntity`.
 - `SearchSchemaInitializer`, `SearchAvailability` och `OpenSearchHealthIndicator`.
 - `SearchIndexRelay` med schemaläggning.
-- `POST /search/reindex`.
-- Testcontainern för OpenSearch.
+- `POST /search/reindex`, med en egen `MassIndexingFailureHandler`.
+- Testcontainern för OpenSearch, med `indices.query.bool.max_clause_count: 4096` som i T2.
 
 **Acceptans:**
 
@@ -588,6 +623,13 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - Företagsprofilens SNI-namn och verksamhetsbeskrivning hamnar i `business`. En kund utan profil har inget `business`.
 - Telefonnummer i formaten `+46 70-123 45 67`, `0046701234567` och `070-1234567` ger samma värde. Ett telefonvärde
   utan siffror, t.ex. `-`, indexeras inte.
+- Taket på 500 värden i `contacts_*` och `phones_global` tar kundens egna värden först, alltså kontaktraderna utan
+  `engagement_id` och profilens telefonnummer, sedan funktionärerna och sist engagemangens kontaktrader och
+  arbetsställena. Ett företag med 800 arbetsställen har profilens telefonnummer i `phones_global`. C16 och C17 lägger
+  till sina värden i samma ordning.
+- Testcontainern kör samma version som T2:s container och `backend.version` i [§12], OpenSearch 3.6.
+- `id` är sorterbart, och `name_sort` sorterar `Anna` och `anna` lika, `Åberg` före `Ängel` och `Ängel` före
+  `Östlund`, alla efter `Zorn`.
 - Engagemangens titel och kategori hamnar i `engagements_ns_<namespace>` och referensen i `references_ns_<namespace>`,
   och för ett engagemang utan namespace i `engagements_global` och `references_global`. Noteringar hamnar i
   `notes_ns_<namespace>`, och noteringar utan namespace i `notes_global`.
@@ -607,7 +649,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - Reindexeringen svarar 202, 409 om låset redan är taget och 503 om sökningen är avstängd. Den pausar relayn medan den
   pågår, och låset förlängs med `KeepAliveLockProvider`.
 - Reindexeringen tar bort köns rader som lades till före starten, även de med `attempts ≥ 5`, och
-  `OpenSearchHealthIndicator` blir `UP` igen.
+  `OpenSearchHealthIndicator` blir `UP` igen. En kund vars dokument inte går att bygga hamnar i kön igen med
+  `attempts = 5`, och indikatorn blir `DOWN`.
 - När OpenSearch-containern har startats om utan sitt index bygger `POST /search/reindex` upp det igen.
 - Sökningen är avstängd som standard. Tjänsten startar och fungerar utan OpenSearch, både med sökningen avstängd och med
   den påslagen när OpenSearch inte går att nå ([§6.2]).
@@ -643,7 +686,11 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   utan omindexering. Nivåerna läses med en fråga per sida.
 
 - Ett telefonnummer hittas oavsett format, också när det bara finns i en kontaktperson i ett namespace och sökningen
-  saknar filter. En fråga utan siffror tar inte med telefonfälten, med och utan filter ([§6.2]).
+  saknar filter. Telefonfälten tas bara med när frågan består av siffror, blanksteg, `+`, `-`, `(` och `)`, och
+  referensfälten bara när frågan saknar blanksteg, med och utan filter. "Anna 070-123 45 67" träffar inte en kund som
+  har numret men inte Anna, och `KC-23020004` och `PRH-2022-000001` hittar ärendets kunder ([§6.2]).
+
+- `-zzz` söker på `zzz`, och `*` och `~` ensamma ger en tom sida, inte alla kunder i kommunen ([beslut 25b]).
 
 - AND gäller över alla fält med och utan filter: "Anna Sundsvall" träffar en kund där Anna finns i en kontaktperson i
   namespace X och Sundsvall i kundens adress, både utan filter och med `namespace=X`.
@@ -652,32 +699,43 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 
 - Följande ger 400:
 
-  - en `query` som är tom eller längre än 255 tecken
+  - en `query` som är tom, längre än 255 tecken eller har fler än 10 ord
+  - fler än 10 värden i `namespace`
   - en sida bortom 10 000 träffar
   - ett okänt `sort`
 - `size` över 100 begränsas till 100, som för andra listor.
-- Timeout ger 504, och avstängd eller otillgänglig sökning ger 503.
+- Timeout ger 504, och avstängd eller otillgänglig sökning, 5xx, 429 och `cluster_block` från OpenSearch ger 503. För
+  många delfrågor ger 400 med en fast text utan OpenSearchs meddelande, och en WARN-rad utan frågan.
+- Den största tillåtna frågan, 10 ord utan filter, ger ett svar och inte 400 mot ett index med 90 namespaces där varje
+  namespace har värden i `contacts_ns_`, `engagements_ns_` och `notes_ns_`. C19 lägger till `labels_ns_` i samma
+  test.
+- Två kunder med samma namn och poäng ordnas på `id`, så att sidorna är stabila.
 - Frågan tas emot i kroppen och finns aldrig i URL:en eller i loggrader.
-- `CustomerSearchIT` enligt [§10], där ett meddelande som tillämpas via `MessageService` blir sökbart via relayn.
+- `CustomerSearchIT` enligt [§10], utom etiketterna, som C19 lägger till, där ett meddelande som tillämpas via
+  `MessageService` blir sökbart via relayn.
 
 ## T2 — Egen OpenSearch-container per miljö
 
 **Bygg:**
 
 - En OpenSearch-container för party-overview i test och produktion, uppsatt som SupportManagements, tills ett riktigt
-  kluster finns ([beslut 38]).
+  kluster finns ([beslut 38]). Den kör OpenSearch 3.6 och har `indices.query.bool.max_clause_count: 4096`
+  ([beslut 25b]).
 - Inloggningen som sealed secrets.
 
 **Acceptans:**
 
 - party-overview når containern i varje miljö.
 - Bara party-overview och drift har åtkomst.
+- Containern kör OpenSearch 3.6, samma version som `backend.version` i [§12].
+- `GET _cluster/settings?include_defaults=true` visar `indices.query.bool.max_clause_count` 4096.
 
 ## T1 — Köer och exchanges i driftkonfigurationen
 
 **Bygg:**
 
-- Publicerarnas exchanges i deras egen driftkonfiguration, och party-overviews köer i party-overviews, enligt [§3.2]:
+- Publicerarnas exchanges, av typen `topic`, i deras egen driftkonfiguration, och party-overviews köer och deras
+  bindning med `#` i party-overviews, enligt [§3.2]:
   quorum-köer med `x-single-active-consumer: true` som argument, dead letter-köer, och en policy per kö med
   `dead-letter-exchange`, `dead-letter-routing-key`, `delivery-limit: 5`, `dead-letter-strategy: at-least-once` och
   `overflow: reject-publish`.
@@ -693,6 +751,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   testmiljön.
 - Dead letter-köerna har ingen TTL. Bara drift och utvecklare har åtkomst ([beslut 31]).
 - party-overviews AMQP-användare kan göra en passiv deklaration av sina köer och dead letter-köer ([§12.1]).
+- Varje publicerares exchange är av typen `topic`, och ett meddelande som publiceras på den i testmiljön hamnar i
+  party-overviews kö för källan.
 
 ## C11 — RabbitMQ-lyssnare och `MessageIT`
 
@@ -728,7 +788,10 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 **Acceptans:**
 
 - `objectId` är `ErrandEntity.id`, och `reference` är `errandNumber` ([§11.2]).
-- En ändring i ett namespace utan opt-in ger ingen outbox-rad.
+- En ändring i ett namespace utan opt-in ger ingen outbox-rad, men en hård radering och purge ger en med version
+  ([§11.1]).
+- Hittar relayn ett raderat ärende där ingen väntande rad har version tar den bort raderna utan att publicera
+  ([§11.1]).
 - Outbox-tabellen har kolumnerna och indexet i [§11.1].
 - Ett API-anrop som ger flera events blir ett meddelande med alla aktiviteter.
 - Soft delete publiceras som `DELETE`, och restore som `UPDATE` med högre version.
@@ -778,7 +841,10 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 **Acceptans:**
 
 - `objectId` är `ErrandEntity.id` som sträng, och `reference` är `errandNumber` ([§11.5]).
-- En ändring i ett namespace utan opt-in ger ingen outbox-rad.
+- En ändring i ett namespace utan opt-in ger ingen outbox-rad, men en radering ger en med version ([§11.1]).
+- Når ett ärende i ett namespace utan opt-in relayn, t.ex. via grundladdningen, publiceras det som `DELETE` ([§11.1]).
+- Hittar relayn ett raderat ärende där ingen väntande rad har version tar den bort raderna utan att publicera
+  ([§11.1]).
 - Outbox-tabellen har kolumnerna och indexet i [§11.1].
 - Varje publiceringspunkt i [§11.5] ger en outbox-rad. Schedulers, noteringar och beslut ger ingen.
 - En PATCH av en enskild part ökar ärendets version och `updated`. Det verifieras med ett IT.
@@ -832,7 +898,10 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - Outbox-tabellen har kolumnerna och indexet i [§11.1].
 - En ändring ger en outbox-rad bara om assetens typ står på vitlistan före eller efter ändringen. En asset vars typ byts
   till en som inte står på listan publiceras som `DELETE`. Parkeringstillstånd (`PARKINGPERMIT`, `PARKING_PERMIT`)
-  står inte på listan, och en ändring av dem ger ingen outbox-rad ([beslut 50]).
+  står inte på listan, och en ändring av dem ger ingen outbox-rad ([beslut 50]). En radering ger alltid en outbox-rad
+  med version, också för en typ som inte står på listan ([§11.1]).
+- Hittar relayn en raderad asset där ingen väntande rad har version tar den bort raderna utan att publicera
+  ([§11.1]).
 - Versionen är `AssetEntity.version`.
 - `performedBy` sätts även vid delete.
 - Händelsen skickas av servicemetoderna och `PR3Importer`, inte av `AssetEntityListener`. Ett IT visar att
@@ -899,7 +968,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   inte.
 - Ett kontrakt utan `modified` publiceras med `sourceModified` = `1970-01-01T00:00:00Z` ([§11.4]).
 - `Identifier` fångas när `X-Sent-By` finns och blir `performedBy`. Ett anrop utan headern fungerar som tidigare.
-- En radering publiceras som `DELETE` med versionen från outbox-raden.
+- En radering publiceras som `DELETE` med versionen från outbox-raden. Hittar relayn ett raderat kontrakt där ingen
+  väntande rad har version tar den bort raderna utan att publicera ([§11.1]).
 - Relayn låser objektraden som första sats, med READ COMMITTED, innan den läser raderna och tillståndet ([§11.1]). En
   relay som startar medan en ändring är ocommittad skickar inget förrän ändringen är committad. Sedan skickas ett
   meddelande med den nya versionen och båda ändringarnas aktiviteter.
@@ -995,7 +1065,7 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 **Bygg:**
 
 - `ContactPersonResource` och `ContactPersonService` med listan, `POST`, `GET`, `PATCH` och `DELETE` enligt [§6.1],
-  och `manual_contact_person` enligt [§4.3] och [§5.3].
+  och frågorna för `manual_contact_person` enligt [§4.3] och [§5.3]. Entiteten och tabellen finns redan från C2.
 - Mappningen av kontaktpersonens partyId eller legalId till `registry_party_id`, och skrivningen i `registry_person`
   ([§5.3]).
 - Kontaktpersonerna i kundens `contactPersons[]` enligt namespace-filtret, i sökindexet och i kontrollen av
@@ -1012,18 +1082,25 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   sitt `namespace`, eller inget för en global.
 - `PATCH` med ett `namespace` i kroppen ändrar inte kontaktpersonens namespace.
 - `POST` utan `name`, med `name` över 255 tecken, `role` över 64 tecken, fler än 10 kanaler, en kanal med okänd typ,
+  en kanal utan värde eller med ett värde över 255 tecken, ett adressfält över sin längd (`postalCode` 16, övriga 255),
   ett ogiltigt `partyId` eller ett `legalId` med fel format ger 400. `partyId` eller `legalId` utan `partyType`, eller
-  båda samtidigt, ger 400.
+  båda samtidigt, ger 400. `PATCH` validerar de fält som finns i kroppen på samma sätt, och ett tomt `name` ger 400.
+  `role: ""` tömmer rollen, och `address: {}` tar bort adressen ([§6.1]).
 - Ett `legalId` mappas till partyId och finns aldrig i någon tabell, loggrad, svar eller Problem-detail. Finns numret
-  inte blir svaret 400.
+  inte blir svaret 400. Känner LegalEntity inte ett angivet partyId med `ENTERPRISE` blir svaret också 400.
 - En person får sig själv som `registry_party_id`, en enskild firma ägaren, ett annat företag
   `fallback_protection = NONE` och en kontaktperson utan id `UNVERIFIED`. Varje `registry_party_id` har en rad i
   `registry_person` efter commit. Citizen anropas bara när raden saknas eller har `UNKNOWN`, och svarar Citizen inte
   skapas raden med `UNKNOWN`.
+- En `ENTERPRISE`-kontaktperson som finns som kund i kommunen, med känd status, får kundens `registry_party_id`, eller
+  `fallback_protection = NONE`, utan nytt uppslag ([§5.3]). Svarar LegalEntity inte när det ska avgöras om ett företag
+  är en enskild firma, eller Citizen inte när en enskild firmas ägare slås upp, blir svaret 503, och ingen
+  kontaktperson får `UNVERIFIED` av det skälet ([beslut 48]).
 - En kontaktperson som pekar på en skyddad person returneras med den skyddade nivån och Citizens värden, och kunden får
   `hasProtectedContacts = true` i en sökning utan filter och med kontaktpersonens namespace ([§6.2]).
 - En kontaktperson på en okänd kund skapar kunden som en notering gör ([§7.2]). Svarar Citizen eller LegalEntity inte
-  blir svaret 503, och ingenting sparas.
+  när kundens eller kontaktpersonens partyId eller partytyp avgörs blir svaret 503, och ingenting sparas. Svarar de
+  inte när en ny företagskunds funktionärer slås upp skapas kunden utan profil, och kontaktpersonen sparas.
 - `CONTACT_PERSON_CREATED`, `CONTACT_PERSON_UPDATED` och `CONTACT_PERSON_DELETED` loggas med kanalen `REST` och
   `performed_by`, och kunden markeras för omindexering ([§8.1]).
 - `PATCH` och `DELETE` kräver `If-Match` och ger 428, 412 och 404 som för en notering ([§6.1]). `PATCH` ändrar bara
@@ -1033,13 +1110,14 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   sista notering raderas. När den sista kontaktpersonen från REST raderas och kunden inget annat har kvar raderas
   kunden ([§3.6]).
 - `DELETE` på en kund och `CUSTOMER DELETE` raderar personens kontaktpersoner från REST hos andra kunder i kommunen, i
-  alla namespaces, och loggar `CONTACT_REMOVED` för de kunderna ([§3.6]). En automatisk radering av personen som
-  kund lämnar dem orörda.
+  alla namespaces, och loggar `CONTACT_REMOVED` utan källa för de kunderna ([§3.6]). En automatisk radering av
+  personen som kund lämnar dem orörda.
 - En kund som på det sättet förlorar sin sista kontaktperson från REST, och inget annat har kvar, står kvar tills den
   nattliga kontrollen raderar den med `CUSTOMER_DELETED` och kanalen `SCHEDULER` ([beslut 69]).
 - `DELETE` på en kund som bara finns som kontaktperson från REST hos en annan kund raderar raden och ger 204.
 - En kontaktperson med namespace hamnar i `contacts_ns_<namespace>`, med telefonnumren i `phones_ns_<namespace>`, och
-  en utan namespace i `contacts_global` och `phones_global` ([§6.2]).
+  en utan namespace i `contacts_global` och `phones_global` ([§6.2]). Inom taket på 500 värden kommer
+  kontaktpersonerna från REST efter kundens egna värden och före engagemangens kontaktrader.
 - Om ett meddelande raderar kunden medan en kontaktperson skapas blir det inget FK-fel, eftersom kunden är låst
   ([§3.6]).
 - Varje skrivning av en kontaktperson låser kunden först och körs med READ COMMITTED ([§3.6]). En skrivning som faller
@@ -1052,6 +1130,13 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 **Acceptans:**
 
 - Migreringen lägger till `version` additivt, befintliga rader får 0, och `@Version` ökar vid varje ändring.
+- Dubbletterna av kommun och partyId i produktion är räknade och rättade, och en migrering lägger till en unik nyckel på
+  `(municipality_id, party_id)` i `contact_setting`. Två samtidiga `create` för samma kommun och partyId ger en
+  inställning, och det andra anropet får samma fel som när inställningen redan finns. Virtuella inställningar utan
+  partyId påverkas inte ([§11.6]).
+- `dept44-starter-scheduler` finns, och relayn och grundladdningen tar ShedLock-lås.
+- Hittar relayn en raderad inställning där ingen väntande rad har version tar den bort raderna utan att publicera
+  ([§11.1]).
 - `create`, `update` och `delete` i `ContactSettingsService` ger en outbox-rad i samma transaktion. En virtuell
   inställning, utan partyId, och en ändring av ombud ger ingen.
 - Meddelandet har `objectType` `CONTACT_SETTING`, inställningens `id` som `objectId`, `partyId` som enda part utan
@@ -1081,9 +1166,9 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 
 **Bygg:**
 
-- Tillämpningen av `CONTACT_SETTING` i `MessageWriter`, entiteterna och frågorna för `contact_setting` och
-  `contact_setting_channel`, och källan `CONTACT_SETTINGS` i `integration.sources` ([§4.3], [§5.6], [§12]). Tabellerna
-  finns redan från C2.
+- Tillämpningen av `CONTACT_SETTING` i `MessageWriter`, frågorna för `contact_setting` och `contact_setting_channel`,
+  och källan `CONTACT_SETTINGS` i `integration.sources` ([§4.3], [§5.6], [§12]). Entiteterna och tabellerna finns
+  redan från C2.
 - Kanalerna i kundens `contactChannels[]` och i sökindexet ([§6.1], [§6.2]).
 
 **Acceptans:**
@@ -1091,7 +1176,8 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - En inställning med partyId sparas i `contact_setting`, också när personen inte är kund, och skapar ingen kund.
 - När personen är kund i kommunen visas inställningens kanaler i kundens `contactChannels[]`, med och utan
   namespace-filter. En kanal som också finns i ett `CUSTOMER`-meddelande visas en gång. Kanalerna hamnar i
-  `contacts_global` och `phones_global`, och kunden markeras för omindexering.
+  `contacts_global` och `phones_global`, och kunden markeras för omindexering. De räknas som kundens egna värden inom
+  taket på 500, så ett företag med 800 arbetsställen har inställningens mobilnummer i `phones_global` ([§6.2]).
 - En person som blir kund efter att inställningen sparades får dess kanaler direkt, utan nytt meddelande.
 - `UPDATE` ersätter kanalerna. `DELETE` tar bort raden med inställningens id, och ett `DELETE` för ett annat id än
   radens lämnar raden orörd. Ett `UPDATE` med ett nytt id för samma partyId ersätter den gamla raden när dess
@@ -1099,6 +1185,7 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   ingenting ([§3.4]).
 - Finns kunden loggas `CONTACT_SETTING_UPDATED` eller `CONTACT_SETTING_DELETED` med kanalen `MESSAGE` och källan
   `CONTACT_SETTINGS`. Finns den inte skrivs ingen loggrad.
+- Ett inaktuellt meddelande ger `IGNORED_STALE` för kunden när personen är kund, och ingen loggrad annars ([§8.1]).
 - Samtidighetstest: en kund skapas medan en inställning för samma partyId tillämpas. Efter relayn innehåller kundens
   sökdokument inställningens kanaler.
 - Meddelandet klassas inte med partsrollerna, ger ingen WARN och anropar varken Citizen eller LegalEntity.
@@ -1116,7 +1203,7 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
   verifieras mot LegalEntitys specifikation när F3 är klar och dokumenteras i [§5.5].
 - `SniClassificationService`, som skriver noderna i `sni_classification` i samma transaktion som
   `EnterpriseProfileService` skriver profilen, och som läser sökvägarna för ett svar med en rekursiv fråga ([§4.3],
-  [§5.5]). Tabellen finns redan från C2.
+  [§5.5]). Entiteten och tabellen finns redan från C2.
 - `SniCode` med `path[]` och enumen `SniLevel` i API-modellen, för företagets och arbetsställenas `sniCodes[]`
   ([§6.1]).
 - WireMock-stubbarna för LegalEntity får sökvägar.
@@ -1144,11 +1231,11 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 
 **Bygg:**
 
-- `LabelResource` med listan, `POST`, `GET` och `DELETE` under `/{municipalityId}/labels`, och `CustomerLabelResource`
-  med `POST` och `DELETE` på kundens etiketter, enligt [§6.1].
+- `LabelResource` med listan, förslagen (`POST /labels/search`), `POST`, `GET` och `DELETE` under
+  `/{municipalityId}/labels`, och `CustomerLabelResource` med `POST` och `DELETE` på kundens etiketter, enligt [§6.1].
 - `LabelService` med skapandet med IODKU, förslagen, kundens etiketter under kundens lås och raderingen av en etikett
-  för alla kunder, enligt [§5.7]. `LabelEntity` och `CustomerLabelEntity` enligt [§4.2] och [§4.3]. Tabellerna finns
-  redan från C2.
+  för alla kunder, enligt [§5.7]. Entiteterna `LabelEntity` och `CustomerLabelEntity` och tabellerna finns redan från
+  C2 ([§4.2], [§4.3]).
 - Kundens `labels[]` i `Customer`, både för kunden och för uppslaget ([§6.1]).
 - Utfallen `LABEL_ADDED` och `LABEL_REMOVED` i den tekniska loggen ([§8.1]).
 - Fälten `labels_global` och `labels_ns_<namespace>` i `CustomerDocumentBinder` och i sökfrågan ([§6.2]).
@@ -1161,8 +1248,13 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - Två trådar som skapar samma etikett samtidigt får samma id, och ingen av dem får ett fel.
 - Ett namn som är tomt efter trimning, som är längre än 64 tecken eller som har ett kontrolltecken ger 400. ` VIP `
   sparas som `VIP`.
-- `GET /labels?query=ip` ger `VIP`. Med `namespace=A` ger listan A:s och de globala etiketterna, men inte B:s. En
-  `query` med `%` eller `_` ger bara namn som innehåller just det tecknet.
+- `POST /labels/search` med `query` `ip` i kroppen ger `VIP`. Med `namespace=A` ger förslagen och listan A:s och de
+  globala etiketterna, men inte B:s. En `query` med `%` eller `_` ger bara namn som innehåller just det tecknet. En tom
+  `query`, eller en över 64 tecken, ger 400 ([beslut 46]).
+- `GET` och `DELETE` på en etikett i en annan kommun ger 404, och etiketten och dess kopplingar finns kvar ([§6.1]).
+- Ett element i `labelIds[]` som inte är ett UUID ger 400.
+- I kundens `labels[]` är `created` och `createdBy` när och av vem etiketten lades på kunden, och i katalogen när och
+  av vem den skapades ([§6.1]).
 - `POST` på kundens etiketter med tre id:n ger kunden tre etiketter och tre rader `LABEL_ADDED` med `performed_by`. Ett
   andra anrop med samma id:n och ett nytt ger en ny rad i `customer_label` och en ny loggrad. Samma id två gånger i
   ett anrop ger en rad.
@@ -1178,11 +1270,45 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 - En etikett som läggs på en kund medan etiketten raderas ger 400, och ingen etikett läggs på. Det testas med två
   transaktioner och en latch.
 - En sökning på `VIP` hittar kunden när etiketten är global. När etiketten ligger i namespace A hittas kunden utan
-  filter och med `namespace=A`, men inte med `namespace=B` ([§6.2]).
+  filter och med `namespace=A`, men inte med `namespace=B` ([§6.2]). `CustomerSearchIT` får fallet med en etikett i
+  ett namespace och globalt, och testet med den största frågan får värden i `labels_ns_` för alla 90 namespaces
+  ([§10]).
 - Inget etikettnamn finns i någon rad i applikationsloggen.
 - `POST` och `DELETE` på etiketter och på kundens etiketter utan `X-Sent-By` ger 400.
 - Varje skrivning som faller på deadlock görs om med `DeadlockRetry` från C2.
-- `openapi.yaml` beskriver `Label`, kundens `labels[]` och svaren 200 och 201 för `POST /labels`.
+- `openapi.yaml` beskriver `Label`, kundens `labels[]`, `POST /labels/search` och svaren 200 och 201 för
+  `POST /labels`.
+
+## T4 — Behörighet och klienter för Citizen och LegalEntity
+
+**Bygg:** för test och produktion, enligt [§12] och [§13.2]:
+
+- party-overviews applikation i WSO2 registreras som behörig för `ShowClassified=true` i Metakatalogens tabell
+  ([§5.4]).
+- OAuth2-klienter och prenumerationer i WSO2 för Citizen och LegalEntity, och deras URL:er och inloggning som sealed
+  secrets i party-overviews driftkonfiguration.
+
+**Acceptans:**
+
+- Ett anrop till Citizen med party-overviews klient och `ShowClassified=true` i test ger 200, och en skyddad
+  testperson returneras med sina flaggor. Anropet görs direkt mot WSO2, utan party-overview.
+- Ett anrop till LegalEntity med party-overviews klient ger 200 i test.
+- Klientens id och hemlighet finns för test och produktion bara som sealed secrets.
+
+## T5 — Klassning av partsrollerna
+
+**Bygg:**
+
+- Klassningen av SupportManagements roller och Casedatas övriga roller i `SBK_MEX`, utifrån produktionens data och
+  tillsammans med verksamheterna ([beslut 33], [§12]). Rollerna för `CONTRACT` och `PARTY_ASSETS` och Casedatas
+  kända roller står redan i beslutet.
+
+**Acceptans:**
+
+- En lista med varje roll i SM:s metadata och Casedatas `SBK_MEX` i produktion, och dess klassning (`CUSTOMER`,
+  `CONTACT_PERSON` eller `IGNORED`), finns i uppgiften och är godkänd av verksamheterna.
+- Listan har för varje källa den kropp som skickas till `PUT /{municipalityId}/party-roles/{source}` vid
+  driftsättningen ([§6.1]).
 
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.2]: 03-meddelanden.md#32-topologi
@@ -1232,4 +1358,10 @@ publicerarna. Formatet (**F1**) ägs av beställaren och definieras senare. Änd
 [§11.6]: 11-publicerare.md#116-contactsettings-contact_setting
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
+[beslut 25b]: 00-beslutslogg.md#beslut-25b-begränsad-frågesyntax-och-kontaktfält-per-namespace
+[§13.2]: 13-risker-och-oppna-fragor.md#132-förutsättningar-före-driftsättning
+[beslut 33]: 00-beslutslogg.md#beslut-33-partsrollerna-sätts-via-rest-vid-driftsättning
+[beslut 46]: 00-beslutslogg.md#beslut-46-sökfrågan-skickas-i-kroppen
+[beslut 48]: 00-beslutslogg.md#beslut-48-okänd-skyddsstatus-när-citizen-inte-svarar
+[beslut 59]: 00-beslutslogg.md#beslut-59-ändringskön-uppdaterar-företagsprofilen-och-kontrollerar-personers-skydd
 

@@ -51,7 +51,8 @@ En kund kan ha flera adresser, var och en med en typ ([beslut 57]):
   sedan sorterade på gatuadress och `id`.
 - En kund som skapas av en notering får sina uppgifter från Citizen eller LegalEntity, med
   `name_address_modified = now()` ([§7.2]). Detsamma gäller när den nattliga kontrollen fyller i namn och
-  folkbokföringsadress för en privatkund som aldrig har fått några ([§5.4]).
+  folkbokföringsadress för en privatkund, eller namn och adresser för en företagskund, som aldrig har fått några
+  ([§5.4]).
 - Namn och adresser sparas på samma sätt för en skyddad kund ([§5.4]).
 
 ## 5.3 Kunder, kontaktpersoner och kontaktuppgifter
@@ -81,6 +82,9 @@ För varje kunds engagemangsrad ersätts kontaktuppgifterna (`contact` med `enga
 
 Alla rader får engagemangets namespace.
 
+Kanalernas värden trimmas, ett tomt värde sparas inte, och sedan sparas en kanal med samma typ och värde en gång
+([§4.2]). Det gäller alla kanaler, också de från `CUSTOMER`-meddelanden, från REST och från ContactSettings.
+
 Kontaktpersonens adress väljs efter att adresserna har trimmats och tomma adresser tagits bort, som i [§5.2]. Det är
 partens första adress av typen `POSTAL_ADDRESS`, annars den första av typen `VISITING_ADDRESS` och annars den första
 av typen `INVOICE_ADDRESS` ([beslut 57]). Raden med `contact_type = CUSTOMER` har ingen adress, eftersom kundens
@@ -106,7 +110,9 @@ samma värden som kundens ([§5.4]). Nivån visar att uppgifterna inte får läm
   (`contact.party_id`).
 - `contact.registry_party_id` är den person vars skydd hämtas från folkbokföringen: kontaktpersonen själv för en
   person, och ägaren för en enskild firma. En kontaktperson med `ENTERPRISE` som inte finns som kund kontrolleras som en
-  ny företagskund ([§5.4]).
+  ny företagskund ([§5.4]). En `ENTERPRISE`-kontaktperson som finns som kund i radens kommun, med känd status, slås
+  inte upp mot LegalEntity. Raden får kundens `registry_party_id`, eller `fallback_protection = NONE` när kunden är ett
+  företag som inte är en enskild firma. Har kunden okänd status slås kontaktpersonen upp som en ny företagskund.
 - En kontaktperson utan `registry_party_id` får en fast nivå i `fallback_protection`: `NONE` för ett företag som inte
   är en enskild firma, och `UNVERIFIED` när skyddet inte går att kontrollera. Det gäller när kontaktpersonen saknar både
   partyId och legalId, eller när det inte gick att avgöra om ett företag är en enskild firma. `UNVERIFIED` ersätts
@@ -117,16 +123,22 @@ samma värden som kundens ([§5.4]). Nivån visar att uppgifterna inte får läm
   saknar post. Ett svar skrivs bara om dess anrop startade senare än det sparade, som för kunden ([§5.4]).
 - Kontaktraderna ersätts som helhet och uppdateras aldrig. Skyddsnivån räknas fram när raden läses, som den högsta av
   `party_protection` och:
-  - kundens `protection_level`, om `party_id` är kund i radens kommun. Citizens värden tas då från kundraden.
-  - annars personens rad i `registry_person`, om raden har `registry_party_id`. Saknas personens rad räknas nivån som
-    `UNKNOWN`.
-  - annars `fallback_protection`
+  - kundens `protection_level`, om `party_id` är kund i radens kommun
+  - personens rad i `registry_person`, om raden har `registry_party_id`. Saknas personens rad räknas nivån som
+    `UNKNOWN`. Är `party_id` kund i radens kommun räknas `UNKNOWN` från personens rad inte, så att kundens kända nivå
+    gäller medan Citizen inte svarar.
+  - `fallback_protection`, men bara när inget av de två ovan finns
+
+  Citizens värden tas från kundraden eller personens rad, från den som har högst nivå och vid lika nivå från den som
+  kontrollerades senast ([beslut 52]).
+
 - `registry_person` hålls aktuell av meddelandeflödet, den nattliga kontrollen och ändringskön ([§5.4], [§5.5]). En ny
   nivå syns därför direkt på personens alla kontaktrader, i alla kommuner, utan att någon kontaktrad skrivs om.
+
 - Partens kontaktrader från källornas objekt hos andra kunder i kommunen raderas när parten raderas, på vilket av sätten
   i [§3.6] som helst. Partens kontaktpersoner från REST och rader som funktionär ([§5.5]) raderas bara när parten
   raderas med `CUSTOMER DELETE` eller via REST, inte vid en automatisk radering. Raderna hittas på `party_id`, och varje
-  berörd kund loggas som `CONTACT_REMOVED` och markeras för omindexering ([§8.1]).
+  berörd kund loggas som `CONTACT_REMOVED`, med en rad per källa, och markeras för omindexering ([§8.1]).
 
 **Kontaktpersoner som läggs till via REST** ([beslut 65]). De kan läggas till på privatkunder och företag ([§6.1]).
 Tillsammans med ett företags funktionärer ([§5.5]) är de kundens enda kontaktpersoner.
@@ -139,8 +151,10 @@ Tillsammans med ett företags funktionärer ([§5.5]) är de kundens enda kontak
   `partyType`. legalId mappas till partyId som i [§3.3] och sparas aldrig. `registry_party_id` och
   `fallback_protection` sätts som för en kontaktrad från ett meddelande, och skyddsnivån räknas fram på samma sätt.
 - Citizen anropas när personen saknas i `registry_person` eller har `UNKNOWN`. Svarar Citizen inte får personen
-  `UNKNOWN`, som i meddelandeflödet. Går legalId inte att mappa blir svaret 400. Kan numret eller partytypen inte
-  avgöras för att Citizen eller LegalEntity inte svarar blir det 503.
+  `UNKNOWN`, som i meddelandeflödet. Går legalId inte att mappa, eller känner LegalEntity inte ett angivet partyId med
+  `ENTERPRISE`, blir svaret 400. Kan partyId:t, partytypen, om ett företag är en enskild firma eller en enskild firmas
+  ägare inte avgöras för att Citizen eller LegalEntity inte svarar blir det 503 ([beslut 48]). En kontaktperson från
+  REST får därför `UNVERIFIED` bara när den saknar id eller när en enskild firmas ägare inte finns hos Citizen.
 - Finns kunden inte skapas den, som när en notering skapar en kund ([§7.2]).
 - Kontaktpersonen ändras och raderas via REST med optimistisk låsning, som en notering ([beslut 61]). Varje ändring
   loggas i den tekniska loggen med `performed_by` ([§8.1]).
@@ -309,10 +323,14 @@ kund är den då null.
   - Varje kund raderas i en egen transaktion med READ COMMITTED. Den låses som vid en radering via REST, och
     kontrollen görs om efter låset, så att en kund som har hunnit få något av dem står kvar.
   - Raderingen är automatisk och följer reglerna i [§3.6]. Den loggas som `CUSTOMER_DELETED` med kanalen `SCHEDULER`.
-- Sedan hämtas två slags kunder ([beslut 28]):
+- Sedan hämtas tre slags kunder ([beslut 28]):
   - kunder som har `registry_party_id` eller `registry_protection = UNKNOWN`, alltså privatkunder, enskilda firmor
     och företag med okänd status, och vars `registry_checked` saknas eller är äldre än körningens start
-  - företagskunder som saknar företagsprofil, vars profil hämtas från LegalEntity ([§5.5])
+  - företagskunder som saknar företagsprofil, och så länge ändringskön inte är konfigurerad även de vars natt för
+    omhämtning det är. Den avgörs av kundens id: en hash av id:t modulo `protection.profile-refresh-days` (förval 30)
+    är lika med körningens dagnummer modulo samma tal. Profilen hämtas från LegalEntity ([§5.5], [beslut 59]). En
+    profil som inte gick att hämta på sin natt hämtas nästa gång.
+  - företagskunder vars `name_address_modified` är null, vars namn och adresser hämtas från LegalEntity
 - Kunderna gås igenom med keyset på `id` i batchar om `protection.batch-size` (förval 100), så att en batch som
   misslyckas inte väljs igen i samma körning. Nästan alla kunder tas med varje natt, så urvalet går i primärnyckelns
   ordning och har inget eget index.
@@ -320,17 +338,20 @@ kund är den då null.
   Sedan hämtas skyddet med `POST /{municipalityId}/batch?ShowClassified=true`.
 - Svarar LegalEntity 404 sätts `legal_entity_not_found` till tidpunkten då anropet startade, och ett svar med
   företaget sätter den till null. LegalEntity anropas sedan inte för kunden förrän `protection.legal-entity-retry`
-  (förval `P7D`) har gått ([beslut 64]). Ett företag med `UNKNOWN` utan `registry_party_id`, och ett företag utan
-  profil, tas inte med under tiden. En enskild firma med `registry_party_id` kontrolleras ändå mot Citizen, men
-  profilen hämtas inte. 5xx, en timeout eller en öppen circuit breaker ändrar inte `legal_entity_not_found`.
+  (förval `P7D`) har gått ([beslut 64]). Ett företag med `UNKNOWN` utan `registry_party_id`, ett företag utan profil
+  eller namn, och ett företag vars profil ska hämtas om, tas inte med under tiden. En enskild firma med
+  `registry_party_id` kontrolleras ändå mot Citizen, men profilen hämtas inte. 5xx, en timeout eller en öppen circuit
+  breaker ändrar inte `legal_entity_not_found`.
 - Varje batch skrivs i en egen transaktion med READ COMMITTED ([§3.3]). Batchens kunder låses med `FOR UPDATE` i
   partyId-ordning, som i meddelandeflödet. En kund som har hunnit raderas hoppas över och skapas inte på nytt. Nivån och
   flaggorna skrivs, och nivån räknas om. De kunder vars nivå ändrades markeras för omindexering ([§6.2]). En batch som
   faller på deadlock görs om ([§3.6]).
 - En privatkund vars `name_address_modified` är null får namn och folkbokföringsadress från svaret, med
   `name_address_modified = now()` ([§5.2]). Det gäller t.ex. en kund som bara har skapats av meddelanden utan namn,
-  eller som skapades med `UNKNOWN` när en notering skapade den ([§7.2]). En enskild firma får aldrig ägarens namn eller
-  adress. Ifyllnaden loggas som `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
+  eller som skapades med `UNKNOWN` när en notering skapade den ([§7.2]). En företagskund vars `name_address_modified`
+  är null får på samma sätt namn, postadress och besöksadress från LegalEntitys svar, mappade som i [§7.2]. En enskild
+  firma får aldrig ägarens namn eller adress från Citizen, bara sina egna från LegalEntity. Ifyllnaden loggas som
+  `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
 - Sedan gås `registry_person` igenom med keyset på `id`, i batchar om `protection.batch-size`. De rader vars `checked`
   saknas eller är äldre än körningens start tas med. Citizen anropas en gång per kommun i batchen, med radernas
   `municipality_id`. Svaren skrivs med ordningsvakten, i en transaktion per batch. Svarar Citizen inte lämnas raderna
@@ -372,7 +393,8 @@ arbetsställe och räknar fram företagets när profilen läses och indexeras:
 - En kod med tomt `sniId` sparas inte. LegalEntity ger ett sådant element först för varje arbetsställe.
 - Koden sparas utan punkter och blanksteg, så att `62.010` och `62010` blir samma kod.
 - Varje kod tas med en gång. Koderna från huvudarbetsstället (`mainWorkplace = true`) kommer först, i LegalEntitys
-  ordning. Saknas huvudarbetsställe hoppas steget över, och finns flera tas de i LegalEntitys ordning.
+  ordning. Saknas huvudarbetsställe hoppas steget över, och finns flera tas de i LegalEntitys ordning, som sparas i
+  `enterprise_workplace.ordinal` ([§4.3]).
 - Sedan kommer övriga koder, ordnade efter storleksklassen hos det största arbetsställe som har koden, störst först, och
   därefter efter kod. Storleksklassen jämförs som tal, och en klass som saknas eller inte är ett tal räknas som minst.
 - Koden på plats 1 är företagets huvudnäring, och dess namn är företagets bransch.
@@ -454,7 +476,8 @@ och ett värde som är längre än kolumnen kortas.
   Svarar LegalEntity inte får kunden ingen profil, men ett organisationsnummer från meddelandet räcker ändå för att
   känna igen en enskild firma.
 - när ändringskön säger att företaget har ändrats (se nedan)
-- i den nattliga kontrollen, för en företagskund som saknar profil ([§5.4])
+- i den nattliga kontrollen, för en företagskund som saknar profil, och så länge ändringskön inte är konfigurerad var
+  `protection.profile-refresh-days` natt för varje företagskund ([§5.4], [beslut 59])
 
 Profilen skrivs under kundens lås. Ändringskön och den nattliga kontrollen låser kunden med `FOR UPDATE`. En kund som
 har hunnit raderas hoppas över och skapas inte på nytt. `fetched` är tidpunkten då anropet till LegalEntity startade,
@@ -468,7 +491,8 @@ Annars ersätts profilen som helhet, och en profil som skrivs av ändringskön e
 `PROFILE_UPDATED` ([§8.1]).
 
 **Skyddad identitet.** En enskild firmas profil är uppgifter om ägaren. Den sparas också när kunden är skyddad, och
-kundens `protectionLevel` visar att den inte får lämnas ut utan prövning ([§5.4]).
+kundens `protectionLevel` visar att den inte får lämnas ut utan prövning ([§5.4]). Firman är ändå en egen part, och en
+radering av ägaren raderar den inte ([§3.6]).
 
 **Ändringskön** ([beslut 59]). Kön finns inte ännu, och dess meddelandemodell är inte fastställd ([§13.1]). Den ska
 innehålla ändringar av alla företag och personer, med lättviktig information: vad som har hänt, med vilken part och
@@ -524,15 +548,17 @@ eller ett företag vill bli kontaktad på. ContactSettings publicerar dem som `C
 - Meddelandet klassas inte med partsrollerna, och det hoppar över uppslagen i steg 2–5 i [§3.3].
 - Raden nycklas på inställningens id, som också är objektets id i `source_object`, och versionen styrs som för andra
   objekt ([§3.4]). Tombstonen innehåller därför inga personuppgifter.
-- Ett `UPDATE` ersätter kanalerna. ContactSettings har högst en inställning per kommun och partyId, men versionen gäller
-  bara samma id. En rad för samma partyId med ett annat id ersätts därför bara om meddelandets `sourceModified` är
-  nyare än radens `source_modified`.
+- Ett `UPDATE` ersätter kanalerna. ContactSettings ska ha högst en inställning per kommun och partyId, och CS1 lägger
+  till en unik nyckel för det ([§11.6]). Versionen gäller bara samma id. En rad för samma partyId med ett annat id
+  ersätts därför bara om meddelandets `sourceModified` är nyare än radens `source_modified`.
 - Ett `DELETE` tar bort raden med inställningens id, så ett sent `DELETE` för en borttagen inställning rör inte en ny.
 - En inställning skapar ingen kund och håller ingen kund kvar vid en automatisk radering ([§3.6]).
 - Finns kunden låses den med `FOR UPDATE`, ändringen loggas som `CONTACT_SETTING_UPDATED` eller
   `CONTACT_SETTING_DELETED`, och kunden markeras för omindexering ([§8.1]). Finns kunden inte skrivs ingen loggrad,
   eftersom loggen förs per kund. Kunden läses då igen efter commit, och finns den markeras den för omindexering. En kund
-  som skapades samtidigt kan annars ha indexerats innan inställningen var committad.
+  som skapades samtidigt kan annars ha indexerats innan inställningen var committad. Markeringen efter commit är ett
+  undantag från [beslut 25]. Dör podden innan den skrivs saknar sökdokumentet kanalerna tills kunden ändras igen eller
+  indexet byggs om ([§13.3]).
 - När en person raderas med `CUSTOMER DELETE` eller via REST raderas också personens rad i `contact_setting`. Den
   kommer tillbaka nästa gång inställningen ändras i ContactSettings. En automatisk radering av kunden lämnar raden.
 
@@ -548,9 +574,9 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 - Namnet trimmas och ska sedan vara 1–64 tecken utan kontrolltecken, annars blir svaret 400. Det är unikt per kommun och
   namespace utan hänsyn till stora och små bokstäver: `VIP` och `vip` är samma etikett, men `Hög` och `Hog` är olika.
   Samma namn kan finnas globalt och i flera namespaces. Namnet visas som det skrevs när etiketten skapades.
-- Medan användaren skriver hämtas förslag med `GET /{municipalityId}/labels?query=` ([§6.1]). Svaret är de etiketter
-  vars namn innehåller texten, utan hänsyn till stora och små bokstäver, enligt filtret i [§5.1]. `%` och `_` i `query`
-  matchar sig själva.
+- Medan användaren skriver hämtas förslag med `POST /{municipalityId}/labels/search?namespace=`, med texten som
+  `query` i kroppen, så att den aldrig står i en URL ([§6.1], [beslut 46]). Svaret är de etiketter vars namn innehåller
+  texten, utan hänsyn till stora och små bokstäver, enligt filtret i [§5.1]. `%` och `_` i `query` matchar sig själva.
 - Finns ingen etikett som passar skapas den med `POST /{municipalityId}/labels`. Etiketten skrivs med IODKU och läses
   sedan med den unika nyckeln. Har den lästa raden det nya id:t skapades etiketten, och svaret blir 201. Annars fanns
   den redan, t.ex. för att någon annan skapade den samtidigt, och den befintliga returneras med 200.
@@ -621,6 +647,8 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [beslut 65]: 00-beslutslogg.md#beslut-65-verksamheter-lägger-till-egna-kontaktpersoner-via-rest
 [§13.3]: 13-risker-och-oppna-fragor.md#133-risker
 [beslut 7]: 00-beslutslogg.md#beslut-7-synlighet-för-engagemang-kontaktuppgifter-och-noteringar
+[beslut 25]: 00-beslutslogg.md#beslut-25-fritextsökning-med-hibernate-search-och-en-indexeringskö
+[beslut 46]: 00-beslutslogg.md#beslut-46-sökfrågan-skickas-i-kroppen
 [§3.5]: 03-meddelanden.md#35-tillämpning
 [beslut 15]: 00-beslutslogg.md#beslut-15-partsrollerna-avgör-vem-som-är-kund-och-kontaktperson
 [§7.1]: 07-integrationer.md#71-uppslag-av-partyid

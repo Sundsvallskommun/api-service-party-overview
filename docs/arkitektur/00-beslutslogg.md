@@ -283,7 +283,8 @@ kroppen. Numret mappas till partyId via Citizen eller LegalEntity och kastas sed
 Kunder kan sökas med fritext via OpenSearch, med Hibernate Search som i SupportManagement ([§6.2]). Hibernate Search
 sköter mappning, schema, fråge-DSL och MassIndexer, men dess automatiska lyssnare är avstängda. I stället markerar
 tjänsten kunder för indexering i tabellen `search_index_queue`, i samma transaktion som ändringen. En relay skriver till
-indexet.
+indexet. Undantaget är en kontaktinställning för en person som inte är kund när inställningen tillämpas. Då markeras en
+kund som har skapats under tiden efter commit ([§5.6], [§13.3]).
 
 **Valdes bort:**
 
@@ -292,7 +293,9 @@ indexet.
 
 **Skäl:** Lyssnarna ser varken IODKU, bulk-delete eller databasens kaskad. Asynkron indexering utan kö kan tappa
 ändringar. Kön ger leveransgaranti och slår ihop ändringar per kund, vilket behövs vid grundladdning. En reindexering
-sker sällan och tar några minuter, så det är godtagbart att sökningen är tom under tiden.
+sker sällan och tar några minuter, så det är godtagbart att sökningen är tom under tiden. En kontaktinställning för en
+person som inte är kund tillämpas utan kundlås, och en kund som skapas samtidigt kan ha indexerats innan inställningen
+committades. Markeringen efter commit fångar det utan att låsa en kund som inte finns.
 
 ## Beslut 25a: Ingen databastrigger för raderingar i sökindexet
 
@@ -306,14 +309,26 @@ en manuell undantagsåtgärd.
 
 ## Beslut 25b: Begränsad frågesyntax och kontaktfält per namespace
 
-Sökfrågan är `simple_query_string` med AND, och klienten får inte använda full Lucene-syntax. Kontaktuppgifter,
-engagemang, noteringar och etiketter indexeras i ett fält per namespace, t.ex. `contacts_ns_<namespace>`, och i ett
-globalt fält, inte som `nested`.
+Sökfrågan är `simple_query_string` med AND och bara flaggorna `AND`, `OR`, `PHRASE`, `PRECEDENCE`, `WHITESPACE` och
+`ESCAPE`. Klienten kan alltså varken använda full Lucene-syntax, negation, prefix eller fuzzy. Frågan har högst 10 ord,
+filtret högst 10 namespaces, och OpenSearchs `indices.query.bool.max_clause_count` är 4096 ([§6.2]). Telefonfälten
+söks bara när frågan ser ut som ett telefonnummer, och referensfälten bara när frågan saknar blanksteg.
+Kontaktuppgifter, engagemang, noteringar och etiketter indexeras i ett fält per namespace, t.ex.
+`contacts_ns_<namespace>`, och i ett globalt fält, inte som `nested`.
 
-**Valdes bort:** SM:s fulla Lucene-syntax och `nested`-dokument.
+**Valdes bort:**
+
+- SM:s fulla Lucene-syntax och `nested`-dokument.
+- `simple_query_string` med förvalda flaggor.
+- OpenSearchs förvalda tak på 1 024 delfrågor.
+- Att söka i telefon- och referensfälten för varje fråga.
 
 **Skäl:** Full syntax kostade SM ett 40-tal rättelser. Med ett fält per namespace blir filtret en del av frågan, och
-AND fungerar över namn och kontaktuppgifter.
+AND fungerar över namn och kontaktuppgifter. Med de förvalda flaggorna matchar `-x` och `*` alla kunder i kommunen, och
+prefix och fuzzy expanderas över alla fält. Varje ord blir en delfråga per fält, och utan filter söks elva fält plus
+fyra per namespace. Med taken ryms frågan med omkring 90 namespaces, och med 1 024 skulle en adress med namn räcka för
+att överskrida gränsen redan med 30. Telefon- och referensklausulen står bredvid textklausulen som should, så för en
+fråga med flera ord skulle de träffa alla med numret eller referensen, oavsett övriga ord.
 
 ## Beslut 26: SupportManagement publicerar inte utkast
 
@@ -362,11 +377,15 @@ En fast ålder skulle missa kunder som skapades eller kontrollerades under dagen
 ## Beslut 29: Den tekniska loggen raderas inte automatiskt vid GDPR-radering
 
 Den tekniska loggen raderas inte automatiskt när en kund raderas på begäran enligt GDPR. Den gallras efter sin
-lagringstid ([beslut 60]) och kan raderas manuellt ([§8.2]).
+lagringstid ([beslut 60]) och kan raderas manuellt, t.ex. på partyId när en begäran enligt GDPR omfattar den ([§8.2]).
+Utöver partyId innehåller loggen den nya skyddsnivån vid `PROTECTION_CHANGED` och etikettens id vid `LABEL_ADDED` och
+`LABEL_REMOVED`, och id:t pekar på ett namn i katalogen ([§8.1]).
 
 **Valdes bort:** Att radera loggen direkt.
 
-**Skäl:** partyId är ett pseudonymt id, och loggen innehåller inga andra personuppgifter.
+**Skäl:** Loggen visar vad som har hänt med kunden och vem som gjorde det, också efter raderingen. partyId är ett
+pseudonymt id, men nivån och etiketterna är uppgifter om personen. Därför prövas en radering av loggen i varje begäran,
+och loggen gallras efter lagringstiden ([§13.3]).
 
 ## Beslut 30: De administrativa endpoints ligger i samma API
 
@@ -534,12 +553,14 @@ RabbitMQ:s health-indikator ingår i `/actuator/health` men inte i `readiness`.
 
 ## Beslut 46: Sökfrågan skickas i kroppen
 
-Kundsökningen är `POST …/customers/search` med frågan i kroppen.
+Kundsökningen är `POST …/customers/search` med frågan i kroppen. Etikettförslagen är på samma sätt
+`POST …/labels/search` med texten i kroppen ([§5.7]).
 
 **Valdes bort:** `GET` med frågan i URL:en.
 
-**Skäl:** En sökfråga kan innehålla namn, adresser och personnummer. dept44:s payload-logg sparar hela URL:en, även
-query-strängen, och en URL kan också hamna i gatewayens loggar. En kropp loggas bara med de fält som står i allowlisten.
+**Skäl:** En sökfråga kan innehålla namn, adresser och personnummer, och en etikett kan vara en känslig bedömning av en
+person. dept44:s payload-logg sparar hela URL:en, även query-strängen, och en URL kan också hamna i gatewayens loggar.
+En kropp loggas bara med de fält som står i allowlisten.
 
 ## Beslut 47: Meddelandets id finns bara i den tekniska loggen
 
@@ -557,25 +578,30 @@ till sitt meddelande. Kolumnerna på datatabellerna skulle inte ge någon spårb
 Ett meddelande som skapar en kund eller skriver en kontaktperson tillämpas även om Citizen eller LegalEntity inte
 svarar, svarar 5xx, har en öppen circuit breaker eller saknar en post för personen. Kunden eller kontaktpersonen får då
 skyddsstatusen `UNKNOWN`, som ska hanteras som skyddad tills den nattliga kontrollen har fått svar ([§5.4]). När en
-notering eller en kontaktperson från REST skapar kunden blir svaret i stället 503, eftersom partytypen då inte går att
-avgöra ([§7.2]). Vid 401 dead-letteras meddelandet, eftersom det är ett konfigurationsfel. README, javadoc och
-OpenAPI-specen beskriver värdet.
+notering eller en kontaktperson från REST skapar kunden, och partytypen eller partyId:t inte går att avgöra, blir
+svaret i stället 503 ([§7.2]). Skyddsstatus och funktionärernas nummer ger aldrig 503. Vid 401 dead-letteras
+meddelandet, eftersom det är ett konfigurationsfel. README, javadoc och OpenAPI-specen beskriver värdet.
 
 En kontaktperson som inte kan kontrolleras alls, för att den saknar id eller för att det inte går att avgöra om ett
 företag är en enskild firma, får i stället `UNVERIFIED` ([§5.3]). Den nattliga kontrollen ersätter inte det värdet. Det
-ersätts bara när källan skriver om kontaktpersonen. Det räknas inte i sökträffens `hasProtectedContacts` ([§6.2]).
+ersätts bara när källan skriver om kontaktpersonen. Det räknas inte i sökträffens `hasProtectedContacts` ([§6.2]). En
+kontaktperson från REST har ingen källa som skriver om den. Där blir svaret 503 när LegalEntity inte svarar, eller
+Citizen inte svarar när en enskild firmas ägare slås upp, och 400 när LegalEntity inte känner partyId:t. Den får
+därför `UNVERIFIED` bara när den saknar id eller när en enskild firmas ägare inte finns hos Citizen.
 
 **Valdes bort:**
 
 - Att göra om meddelandet tills Citizen svarar, och att sedan dead-lettera det.
 - Att kontaktpersoner som inte kan kontrolleras får `UNKNOWN`.
+- Att en kontaktperson från REST får `UNVERIFIED` när LegalEntity inte svarar.
 
 **Skäl:** Med single-active-consumer skulle hela källans kö stå still i cirka 8 minuter per meddelande. Meddelanden som
 flyttas tillbaka från dead letter-kön kommer i fel ordning och tappar sina aktiviteter. Uppgifterna sparas, och
 `UNKNOWN` visar att de ska hanteras som skyddade tills statusen är känd. Ett eget värde visar att statusen är okänd, i
 stället för en skyddsnivå som personen kanske inte har. `UNKNOWN` betyder alltid att den nattliga kontrollen ersätter
 värdet. Kontaktpersoner utan id är vanliga. Med `UNKNOWN` för dem skulle `hasProtectedContacts` vara sant för nästan
-alla företag och inte skilja ut dem som har skyddade kontaktpersoner.
+alla företag och inte skilja ut dem som har skyddade kontaktpersoner. Via REST kan anroparen försöka igen, och utan en
+källa skulle `UNVERIFIED` stå kvar för alltid.
 
 ## Beslut 49: contract publicerar bara avtalsparter
 
@@ -615,7 +641,8 @@ En kontaktperson sparas oavsett skydd och har en egen skyddsnivå med Citizens v
 partyId, källans `protection` och `registry_party_id`, som är personen själv eller, för en enskild firma, ägaren.
 Folkbokföringens status lagras en gång per person i `registry_person`, med samma ordningsvakt som för kunden, och hålls
 aktuell av meddelandeflödet, den nattliga kontrollen och ändringskön. Nivån räknas fram när raden läses: den högsta
-av källans `protection` och kundens nivå om kontaktpersonen är kund i kommunen, annars personens status. Raderna från
+av källans `protection`, kundens nivå om kontaktpersonen är kund i kommunen, och personens status, där `UNKNOWN` inte
+räknas för en kund. Raderna från
 källornas objekt tas bort när personen raderas, också automatiskt. Anger källan fortfarande personen som kontaktperson
 kommer raden tillbaka nästa gång objektet ändras i källan. Funktionärernas rader tas bara bort när personen raderas med
 `CUSTOMER DELETE` eller via REST ([beslut 70]).
@@ -628,6 +655,7 @@ kommer raden tillbaka nästa gång objektet ändras i källan. Funktionärernas 
 - Att kopiera personens status till varje kontaktrad.
 - Att aldrig spara en enskild firma som kontaktperson.
 - Att raderna ligger kvar när personen raderas automatiskt som kund.
+- Att bara kundens nivå gäller när kontaktpersonen är kund.
 
 **Skäl:** Vägledningen räknar arbetsgivare som en skyddsvärd uppgift, och en kontaktperson visar kopplingen till ett
 företag eller en annan person. Uppgifterna får sparas, men nivån ska synas och vara aktuell ([beslut 27]). Utan partyId
@@ -635,7 +663,9 @@ på raden skulle varken ett nytt skydd eller en radering enligt GDPR nå persone
 ägarens skydd inte nå en enskild firmas rader. Med statusen kopierad till varje rad skulle ett äldre svar från Citizen
 kunna skriva över ett nyare på alla personens rader, och en ny nivå skulle skriva om och låsa tusentals rader för en
 person som är kontaktperson på många ärenden. Med en rad per person räcker en skrivning, och ordningsvakten fungerar som
-för kunden. Uppgifter sparas inte längre än de behövs, och källan anger personen igen när objektet ändras.
+för kunden. Uppgifter sparas inte längre än de behövs, och källan anger personen igen när objektet ändras. Personens rad
+kan ha ett nyare svar från Citizen än kundraden, eftersom meddelandeflödet skriver den direkt, så den högsta nivån
+gäller.
 
 ## Beslut 53: Skyddet från `CUSTOMER`-meddelanden lagras per källa
 
@@ -732,16 +762,25 @@ kund hämtar party-overview företaget från LegalEntity och skriver profilen. D
 meddelande om en person som är kund, äger en enskild firma som är kund eller är kontaktperson startar kontrollen av
 skyddad identitet direkt ([§5.5]). Övriga meddelanden kastas.
 
+Så länge ändringskön inte är konfigurerad hämtar den nattliga kontrollen i stället om varje profil var
+`protection.profile-refresh-days` natt (förval 30), den natt som kundens id avgör ([§5.4]). När kön är konfigurerad
+görs det inte.
+
 **Valdes bort:**
 
 - Att läsa profilen ur meddelandet.
 - Att hämta alla profiler med ett schemalagt jobb.
 - Att bara låta den nattliga kontrollen fånga ändrat skydd för personer.
+- Att inte hämta om profilerna innan kön finns.
+- Att hämta om de profiler som är äldre än en högsta ålder.
 
 **Skäl:** När LegalEntitys och Citizens svar avgör spelar meddelandenas ordning och dubbletter ingen roll, och
 party-overview behöver bara partyId:t, partens typ och vad som har hänt. Ett schemalagt jobb skulle anropa LegalEntity
 för varje företag, också de som inte har ändrats, och ändå visa en ändring först efter nästa körning. Ett nytt skydd
-slår igenom inom minuter i stället för nästa natt.
+slår igenom inom minuter i stället för nästa natt. Utan kön skulle en profil aldrig hämtas igen, och funktionärer som
+har lämnat företaget skulle ligga kvar som kontaktpersoner utan tidsgräns. Efter en grundladdning har nästan alla
+profiler hämtats samma dag, så en högsta ålder skulle hämta om alla samma natt. Med en natt per kund, spridd på det
+slumpmässiga id:t, hämtas ungefär en trettiondel av företagen varje natt.
 
 ## Beslut 60: Den tekniska loggen gallras efter en lagringstid
 
@@ -960,6 +999,19 @@ flera gånger. Två användare som skapar samma etikett samtidigt ska få samma,
 än ett fel. En etikett beskriver kunden men är inget innehåll i sig, så en kund som inget annat har raderas som andra.
 Ett namnbyte skulle ändra etiketten hos alla kunder i alla namespaces, och det behövs inte i den första versionen.
 
+## Beslut 74: En radering publiceras alltid
+
+Publiceraren skriver en outbox-rad med version för varje radering, också i ett namespace utan opt-in och för en
+asset-typ som inte står på vitlistan ([§11.1]). Är objektet borta när relayn körs, och saknar alla väntande rader
+version, tar relayn bort raderna utan att publicera.
+
+**Valdes bort:** Att bara publicera raderingar av objekt som ska synas.
+
+**Skäl:** Objektet kan ha publicerats innan opt-in stängdes av eller typen togs bort från vitlistan, och
+grundladdningen hittar det inte när det är raderat. Engagemanget skulle då ligga kvar i party-overview för alltid. En
+tombstone för ett objekt som aldrig har publicerats är ofarlig och innehåller inga personuppgifter ([§3.4]). Eftersom
+varje radering skriver en rad med version, har objektets `DELETE` redan publicerats när ingen väntande rad har version.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -1018,4 +1070,6 @@ Ett namnbyte skulle ändra etiketten hos alla kunder i alla namespaces, och det 
 [beslut 72]: #beslut-72-sni-kodernas-sökväg-kommer-från-legalentity-och-lagras-som-ett-träd
 [beslut 73]: #beslut-73-etiketter-finns-i-en-katalog-som-kunden-pekar-på
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
+[§8.1]: 08-teknisk-logg.md#81-utfall-i-den-tekniska-loggen
+[§3.4]: 03-meddelanden.md#34-versionsmatrisen
 

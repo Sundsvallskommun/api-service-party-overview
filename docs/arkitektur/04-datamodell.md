@@ -66,7 +66,7 @@ både kunden och etiketten ([beslut 73]).
   SNI-koden, och `shedlock`.
 - `municipality_id varchar(8)` finns på `customer` och på de tabeller som läses utan att gå via en kund: `engagement`
   (uppslag per källobjekt, [§3.5]), `source_object`, `technical_log`, `party_role`, `registry_person`,
-  `contact_setting`, `label` och `search_index_queue`. Övriga tabeller nås via sin förälder och har ingen egen
+  `contact_setting` och `label`. Övriga tabeller nås via sin förälder och har ingen egen
   kommunkolumn. `sni_classification` gäller alla kommuner och har ingen kommunkolumn. `contact` och
   `manual_contact_person` nås också på `party_id` när en persons kontaktrader raderas, och då avgörs kommunen via
   `customer_id` ([§5.3]).
@@ -104,6 +104,10 @@ både kunden och etiketten ([beslut 73]).
   betyder ([§4.3]).
 - Enum-kolumner lagras som `varchar` och har inga check-constraints, så att ett nytt värde inte kräver en migrering.
 - `text`-kolumner mappas med `@Column(columnDefinition = "text")`, så att `schema.sql` och Flyway får samma typ.
+- `value` i `contact_channel`, `manual_contact_person_channel` och `contact_setting_channel` har kollationen
+  `utf8mb4_bin`, både i Flyway och i entitetens `columnDefinition`. Primärnyckeln jämför då värdena som Javas `equals`,
+  också skiftläget. Värdena trimmas innan dubbletterna rensas ([§5.3]), eftersom kollationen bortser från blanksteg på
+  slutet.
 - Barnrader ersätts mitt i en transaktion med en bulk-delete med `flushAutomatically = true` men utan
   `clearAutomatically`, och de nya raderna skrivs med nya id:n. Det gäller kundens adresser, engagemangens kontakter
   och profilens arbetsställen och förfaranden, vars egna barn tas bort av databasens kaskad. En skrivande transaktion
@@ -196,11 +200,12 @@ Raden och dess barn ersätts som helhet.
 | `customer_id`                          | varchar(36)             | nej  | FK `fk_enterprise_workplace_customer_id` till `enterprise_profile`, cascade |
 | `cfar_number`                          | varchar(16)             | ja   | SCB:s nummer för arbetsstället                                              |
 | `name`                                 | varchar(255)            | ja   |                                                                             |
+| `ordinal`                              | int                     | nej  | 1 är det första arbetsstället i LegalEntitys svar                           |
 | `main_workplace`                       | bit                     | nej  |                                                                             |
 | `employee_size_class`, `employee_size` | varchar(8), varchar(64) | ja   |                                                                             |
 | `phone_number`                         | varchar(255)            | ja   |                                                                             |
 
-Index: `idx_enterprise_workplace_customer_id`.
+Index: `uq_enterprise_workplace_customer_id_ordinal (customer_id, ordinal)`, som också används av FK:n.
 
 **`enterprise_workplace_address`**: arbetsställets postadress och besöksadress, med kolumnerna i [§4.2].
 
@@ -321,13 +326,13 @@ engagemangen. Det sista används när den nattliga kontrollen rensar `registry_p
 Kontaktpersonens skyddsnivå lagras inte på raden. Den räknas fram när raden läses ([§5.3]).
 
 **`contact_channel`**: `@ElementCollection` på `contact`, som en `Set`. Primärnyckeln är `(contact_id, type, value)`,
-och en kanal som förekommer flera gånger sparas en gång.
+och en kanal som förekommer flera gånger sparas en gång. `value` jämförs binärt ([§4.2]).
 
-|    Kolumn    |     Typ      |                       Null                       |
-|--------------|--------------|--------------------------------------------------|
-| `contact_id` | varchar(36)  | nej, FK `fk_contact_channel_contact_id`, cascade |
-| `type`       | varchar(32)  | nej. `EMAIL` eller `PHONE` ([§3.1]).             |
-| `value`      | varchar(255) | nej                                              |
+|    Kolumn    |             Typ             |                       Null                       |
+|--------------|-----------------------------|--------------------------------------------------|
+| `contact_id` | varchar(36)                 | nej, FK `fk_contact_channel_contact_id`, cascade |
+| `type`       | varchar(32)                 | nej. `EMAIL` eller `PHONE` ([§3.1]).             |
+| `value`      | varchar(255), `utf8mb4_bin` | nej                                              |
 
 **`manual_contact_person`**: kontaktpersoner som har lagts till via REST ([§5.3], [beslut 65]).
 
@@ -504,14 +509,13 @@ Index: `uq_party_role_municipality_id_source_role`.
 **`search_index_queue`**: kunder som ska indexeras om eller tas bort ur sökindexet ([§6.2]). Tabellen har ingen FK, så
 att en raderad kund finns kvar i kön tills den har tagits bort ur indexet.
 
-|      Kolumn       |     Typ     | Null |                                       Anmärkning                                       |
-|-------------------|-------------|------|----------------------------------------------------------------------------------------|
-| `customer_id`     | varchar(36) | nej  | PK. Flera markeringar av samma kund slås ihop.                                         |
-| `municipality_id` | varchar(8)  | nej  |                                                                                        |
-| `version`         | bigint      | nej  | Ökas vid varje ny markering                                                            |
-| `attempts`        | int         | nej  | Antal misslyckade försök, förval 0                                                     |
-| `priority`        | bit         | nej  | Satt när markeringen gäller en radering ([§6.2]). Sänks aldrig av en senare markering. |
-| `queued`          | datetime(6) | nej  |                                                                                        |
+|    Kolumn     |     Typ     | Null |                                       Anmärkning                                       |
+|---------------|-------------|------|----------------------------------------------------------------------------------------|
+| `customer_id` | varchar(36) | nej  | PK. Flera markeringar av samma kund slås ihop.                                         |
+| `version`     | bigint      | nej  | Ökas vid varje ny markering                                                            |
+| `attempts`    | int         | nej  | Antal misslyckade försök, förval 0                                                     |
+| `priority`    | bit         | nej  | Satt när markeringen gäller en radering ([§6.2]). Sänks aldrig av en senare markering. |
+| `queued`      | datetime(6) | nej  |                                                                                        |
 
 Index: `idx_search_index_queue_priority_queued (priority, queued)`. Relayn läser de prioriterade raderna och övriga
 rader med var sin fråga, med likhet på `priority`, så att indexet ger `queued`-ordningen ([§6.2]).
