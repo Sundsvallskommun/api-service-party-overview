@@ -4,13 +4,13 @@
 	<parent>
 		<groupId>se.sundsvall.dept44</groupId>
 		<artifactId>dept44-service-parent</artifactId>
-		<version>8.2.0-SNAPSHOT</version>
+		<version>8.2.0</version>
 		<relativePath />
 		<!-- lookup parent from repository -->
 	</parent>
 	<groupId>se.sundsvall</groupId>
 	<artifactId>api-service-party-overview</artifactId>
-	<version>1.0</version>
+	<version>1.1</version>
 	<name>api-service-party-overview</name>
 	<properties>
 		<zenwave-sdk.version>2.8.1</zenwave-sdk.version>
@@ -83,6 +83,32 @@
 								<jsonschema2pojo.includeAdditionalProperties>false</jsonschema2pojo.includeAdditionalProperties>
 								<jsonschema2pojo.includeJsr303Annotations>false</jsonschema2pojo.includeJsr303Annotations>
 								<jsonschema2pojo.formatTypeMapping>int64=java.lang.Long</jsonschema2pojo.formatTypeMapping>
+							</configOptions>
+						</configuration>
+					</execution>
+					<!-- The models a source generates from the message contract, for ProducerModelTest. The same options as in the README -->
+					<execution>
+						<id>party-overview-messages-producer-models</id>
+						<goals>
+							<goal>generate</goal>
+						</goals>
+						<phase>generate-test-sources</phase>
+						<configuration>
+							<generatorName>jsonschema2pojo</generatorName>
+							<inputSpec>${project.basedir}/src/integration-test/resources/api/asyncapi.yaml</inputSpec>
+							<targetFolder>${project.build.directory}/generated-test-sources/zenwave</targetFolder>
+							<addCompileSourceRoot>false</addCompileSourceRoot>
+							<addTestCompileSourceRoot>true</addTestCompileSourceRoot>
+							<configOptions>
+								<testSourceFolder>src/main/java</testSourceFolder>
+								<modelPackage>generated.se.sundsvall.partyoverview</modelPackage>
+								<jsonschema2pojo.includeAdditionalProperties>false</jsonschema2pojo.includeAdditionalProperties>
+								<jsonschema2pojo.initializeCollections>false</jsonschema2pojo.initializeCollections>
+								<jsonschema2pojo.includeJsr303Annotations>true</jsonschema2pojo.includeJsr303Annotations>
+								<jsonschema2pojo.useJakartaValidation>true</jsonschema2pojo.useJakartaValidation>
+								<jsonschema2pojo.formatTypeMapping>int64=java.lang.Long</jsonschema2pojo.formatTypeMapping>
+								<jsonschema2pojo.dateTimeType>java.time.OffsetDateTime</jsonschema2pojo.dateTimeType>
+								<jsonschema2pojo.dateType>java.time.LocalDate</jsonschema2pojo.dateType>
 							</configOptions>
 						</configuration>
 					</execution>
