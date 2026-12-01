@@ -36,6 +36,8 @@ som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
   synlighetsregler och 404-fall. Valideringen av SNI-kodernas sökvägar, tabelldrivet med ett fall per regel, och att
   bara nya eller ändrade noder skrivs ([§5.5]). Etiketterna: att bara nya etiketter skrivs och loggas, gränsen på 50,
   okänd etikett och etikett i en annan kommun, och att en kund med bara etiketter raderas automatiskt ([§5.7]).
+  Noteringarnas deltagare och bilagor ([§6.1]): deduplicering och ersättning av deltagarna, taket på tio bilagor,
+  filnamnet utan sökväg, och att minnesbudgeten ger 503 innan kunden låses och släpps också när skrivningen faller.
 - **Integrationstester (enhet)**: `CitizenIntegration`, `LegalEntityIntegration`: mappning,
   `Optional.empty` vid 404, att undantag inte sväljs och att legalId inte finns i några meddelanden. `MessageListener`:
   källan slås upp från kön. `RegistryChangeListener`: ett meddelande som inte berör någon kund kastas utan anrop.
@@ -46,10 +48,12 @@ som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
   `CUSTOMER UPDATE`/`DELETE`, `CONTACT_SETTING UPDATE`/`DELETE` ([§5.6]), legalId stubbat i WireMock, en kontaktperson
   och ett meddelande i ändringskön ([§5.5]).
   Allt ligger i en klass, eftersom `@DynamicPropertySource` ger en egen Spring-context. Mönster: party-assets
-  `origin/publish-asset-events` `AssetEventsIT`.
+  `origin/publish-asset-events` `AssetEventsIT`. IT-databasen har `max_allowed_packet` som driften ([§12]), och
+  `NoteAttachmentIT` lägger till och hämtar en fil på 50 MB.
 - **`CascadeIT`**: `DELETE FROM customer` med `JdbcTemplate` raderar `customer_address`, `engagement`,
   `engagement_history`, `contact`, `contact_channel`,
-  `note`, `note_history`, `asserted_protection`, `customer_label` och profilens tabeller (`enterprise_*`).
+  `note`, `note_history`, `note_participant`, `note_attachment`, `note_attachment_data`, `asserted_protection`,
+  `customer_label` och profilens tabeller (`enterprise_*`).
   `technical_log`, `source_object`, `search_index_queue`, `registry_person`, `contact_setting`, `sni_classification`,
   `label` och personens kontaktrader hos andra kunder (`party_id`) lämnas orörda. `DELETE FROM label` raderar
   etikettens rader i `customer_label` men ingen kund.
@@ -81,4 +85,6 @@ i PR:en mot driftkonfigurationen.
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
+[§6.1]: 06-rest-api.md#61-endpoints
+[§12]: 12-drift.md
 

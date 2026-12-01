@@ -8,7 +8,7 @@ Dokumentationen beskriver lösningen i party-overview och de ändringar som publ
 contract, Casedata och ContactSettings) behöver göra. All utveckling ska utgå från den. [§14] delar upp arbetet i
 uppgifter med acceptanskriterier som kan klistras in i Jira.
 
-**Status:** fastställd design, version 1.8 (2026-11-30). Det gemensamma meddelandeformatet definieras av records i
+**Status:** fastställd design, version 1.9 (2026-12-01). Det gemensamma meddelandeformatet definieras av records i
 party-overview ([§3.1]).
 
 ## Innehåll

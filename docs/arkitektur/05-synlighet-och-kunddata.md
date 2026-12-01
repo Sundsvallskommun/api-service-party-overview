@@ -18,7 +18,7 @@ Ingen sökväg har namespace. Vid läsning är `namespace` ett valfritt filter s
 | Kontaktuppgifter och kontaktpersoner från källorna | Alla                                     | De angivna namespacena och de globala              |
 | Kontaktpersoner som lagts till via REST ([§5.3])   | Alla                                     | De angivna namespacena och de globala              |
 | Kontaktinställningar från ContactSettings ([§5.6]) | Alla                                     | Samma som utan filter                              |
-| Noteringar och deras historik                      | Alla                                     | De angivna namespacena och de globala              |
+| Noteringar med deltagare, bilagor och historik     | Alla                                     | De angivna namespacena och de globala              |
 | Etiketter, både kundens och katalogens ([§5.7])    | Alla                                     | De angivna namespacena och de globala              |
 | Teknisk logg                                       | Allt. Filtret finns inte.                | —                                                  |
 

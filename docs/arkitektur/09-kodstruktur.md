@@ -5,14 +5,16 @@ Del av [arkitekturen för party-overview](README.md).
 ```
 se.sundsvall.partyoverview
 ├─ api/                         CustomerResource, CustomerSearchResource, EngagementResource,
-│  │                            NoteResource, ContactPersonResource, TechnicalLogResource, PartyRoleResource,
-│  │                            SearchIndexResource, WorkplaceResource, LabelResource, CustomerLabelResource,
-│  │                            AsyncApiResource
+│  │                            NoteResource, NoteAttachmentResource, ContactPersonResource, TechnicalLogResource,
+│  │                            PartyRoleResource, SearchIndexResource, WorkplaceResource, LabelResource,
+│  │                            CustomerLabelResource, AsyncApiResource
 │  ├─ message/                  MessagesAsyncApi, som bygger AsyncAPI-dokumentet
 │  │  └─ model/                 ObjectMessage, Party, …: meddelandeformatet (§3.1)
-│  └─ model/                    Customer, EnterpriseProfile, Workplace, Engagement, HistoryEntry, Note, Label, …
-├─ service/                     CustomerService, EngagementService, NoteService, ContactPersonService,
-│  │                            TechnicalLogService, PartyRoleService, LabelService (katalogen och kundens etiketter)
+│  └─ model/                    Customer, EnterpriseProfile, Workplace, Engagement, HistoryEntry, Note,
+│                               NoteAttachment, Participant, Label, …
+├─ service/                     CustomerService, EngagementService, NoteService, NoteAttachmentService (med
+│  │                            minnesbudgeten för filer), ContactPersonService, TechnicalLogService,
+│  │                            PartyRoleService, LabelService (katalogen och kundens etiketter)
 │  ├─ message/                  MessageService (ingen tx), MessageWriter (@Transactional)
 │  ├─ protection/               ProtectionService (räknar om kundens skyddsnivå och skriver personer i registry_person)
 │  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileMapper (mappar svaret),
