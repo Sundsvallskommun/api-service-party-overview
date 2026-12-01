@@ -141,8 +141,9 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
   changes nothing, and its activities are lost.
 - keep every text field within its `maxLength` and send at most 10 addresses per party. One value that is too long
   dead-letters the whole message.
-- tell party-overview about its role codes. party-overview classifies each source's role codes, and ignores a party
-  whose roles it has not classified, with a WARN, until they are.
+- agree with party-overview on how its role codes are classified, also the empty role that a party without roles
+  has. A role that party-overview has not classified raises an alarm there. Until it is classified, a party with only
+  such roles does not become a customer, and an existing engagement stays as it was.
 - follow every rule in the descriptions, in particular these, where one field decides whether another is required:
   - `sourceModified` and `parties` for `UPDATE`
   - `objectId` for every object type except `CUSTOMER`

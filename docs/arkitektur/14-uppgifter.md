@@ -377,8 +377,9 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   ett meddelande om ett objekt som kunden har lämnat tillämpas. Kunden skapas inte på nytt ([§3.3]).
 - En `DELETE` där den första av två kunder raderas automatiskt markerar ändå `source_object` som raderat, och den andra
   kundens skyddsnivå räknas om ([§3.6]).
-- En part utan id behöver ingen `partyType`. En part med id men utan `partyType`, ett textfält över maxlängden, en
-  adress utan typ och en part med fler än 10 adresser ger valideringsfel ([§3.1]).
+- En part utan id behöver ingen `partyType`. En part med id men utan `partyType`, ett textfält över maxlängden, ett
+  blankt `objectId` eller `activities[].type`, en adress utan typ och en part med fler än 10 adresser ger
+  valideringsfel ([§3.1]).
 
 ## C6 — Kundmeddelanden (`CUSTOMER`)
 
@@ -822,6 +823,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   kön till databasen.
 - Ett meddelande som ligger i omförsök på en kö hindrar inte att ett meddelande på en annan kö tillämpas.
 - Ett ogiltigt meddelande hamnar i sin dead letter-kö, och likaså ett meddelande utan `message-id` ([§3.1]).
+- Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
+  hamnar i sin dead letter-kö ([§3.1]).
 - Varje meddelande får starterns loggrad och request-id, även med containrar som registreras via
   `RabbitListenerConfigurer`.
 - Det finns ingen `@ConditionalOnProperty` på lyssnaren och ingen `@EnableRabbit`.

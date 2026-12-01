@@ -462,7 +462,7 @@ components:
           description: Whether the party is a person or an enterprise
         roles:
           type: array
-          description: "The role codes of the party in the source. party-overview classifies the party by them and ignores a party without roles, except in CUSTOMER and CONTACT_SETTING messages"
+          description: "The role codes of the party in the source. party-overview classifies the party by them, without regard to case, and a party without roles has the empty role \"\". The roles are not used in CUSTOMER and CONTACT_SETTING messages"
           items:
             type: string
             examples:
