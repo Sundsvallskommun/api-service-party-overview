@@ -25,6 +25,9 @@ erDiagram
     engagement ||--o{ contact : "härleds från"
     contact ||--o{ contact_channel : "har"
     note ||--o{ note_history : "har"
+    note ||--o{ note_participant : "har"
+    note ||--o{ note_attachment : "har"
+    note_attachment ||--|| note_attachment_data : "har"
     contact_setting ||--o{ contact_setting_channel : "har"
     source_object {
         string municipality_id
@@ -61,9 +64,9 @@ både kunden och etiketten ([beslut 73]).
 ## 4.2 Gemensamt för alla tabeller
 
 - `id varchar(36)`, UUID från `@UuidGenerator` ([beslut 63]). Undantagen är `contact_channel`,
-  `contact_setting_channel`, `customer_label` och `engagement_role`, som har sammansatta primärnycklar,
-  `search_index_queue` och `enterprise_profile`, som nycklas på `customer_id`, `sni_classification`, som nycklas på
-  SNI-koden, och `shedlock`.
+  `contact_setting_channel`, `customer_label`, `engagement_role` och `note_participant`, som har sammansatta
+  primärnycklar, `search_index_queue` och `enterprise_profile`, som nycklas på `customer_id`, `note_attachment_data`,
+  som nycklas på `note_attachment_id`, `sni_classification`, som nycklas på SNI-koden, och `shedlock`.
 - `municipality_id varchar(8)` finns på `customer` och på de tabeller som läses utan att gå via en kund: `engagement`
   (uppslag per källobjekt, [§3.5]), `source_object`, `technical_log`, `party_role`, `registry_person`,
   `contact_setting` och `label`. Övriga tabeller nås via sin förälder och har ingen egen
@@ -86,8 +89,8 @@ både kunden och etiketten ([beslut 73]).
   - `request_id`: `x-request-id`
 - Tidsstämplar är `datetime(6)` med `@TimeZoneStorage(NORMALIZE)`.
 - Varje tabell har `created`, så att kandidater för gallring kan väljas ut ([beslut 77]). Undantagen är
-  kanaltabellerna, vars rader raderas med sin förälder, och `shedlock` och Flyways `flyway_schema_history`. `created`
-  är not null.
+  kanaltabellerna och `note_participant`, vars rader raderas med sin förälder, och `shedlock` och Flyways
+  `flyway_schema_history`. `created` är not null.
   - Tabellerna vars rader ändras har också `modified`: `customer`, `asserted_protection`, `enterprise_profile`,
     `sni_classification`, `engagement`, `contact`, `registry_person`, `contact_setting`, `note` och `source_object`.
     `modified` är null tills raden ändras första gången. Övriga tabellers rader skrivs en gång, eller ersätts som
@@ -101,8 +104,9 @@ både kunden och etiketten ([beslut 73]).
   `@ForeignKey(name = …)` och `@OnDelete(action = CASCADE)` på barnet, medan föräldern inte har någon kollektion. På
   `@ElementCollection` sitter `@OnDelete` på kollektionen. Om Hibernate inte genererar kaskaden för kollektionstabellen,
   vilket `schema.sql` visar, modelleras `contact_channel` i stället som en entitet med `@ManyToOne` och samma
-  primärnyckel. Valet görs i C2. `enterprise_profile` har `@OneToOne(fetch = LAZY)` med `@MapsId`, så att kundens id
-  också är profilens, och profilens barn har sina FK mot profilen.
+  primärnyckel. Valet görs i C2 och gäller också `note_participant`. `enterprise_profile` har `@OneToOne(fetch = LAZY)`
+  med `@MapsId`, så att kundens id också är profilens, och profilens barn har sina FK mot profilen.
+  `note_attachment_data` har på samma sätt `@OneToOne(fetch = LAZY)` med `@MapsId` mot `note_attachment`.
 - `customer_label` har dessutom en FK till `label` med `on delete cascade`. Entiteten `CustomerLabelEntity` har en
   `@EmbeddedId` och två `@ManyToOne(fetch = LAZY)` med `@MapsId`, `@ForeignKey` och `@OnDelete(action = CASCADE)`, en
   mot kunden och en mot etiketten. Varken kunden eller etiketten har någon kollektion, så Hibernate raderar bara
@@ -422,14 +426,48 @@ Index: `idx_note_customer_id_namespace_created`.
 
 `created_by` och `modified_by` är värdet i `X-Sent-By`, utan typen, t.ex. `joe01doe` för
 `joe01doe; type=adAccount` ([§6]). `created_by` sätts när noteringen skapas och ändras aldrig, och `modified_by` sätts
-vid varje ändring.
+vid varje ändring, också när bara deltagarna ändras. En bilaga som läggs till eller raderas ändrar inte noteringens rad
+([beslut 79]).
 
 **`note_history`**: samma kolumner som `engagement_history`, med `note_id` (FK `fk_note_history_note_id`, cascade) i
-stället för `engagement_id`. `type` är `CREATED` eller `UPDATED`. `performed_by` är värdet i `X-Sent-By`, och
+stället för `engagement_id`. `type` är `CREATED`, `UPDATED`, `ATTACHMENT_ADDED` eller `ATTACHMENT_DELETED`, och för de
+två sista är `description` bilagans filnamn ([§6.1]). `performed_by` är värdet i `X-Sent-By`, och
 `performed_by_type` är typen enligt dept44:s `Identifier.Type`: `AD_ACCOUNT`, `PARTY_ID` eller `CUSTOM`. De gemensamma
 kolumnerna ligger i en `@MappedSuperclass AbstractHistoryEntity`.
 
 Index: `idx_note_history_note_id_occurred_at`.
+
+**`note_participant`**: noteringens deltagare ([beslut 78]). `@ElementCollection` på `note`, som en `Set`, modellerad
+som `contact_channel` ([§4.2]). Primärnyckeln är `(note_id, type, value)`, och en deltagare som förekommer flera gånger
+sparas en gång. `value` jämförs binärt.
+
+|  Kolumn   |             Typ             |                                  Null                                  |
+|-----------|-----------------------------|------------------------------------------------------------------------|
+| `note_id` | varchar(36)                 | nej, FK `fk_note_participant_note_id`, cascade                         |
+| `type`    | varchar(16)                 | nej. `AD_ACCOUNT`, `PARTY_ID` eller `CUSTOM`, som `performed_by_type`. |
+| `value`   | varchar(255), `utf8mb4_bin` | nej                                                                    |
+
+**`note_attachment`**: noteringens bilagor, utan innehållet ([beslut 79]). En rad ändras aldrig.
+
+|         Kolumn          |            Typ            | Null |                                        Anmärkning                                        |
+|-------------------------|---------------------------|------|------------------------------------------------------------------------------------------|
+| `id`                    | varchar(36)               | nej  | PK                                                                                       |
+| `note_id`               | varchar(36)               | nej  | FK `fk_note_attachment_note_id`, cascade                                                 |
+| `file_name`             | varchar(255)              | nej  | Filnamnet utan sökväg ([§6.1])                                                           |
+| `mime_type`             | varchar(255)              | nej  | Filens `Content-Type` vid uppladdningen, eller `application/octet-stream` när den saknas |
+| `file_size`             | bigint                    | nej  | Storleken i byte                                                                         |
+| `created`, `created_by` | datetime(6), varchar(255) | nej  | `created_by` från `X-Sent-By`                                                            |
+
+Index: `idx_note_attachment_note_id_created`.
+
+**`note_attachment_data`**: bilagans innehåll, i en egen tabell så att det bara läses när filen hämtas. Bilagans
+metadata har ingen referens till raden.
+
+|        Kolumn        |     Typ     | Null |                               Anmärkning                               |
+|----------------------|-------------|------|------------------------------------------------------------------------|
+| `note_attachment_id` | varchar(36) | nej  | PK och FK `fk_note_attachment_data_note_attachment_id`, cascade        |
+| `data`               | longblob    | nej  | `@Lob` med `columnDefinition = "longblob"`, mappad som `java.sql.Blob` |
+| `created`            | datetime(6) | nej  |                                                                        |
 
 **`label`**: etiketterna, en katalog per kommun ([§5.7], [beslut 73]). Etiketterna hör inte till någon kund och
 raderas bara via REST eller direkt i databasen.
@@ -588,4 +626,6 @@ Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Rela
 [beslut 73]: 00-beslutslogg.md#beslut-73-etiketter-finns-i-en-katalog-som-kunden-pekar-på
 [beslut 75]: 00-beslutslogg.md#beslut-75-engagemangets-roller-lagras-i-en-egen-tabell
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
+[beslut 78]: 00-beslutslogg.md#beslut-78-en-noterings-deltagare-anges-med-typ-och-värde
+[beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 

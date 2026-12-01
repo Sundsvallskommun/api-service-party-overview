@@ -23,12 +23,13 @@ Del av [arkitekturen för party-overview](README.md).
    någon kund. Kundens referenser till dem i `customer_label` raderas med kunden och med etiketten
    ([§5.7]).
 5. **Spårbarhet.** Varje tabell har `created`, och de tabeller vars rader ändras har också `modified`, så att kandidater
-   för gallring kan väljas ut. Undantagen är kanaltabellerna, vars rader raderas med sin förälder, och ramverkens
-   tabeller ([beslut 77]). Noteringar och kontaktpersoner från REST har `created_by`/`modified_by`, och partsroller,
-   etiketter och kundens etiketter `created_by`. För andra ändringar via REST står anroparen i den tekniska loggens
-   `performed_by`. Varje ändring av en kund, dess engagemang eller dess noteringar, vare sig den kom via meddelande,
-   REST, ändringskön eller ett schemalagt jobb, syns i den tekniska loggen med id:t på meddelandet eller anropet bakom
-   den ([beslut 47]). Noteringar har dessutom en egen historik.
+   för gallring kan väljas ut. Undantagen är kanaltabellerna och noteringarnas deltagare, vars rader raderas med sin
+   förälder, och ramverkens tabeller ([beslut 77]). Noteringar och kontaktpersoner från REST har
+   `created_by`/`modified_by`, och noteringarnas bilagor, partsroller, etiketter och kundens etiketter `created_by`.
+   För andra ändringar via REST står anroparen i den tekniska loggens `performed_by`. Varje ändring av en kund, dess
+   engagemang eller dess noteringar, vare sig den kom via meddelande, REST, ändringskön eller ett schemalagt jobb, syns
+   i den tekniska loggen med id:t på meddelandet eller anropet bakom den ([beslut 47]). Noteringar har dessutom en egen
+   historik.
 6. **Skyddad identitet syns alltid.** Uppgifterna om en kund eller kontaktperson med skyddade personuppgifter sparas,
    och skyddsnivån visas i varje svar och varje sökträff, så att konsumenten kan pröva ett utlämnande ([§5.4]).
 7. **Ingen över-engineering.** Det finns en lyssnarklass för källornas köer (med en container per kö) och en för

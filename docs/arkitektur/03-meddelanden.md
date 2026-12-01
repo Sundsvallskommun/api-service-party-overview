@@ -368,10 +368,10 @@ för att kundens sista engagemang gör det.
 - En radering via REST låser först kundens rader i `source_object` för `CUSTOMER` och sedan kunden, i samma ordning som
   meddelandeflödet ([§3.3]).
 - När en notering eller en kontaktperson skapas via REST låses kunden först med IODKU och `FOR UPDATE`. När en notering
-  eller kontaktperson ändras eller raderas, och när kunden får eller förlorar en etikett, låses kunden bara med
-  `FOR UPDATE`, och saknas kunden blir svaret 404, så att en raderad kund inte skapas på nytt. Transaktionen körs med
-  READ COMMITTED, som i [§3.3]. Annars kan ett meddelande hinna ge kunden ett engagemang som kontrollen inte ser, eller
-  radera kunden medan en ny notering väntar på sin FK-kontroll.
+  eller kontaktperson ändras eller raderas, när en notering får eller förlorar en bilaga och när kunden får eller
+  förlorar en etikett, låses kunden bara med `FOR UPDATE`, och saknas kunden blir svaret 404, så att en raderad kund
+  inte skapas på nytt. Transaktionen körs med READ COMMITTED, som i [§3.3]. Annars kan ett meddelande hinna ge kunden
+  ett engagemang som kontrollen inte ser, eller radera kunden medan en ny notering väntar på sin FK-kontroll.
 - REST-anropen som skriver och den nattliga kontrollens transaktioner görs om, högst tre gånger, vid deadlock eller lock
   timeout (`PessimisticLockingFailureException`). Omförsöket görs utanför transaktionen, så att hela transaktionen körs
   om. Startern gör om meddelanden ([§3.7]).

@@ -30,9 +30,12 @@ Ett meddelande kan ge flera rader per kund, t.ex. `ENGAGEMENT_REMOVED` följt av
 | `NOTE_CREATED`            | En notering skapades via REST ([§6.1]). Raden har noteringens id i `object_id` och anroparen i `performed_by`.                                                                                                                                                                           |
 | `NOTE_UPDATED`            | En notering ändrades via REST. Raden har noteringens id i `object_id` och anroparen i `performed_by`.                                                                                                                                                                                    |
 | `NOTE_DELETED`            | En notering raderades via REST. Raden har noteringens id i `object_id` och anroparen i `performed_by`.                                                                                                                                                                                   |
+| `NOTE_ATTACHMENT_ADDED`   | En notering fick en bilaga via REST ([beslut 79]). Raden har bilagans id i `object_id` och anroparen i `performed_by`.                                                                                                                                                                   |
+| `NOTE_ATTACHMENT_DELETED` | En bilaga raderades via REST. Raden har bilagans id i `object_id` och anroparen i `performed_by`.                                                                                                                                                                                        |
 
-Noteringens ämne och text loggas aldrig. En notering som raderas med kunden ger ingen egen rad, eftersom
-`CUSTOMER_DELETED` täcker den.
+Noteringens ämne, text och deltagare loggas aldrig, och inte heller en bilagas filnamn eller innehåll. En notering som
+raderas med kunden ger ingen egen rad, eftersom `CUSTOMER_DELETED` täcker den, och en bilaga som raderas med sin
+notering eller kund ger ingen egen rad.
 
 Ändringar i `registry_person` loggas inte, eftersom raden inte hör till någon kund. En kunds egen nivå loggas som
 `PROTECTION_CHANGED`.
@@ -89,4 +92,5 @@ Inget annat gallras efter en lagringstid:
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
 [§6.1]: 06-rest-api.md#61-endpoints
 [beslut 29]: 00-beslutslogg.md#beslut-29-den-tekniska-loggen-raderas-inte-automatiskt-vid-gdpr-radering
+[beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 

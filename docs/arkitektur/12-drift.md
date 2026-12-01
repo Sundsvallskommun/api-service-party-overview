@@ -25,7 +25,12 @@ integration:
     url: …
 logbook:
   excluded:
-    paths: "**/guid,**/engagements/organization/*" # LegalEntitys anrop med organisationsnumret i URL:en (§7.1, §7.2)
+    # LegalEntitys anrop med organisationsnumret i URL:en (§7.1, §7.2) och noteringarnas bilagor (§6.1)
+    paths: "**/guid,**/engagements/organization/*,**/attachments,**/attachments/*"
+note-attachment:
+  max-per-note: 10
+  memory-budget: 200MB           # filer i minnet samtidigt, vid uppladdning och nedladdning (§6.1)
+  memory-wait: PT5S
 technical-log:
   retention: P5Y                 # gallring (§8.2), bestäms med arkivfunktionen och dataskyddsombudet
   delete-batch-size: 1000
@@ -71,6 +76,10 @@ spring:
     web:
       pageable:
         max-page-size: 100
+  servlet:
+    multipart:
+      max-file-size: 50MB        # bilagor (beslut 79)
+      max-request-size: 51MB
   jpa:
     properties:
       hibernate:
@@ -132,6 +141,14 @@ resilience4j:
   UUID:n i loggradernas meddelanden, payload-loggen inräknad, men inte i stacktraces. Därför får inga undantag ha
   personuppgifter i sina meddelanden ([§7.1]). Meddelande-id och request-id är också UUID:n och maskeras i
   loggraderna, men de finns omaskerade i den tekniska loggen.
+- Noteringarnas bilagor är högst 50 MB och lagras i MariaDB ([beslut 79]):
+  - `max_allowed_packet` i party-overviews databas är minst 128 MB i varje miljö. Förvalet är 16 MB. Drivrutinen kan
+    skicka filen som text, och då kan den bli upp till dubbelt så stor ([§13.2]).
+  - Filen ligger i minnet när den skrivs och läses. `note-attachment.memory-budget` räknar filernas storlek, och
+    heapen dimensioneras för dubbla budgeten utöver tjänstens övriga behov.
+  - `spring.servlet.multipart.file-size-threshold` står kvar på förvalet 0, så att en uppladdad fil skrivs till disk
+    innan den läses in.
+  - Logbook loggar inte bilagornas anrop, så varken filnamn eller innehåll hamnar i applikationsloggen.
 
 ## 12.1 Larm för dead letter-köer
 
@@ -175,4 +192,5 @@ resilience4j:
 [beslut 68]: 00-beslutslogg.md#beslut-68-lyssnarna-använder-direct-containern
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [§4.3]: 04-datamodell.md#43-tabellerna
+[beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 

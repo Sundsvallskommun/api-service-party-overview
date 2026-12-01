@@ -24,6 +24,7 @@ Del av [arkitekturen för party-overview](README.md).
 | Köer och exchanges i driftkonfigurationen (T1).                                                                                                                                               | Meddelandeflödet (C11)                                                                                                                                            |
 | Ändringskön i driftkonfigurationen (T3).                                                                                                                                                      | Ändringskön (C14, C15)                                                                                                                                            |
 | Partsrollerna är satta via REST innan lyssnarna slås på ([§12]). SM:s roller och Casedatas övriga roller i `SBK_MEX` klassas utifrån produktionens data, tillsammans med verksamheterna (T5). | Meddelandeflödet (C11). Utan rollerna blir ingen part kund.                                                                                                       |
+| `max_allowed_packet` är minst 128 MB i party-overviews databas i varje miljö ([§12]).                                                                                                         | Noteringarnas bilagor (C20). Med förvalet, 16 MB, kan större filer inte sparas.                                                                                   |
 
 ## 13.3 Risker
 
@@ -156,6 +157,19 @@ Del av [arkitekturen för party-overview](README.md).
 
   **Hantering:** Åtkomsten till klustret och dess snapshots begränsas som för databasen. En raderad kund tas bort ur
   indexet via kön. Loggar innehåller bara antal och `customer.id`.
+
+- Noteringarnas bilagor kontrolleras inte mot skadlig kod, och alla filtyper tas emot ([beslut 79]).
+
+  **Hantering:** Accepteras. API:t lämnar bara ut en bilaga som nedladdning, med `Content-Disposition: attachment` och
+  `X-Content-Type-Options: nosniff`, så webbläsaren visar eller kör den aldrig ([§6.1]). Den som öppnar filen behandlar
+  den som en fil från en okänd avsändare. Krävs en kontroll läggs den till innan filen sparas.
+
+- Bilagorna gör databasen och dess säkerhetskopior större. En notering kan ha tio filer på 50 MB. Filerna ligger i
+  minnet medan de skrivs och läses, och kunden är låst medan en fil skrivs, så ett meddelande om samma kund väntar så
+  länge.
+
+  **Hantering:** Taket per notering och minnesbudgeten ([§12]). Bilagorna har `created` och kan gallras när reglerna
+  finns ([beslut 77], [§13.1]). Databasens storlek följs i driften.
 
 - Sökningen är tom medan reindexering pågår.
 
@@ -382,4 +396,6 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 59]: 00-beslutslogg.md#beslut-59-ändringskön-uppdaterar-företagsprofilen-och-kontrollerar-personers-skydd
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
+[§13.1]: #131-öppna-frågor
+[beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 

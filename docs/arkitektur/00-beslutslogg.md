@@ -1078,7 +1078,8 @@ och gör kanaler av köer i stället för av routing keys. Med tjänstens versio
 
 Varje tabell i party-overview har `created`, och de tabeller vars rader ändras har också `modified`, så att kandidater
 för gallring kan väljas ut när reglerna för gallringen finns ([§4.2], [§13.1]). Undantagen är kanaltabellerna
-`contact_channel` och `contact_setting_channel`, och ramverkens `shedlock` och `flyway_schema_history`.
+`contact_channel` och `contact_setting_channel`, noteringarnas deltagare i `note_participant` och ramverkens `shedlock`
+och `flyway_schema_history`.
 
 - `created` är när party-overview skrev raden, och `modified` när party-overview senast ändrade den. `modified` är
   null tills raden ändras. Källornas egna tider står i `source_created` och `source_modified`, där de finns.
@@ -1093,15 +1094,52 @@ för gallring kan väljas ut när reglerna för gallringen finns ([§4.2], [§13
 
 - `modified` också i tabeller vars rader aldrig ändras.
 - Att sätta `modified` redan när raden skapas.
-- Tidsstämplar också i kanaltabellerna.
+- Tidsstämplar också i kanaltabellerna och i `note_participant`.
 - Index för gallringen redan nu.
 
 **Skäl:** Med `created` i alla tabeller kan gallringen välja rader på ålder utan att schemat ändras. Den väljer på
 `modified`, och på `created` där `modified` är null eller saknas. I en tabell vars rader aldrig ändras skulle `modified`
 alltid vara null och inte användas. Ett null i `modified` visar att raden aldrig har ändrats. En kanal gallras aldrig
 för sig, utan raderas med sin förälder, som har tidsstämplarna. Kanalerna är element i en `Set`, och Hibernate bygger
-kollektionstabellens primärnyckel av elementets kolumner, så en tidsstämpel i elementet skulle ändra nyckeln. Ett index
-kostar vid varje skrivning, och gallringens frågor är inte kända än.
+kollektionstabellens primärnyckel av elementets kolumner, så en tidsstämpel i elementet skulle ändra nyckeln. Detsamma
+gäller noteringens deltagare. Ett index kostar vid varje skrivning, och gallringens frågor är inte kända än.
+
+## Beslut 78: En noterings deltagare anges med typ och värde
+
+En notering har en lista med deltagare. En deltagare anges med typ och värde, som anroparen i `X-Sent-By`: `adAccount`
+för en handläggare, `partyId` för en person eller ett företag och `custom` för övriga, med fritext som värde ([§6.1]).
+party-overview lagrar inga namn på deltagarna. Den som visar noteringen slår upp dem.
+
+**Valdes bort:**
+
+- Deltagare som fritext.
+- Ett namn för varje deltagare, med en valfri identifierare.
+
+**Skäl:** Typ och värde har samma form som dept44:s `Identifier` och deltagarna i SupportManagements konversationer. En
+handläggare eller en part pekas ut entydigt, och den som saknar AD-konto och partyId kan ändå anges med `custom`. Ett
+lagrat namn blir inaktuellt när namnet ändras, och för en person med skyddad identitet skulle party-overview lagra
+namnet utan att skyddsnivån syns intill det.
+
+## Beslut 79: Noteringarnas bilagor lagras i databasen
+
+En notering kan ha bilagor. Filerna lagras i MariaDB, med metadatan i `note_attachment` och innehållet i
+`note_attachment_data` ([§4.3]). En fil är högst 50 MB, och en notering har högst tio bilagor. Alla filtyper tas emot,
+och en bilaga lämnas bara ut som nedladdning ([§6.1]). En bilaga ändras aldrig, utan läggs till och raderas. Det ändrar
+varken noteringens version eller dess `modified`.
+
+**Valdes bort:**
+
+- Extern objektlagring, t.ex. S3.
+- En gräns på 10 MB per fil, under MariaDB:s förval för `max_allowed_packet`.
+- En lista med tillåtna filtyper.
+- Att en ny eller raderad bilaga ger noteringen en ny version och kräver `If-Match`.
+
+**Skäl:** I databasen raderas filerna med noteringen och kunden av samma kaskad som allt annat, också vid en radering
+direkt i databasen ([§2]), och ingen ny infrastruktur behövs. SupportManagement lagrar bilagor på samma sätt och har
+samma gräns på 50 MB. Gränsen kräver att `max_allowed_packet` höjs och att minnet för filerna begränsas ([§12]). En
+lista med filtyper kräver en kontroll av innehållet med ett nytt beroende, och en fil som bara lämnas ut som nedladdning
+visas inte direkt i webbläsaren. Två handläggare som lägger till var sin bilaga krockar inte med varandra eller med en
+ändring av texten, så en bilaga behöver ingen version.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
@@ -1164,4 +1202,5 @@ kostar vid varje skrivning, och gallringens frågor är inte kända än.
 [§8.1]: 08-teknisk-logg.md#81-utfall-i-den-tekniska-loggen
 [§3.4]: 03-meddelanden.md#34-versionsmatrisen
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
+[§2]: 02-principer.md
 

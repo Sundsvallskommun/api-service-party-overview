@@ -53,6 +53,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 | 32   | C18 | SNI-kodernas sökväg                                  | C2, C3, C5, C7, F3       |
 | 33   | C19 | Etiketter                                            | C2, C5, C7, C9, C12, C13 |
 | 34   | T5  | Klassning av partsrollerna                           | —                        |
+| 35   | C20 | Bilagor på noteringar                                | C2, C8                   |
 
 ## C1 — Projektgrund
 
@@ -65,7 +66,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - Lägg in `application.yml` och profilerna enligt [§12], utom källan `CONTACT_SETTINGS`, som C17 lägger till, och
   `SourceProperties` (`integration.sources`, `@Validated`), som C4 och C11 använder.
 - `SentBy`, som hämtar anroparen ur dept44:s `Identifier` och ger 400 enligt [§6] när `X-Sent-By` saknas, inte går att
-  tolka eller har ett värde över 255 tecken. C4, C8, C9, C12, C16 och C19 använder den.
+  tolka eller har ett värde över 255 tecken. C4, C8, C9, C12, C16, C19 och C20 använder den.
 - README skrivs om efter detta dokument.
 
 **Acceptans:**
@@ -89,13 +90,14 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - En ny `V1_0__create_tables.sql` med alla tabeller i [§4.3], inklusive `shedlock`.
 - Entiteter för alla tabeller i [§4.3], med mappning, index och FK, så att `schema.sql` kan genereras från dem. Det
   gäller också kolumnerna i `contact` som bara kontaktpersonerna från REST använder, och `contact_setting`,
-  `sni_classification`, `label` och `customer_label`, vars frågor och flöden läggs till i C16, C17, C18 och C19.
-  Dessutom `AbstractHistoryEntity`, adressens `@Embeddable` och enums.
+  `sni_classification`, `label`, `customer_label`, `note_attachment` och `note_attachment_data`, vars frågor och
+  flöden läggs till i C16, C17, C18, C19 och C20. Dessutom `AbstractHistoryEntity`, adressens `@Embeddable` och enums.
 - Repositories med grundfrågorna: IODKU och låsning av `source_object` och `customer`, och markeringen i
   `search_index_queue` ([§6.2]). Frågorna för ett visst flöde läggs till i uppgiften som bygger flödet.
-- Valet av modell för `contact_channel` ([§4.2]), med primärnyckeln `(contact_id, type, value)` i båda fallen.
+- Valet av modell för `contact_channel` ([§4.2]), med primärnyckeln `(contact_id, type, value)` i båda fallen. Samma
+  modell används för `note_participant`, med primärnyckeln `(note_id, type, value)`.
 - `DeadlockRetry`, som gör om en hel transaktion högst tre gånger vid `PessimisticLockingFailureException`, utanför
-  transaktionen ([§3.6]). C4, C8, C9, C10, C16 och C19 använder den.
+  transaktionen ([§3.6]). C4, C8, C9, C10, C16, C19 och C20 använder den.
 - `schema.sql`, `truncate.sql`, `CascadeIT` och `SchemaParityIT`.
 
 **Acceptans:**
@@ -105,14 +107,16 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - `SchemaVerificationTest` och `SchemaParityIT` är gröna. Om ett index tas bort i bara den ena källan blir
   `SchemaParityIT` röd. Det provas manuellt en gång.
 - `CascadeIT`: `DELETE FROM customer WHERE id = ?` lämnar noll rader i `customer_address`, `engagement`,
-  `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `note`, `note_history`, `asserted_protection`,
-  `enterprise_profile`, `enterprise_workplace`, `enterprise_workplace_address`, `enterprise_workplace_sni_code`,
-  `enterprise_proceeding` och `customer_label` för kunden. Raderna i `technical_log`, `source_object`,
+  `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `note`, `note_history`, `note_participant`,
+  `note_attachment`, `note_attachment_data`, `asserted_protection`, `enterprise_profile`, `enterprise_workplace`,
+  `enterprise_workplace_address`, `enterprise_workplace_sni_code`, `enterprise_proceeding` och `customer_label` för
+  kunden. Raderna i `technical_log`, `source_object`,
   `search_index_queue`, `registry_person`, `contact_setting`, `sni_classification` och `label` finns kvar, och likaså
   kundens kontaktrader hos andra kunder (`party_id`).
 - `CascadeIT`: `DELETE FROM label WHERE id = ?` lämnar noll rader i `customer_label` för etiketten, och kunderna finns
   kvar.
-- Varje tabell utom kanaltabellerna, `shedlock` och `flyway_schema_history` har `created` som `datetime(6) not null`.
+- Varje tabell utom kanaltabellerna, `note_participant`, `shedlock` och `flyway_schema_history` har `created` som
+  `datetime(6) not null`.
   Tabellerna som [§4.2] räknar upp har också `modified` som `datetime(6)` som får vara null, och övriga har ingen
   `modified` ([beslut 77]). `SchemaParityIT` läser det i `information_schema` och blir röd för en tabell som saknar en
   kolumn den ska ha, har en `modified` den inte ska ha eller har fel typ eller nullbarhet.
@@ -124,8 +128,10 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   med en `CannotAcquireLockException` i första försöket.
 - Adressens `@Embeddable` har nullbara kolumner, och `address_type` är `not null` i `customer_address` och
   `enterprise_workplace_address` via `@AttributeOverride`. `text`-kolumnerna har `columnDefinition = "text"` ([§4.2]).
-- `value` i de tre kanaltabellerna har kollationen `utf8mb4_bin`, både i Flyway och i `schema.sql`. Ett
-  repository-test sparar `Anna@x.se` och `anna@x.se` som två kanaler på samma kontaktrad utan undantag ([§4.2]).
+- `value` i de tre kanaltabellerna och i `note_participant` har kollationen `utf8mb4_bin`, både i Flyway och i
+  `schema.sql`. Ett repository-test sparar `Anna@x.se` och `anna@x.se` som två kanaler på samma kontaktrad utan
+  undantag ([§4.2]).
+- `data` i `note_attachment_data` är `longblob`, både i Flyway och i `schema.sql` ([§4.3]).
 
 ## C3 — Integrationer mot Citizen och LegalEntity
 
@@ -465,6 +471,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 **Bygg:**
 
 - `NoteResource`, `NoteService` och `note_history`.
+- Noteringens deltagare i `note_participant` ([beslut 78]).
 - Att en notering skapar kunden enligt [§7.2].
 - Varje skrivning av en notering låser kunden först och körs med READ COMMITTED ([§3.6]), med `DeadlockRetry` från C2.
 
@@ -485,6 +492,14 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - Samtidighetstest: två `PATCH` med samma version ger en lyckad ändring och en 412, aldrig 500.
 - `PATCH` med `subject: null` lämnar ämnet orört, och `subject: ""` tömmer det. `body: null` lämnar texten orörd, och
   en tom `body` ger 400.
+- `POST` med `participants[]` sparar deltagarna, och noteringen returneras med dem sorterade på `type` och sedan
+  `value`. En deltagare som står två gånger sparas en gång, och `POST` utan `participants[]` ger en tom lista
+  ([§6.1]). Deltagarna för en sida noteringar läses med en fråga, vilket syns i Hibernates statistik.
+- `PATCH` med en lista ersätter alla deltagare, också med en tom lista, och `participants: null` lämnar dem orörda. En
+  `PATCH` med bara deltagare ger en ny version, sätter `modified` och `modified_by` och skriver `UPDATED` till
+  historiken.
+- En okänd `type`, `adaccount` med fel skiftläge, ett värde som är tomt eller längre än 255 tecken efter trimning, ett
+  `partyId` som inte är ett UUID och 51 deltagare ger 400, och ingenting sparas.
 - Noteringens historik sorteras förvalt på `occurredAt,desc` ([§6.1]).
 - `POST`, `PATCH` och `DELETE` utan `X-Sent-By`, med en header utan `type=` och med ett värde över 255 tecken ger 400,
   och ingenting sparas ([§6]).
@@ -504,8 +519,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - En saknad eller tom `body`, `subject` över 255 tecken och `body` över 10 000 tecken ger 400.
 
 - Att skapa, ändra eller radera en notering loggas som `NOTE_CREATED`, `NOTE_UPDATED` eller `NOTE_DELETED`, med
-  noteringens id i `object_id` och anroparen i `performed_by`, och markerar kunden i `search_index_queue`. Ämnet och
-  texten finns aldrig i loggen ([§8.1]).
+  noteringens id i `object_id` och anroparen i `performed_by`, och markerar kunden i `search_index_queue`. Ämnet,
+  texten och deltagarna finns aldrig i loggen ([§8.1]).
 
 - Om ett meddelande skapar kunden samtidigt blir det en kund och inget fel. Om ett meddelande raderar kunden medan en
   notering skapas blir det inget FK-fel, eftersom kunden är låst.
@@ -1359,6 +1374,53 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - Listan har för varje källa den kropp som skickas till `PUT /{municipalityId}/party-roles/{source}` vid
   driftsättningen ([§6.1]).
 
+## C20 — Bilagor på noteringar
+
+**Bygg:**
+
+- `NoteAttachmentResource` med `POST`, `GET` och `DELETE` under
+  `/{municipalityId}/customers/{partyId}/notes/{noteId}/attachments`, och `NoteAttachmentService`, enligt [§6.1] och
+  [beslut 79]. Entiteterna och tabellerna finns redan från C2 ([§4.3]).
+- `attachments[]` i `Note` och modellen `NoteAttachment` ([§6.1]).
+- Minnesbudgeten för filer, `note-attachment` och `spring.servlet.multipart` i `application.yml` och bilagornas
+  sökvägar i `logbook.excluded.paths`, enligt [§12].
+- Utfallen `NOTE_ATTACHMENT_ADDED` och `NOTE_ATTACHMENT_DELETED` i den tekniska loggen ([§8.1]), och
+  `ATTACHMENT_ADDED` och `ATTACHMENT_DELETED` i noteringens historik ([§4.3]).
+- Varje skrivning låser kunden först och körs med READ COMMITTED ([§3.6]), med `DeadlockRetry` från C2.
+- IT-databasen startas med samma `max_allowed_packet` som driften, 128 MB ([§12]).
+
+**Acceptans:**
+
+- `POST` med en fil ger 201 med Location och sparar filnamnet, typen, storleken, `created` och `created_by`. `GET` på
+  Location ger samma byte, med den sparade typen som `Content-Type`, med `Content-Length`, med
+  `Content-Disposition: attachment` och filnamnet och med `X-Content-Type-Options: nosniff`. Ett filnamn med å, ä och ö
+  kommer tillbaka oförändrat via `filename*` ([§6.1]).
+- Noteringen, både för sig och i listan, har `attachments[]` med `id`, `fileName`, `mimeType`, `fileSize`, `created`
+  och `createdBy`, sorterad på `created`. Bilagorna för en sida noteringar läses med en fråga, och ingen av dem läser
+  `note_attachment_data`, vilket syns i Hibernates statistik.
+- I `NoteAttachmentIT`, mot Flyway och MariaDB, går en fil på 50 MB som bara består av nollbyte att lägga till och
+  hämta oförändrad. En fil på 50 MB och en byte ger 413, och ingenting sparas.
+- En del utan `Content-Type` sparas som `application/octet-stream`. Filnamnen `C:\temp\a.pdf` och `../a.pdf` sparas som
+  `a.pdf`. En tom fil, en del utan filnamn, ett namn över 255 tecken och ett namn med ett kontrolltecken ger 400.
+- Den elfte bilagan på en notering ger 400, och ingenting sparas. Två samtidiga uppladdningar till en notering med nio
+  bilagor ger en bilaga och en 400. Det testas med två transaktioner och en latch.
+- Att lägga till eller radera en bilaga kräver ingen `If-Match` och ändrar inte noteringens `version`, `modified` eller
+  `modified_by` ([beslut 79]).
+- Historiken får `ATTACHMENT_ADDED` och `ATTACHMENT_DELETED` med filnamnet som `description` och `performed_by` från
+  `X-Sent-By`. Den tekniska loggen får `NOTE_ATTACHMENT_ADDED` och `NOTE_ATTACHMENT_DELETED` med bilagans id i
+  `object_id`, men aldrig filnamnet ([§8.1]). Kunden markeras inte i `search_index_queue`.
+- `GET` och `DELETE` på en bilaga som inte tillhör noteringen i sökvägen, eller på en notering som inte tillhör kunden,
+  ger 404. `POST` på en notering eller kund som inte finns ger 404, och varken kund, notering eller bilaga skapas.
+- `DELETE` på bilagan tar bort dess rader i `note_attachment` och `note_attachment_data`. `DELETE` på noteringen och en
+  kundradering tar bort noteringens bilagor med innehåll, utan egna rader i den tekniska loggen.
+- När minnesbudgeten inte räcker inom `note-attachment.memory-wait` ger `POST` och `GET` 503 med `Retry-After`, och
+  kunden har inte låsts. Budgeten släpps också när skrivningen eller läsningen faller. Enhetstest med en budget som är
+  mindre än filen.
+- `POST` och `DELETE` utan `X-Sent-By` ger 400, och ingenting sparas ([§6]).
+- Inget filnamn och inget innehåll finns i någon rad i applikationsloggen, varken från Logbook eller från tjänsten.
+- `openapi.yaml` beskriver `multipart/form-data` med delen `file`, svaret från `GET` med `Content-Disposition`,
+  `NoteAttachment` och `attachments[]`.
+
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.2]: 03-meddelanden.md#32-topologi
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
@@ -1417,4 +1479,6 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 [§2]: 02-principer.md
 [beslut 70]: 00-beslutslogg.md#beslut-70-ett-företags-funktionärer-blir-kontaktpersoner
+[beslut 78]: 00-beslutslogg.md#beslut-78-en-noterings-deltagare-anges-med-typ-och-värde
+[beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 
