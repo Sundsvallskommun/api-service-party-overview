@@ -44,7 +44,7 @@ class PartyAssetsListenerTest {
 
 		listener.receive(event, MESSAGE_ID);
 
-		verify(eventServiceMock).handle(toObjectChange(MESSAGE_ID, event).orElseThrow());
+		verify(eventServiceMock).applyChange(toObjectChange(MESSAGE_ID, event).orElseThrow());
 		verifyNoMoreInteractions(eventServiceMock);
 	}
 
@@ -62,7 +62,7 @@ class PartyAssetsListenerTest {
 	@MethodSource("collisions")
 	void receiveRequeuesACollision(final RuntimeException collision) {
 		final var event = assetEvent(EventType.UPDATED, 1);
-		doThrow(collision).when(eventServiceMock).handle(any());
+		doThrow(collision).when(eventServiceMock).applyChange(any());
 
 		assertThatExceptionOfType(ImmediateRequeueAmqpException.class)
 			.isThrownBy(() -> listener.receive(event, MESSAGE_ID))
@@ -74,7 +74,7 @@ class PartyAssetsListenerTest {
 	@MethodSource("otherFailures")
 	void receiveLeavesAnyOtherFailureToTheStarter(final RuntimeException failure) {
 		final var event = assetEvent(EventType.UPDATED, 1);
-		doThrow(failure).when(eventServiceMock).handle(any());
+		doThrow(failure).when(eventServiceMock).applyChange(any());
 
 		assertThatExceptionOfType(RuntimeException.class)
 			.isThrownBy(() -> listener.receive(event, MESSAGE_ID))

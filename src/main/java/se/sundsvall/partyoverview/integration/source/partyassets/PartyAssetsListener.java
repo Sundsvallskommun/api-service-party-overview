@@ -36,7 +36,7 @@ class PartyAssetsListener {
 
 	private void handle(final ObjectChange change) {
 		try {
-			eventService.handle(change);
+			eventService.applyChange(change);
 		} catch (final RuntimeException e) {
 			if (isCollision(e)) {
 				throw new ImmediateRequeueAmqpException(COLLISION.formatted(change.eventId()), e);

@@ -163,7 +163,7 @@ class PartyOverviewIT extends AbstractAppTest {
 	private void handleEvents(final String testName) throws IOException {
 		final var file = new ClassPathResource("PartyOverviewIT/__files/%s/events.json".formatted(testName));
 		for (final var delivery : jsonMapper.readValue(file.getInputStream(), Delivery[].class)) {
-			toObjectChange(delivery.messageId(), delivery.event()).ifPresent(eventService::handle);
+			toObjectChange(delivery.messageId(), delivery.event()).ifPresent(eventService::applyChange);
 		}
 	}
 

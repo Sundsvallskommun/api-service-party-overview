@@ -2,6 +2,7 @@ package se.sundsvall.partyoverview.service;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,6 +14,7 @@ import se.sundsvall.partyoverview.integration.db.AssetRepository;
 import se.sundsvall.partyoverview.integration.db.EventRepository;
 import se.sundsvall.partyoverview.integration.db.model.AssetEntity;
 import se.sundsvall.partyoverview.integration.db.model.EventEntity;
+import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.service.model.AssetData;
 import se.sundsvall.partyoverview.service.model.ObjectChange;
 import tools.jackson.databind.json.JsonMapper;
@@ -51,10 +53,10 @@ public class EventService {
 	}
 
 	@Transactional
-	public void handle(@Valid final ObjectChange change) {
+	public void applyChange(@Valid final ObjectChange change) {
 		if (change.operation() == DELETE) {
-			switch (change.objectType()) {
-				case ASSET -> deleteAsset(change);
+			if (Objects.requireNonNull(change.objectType()) == ObjectType.ASSET) {
+				deleteAsset(change);
 			}
 			return;
 		}

@@ -50,7 +50,7 @@ class EventServiceValidationTest {
 
 	@Test
 	void handleValidChange() {
-		service.handle(assetChange(UPSERT, 1));
+		service.applyChange(assetChange(UPSERT, 1));
 
 		verify(assetRepositoryMock).findByMunicipalityIdAndSourceAndSourceId(MUNICIPALITY_ID, SOURCE, SOURCE_ID);
 	}
@@ -59,10 +59,10 @@ class EventServiceValidationTest {
 	@MethodSource("invalidChanges")
 	void handleInvalidChange(final String field, final ObjectChange change, final String message) {
 		assertThatExceptionOfType(ConstraintViolationException.class)
-			.isThrownBy(() -> service.handle(change))
+			.isThrownBy(() -> service.applyChange(change))
 			.satisfies(exception -> assertThat(exception.getConstraintViolations())
 				.extracting(violation -> violation.getPropertyPath().toString(), ConstraintViolation::getMessage)
-				.containsExactly(tuple("handle.change." + field, message)));
+				.containsExactly(tuple("applyChange.change." + field, message)));
 
 		verifyNoInteractions(eventRepositoryMock, assetRepositoryMock);
 	}

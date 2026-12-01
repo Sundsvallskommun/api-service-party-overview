@@ -73,7 +73,7 @@ class EventServiceTest {
 		whenAssetIs(null);
 		whenHistoryHolds(change, null);
 
-		service.handle(change);
+		service.applyChange(change);
 
 		verifyHistoryIsSaved(change);
 		assertThat(eventEntityCaptor.getValue().getId()).isNull();
@@ -91,7 +91,7 @@ class EventServiceTest {
 		whenAssetIs(AssetEntity.create().withId(ASSET_ENTITY_ID).withVersion(2L).withDeleted(false));
 		whenHistoryHolds(change, null);
 
-		service.handle(change);
+		service.applyChange(change);
 
 		verifyHistoryIsSaved(change);
 		verify(assetRepositoryMock).save(assetEntityCaptor.capture());
@@ -105,7 +105,7 @@ class EventServiceTest {
 		whenAssetIs(AssetEntity.create().withId(ASSET_ENTITY_ID).withVersion(3L).withDeleted(false).withTitle("wrongly translated title"));
 		whenHistoryHolds(change, EventEntity.create().withId(EVENT_ENTITY_ID).withPayload("{\"title\":\"wrongly translated title\"}"));
 
-		service.handle(change);
+		service.applyChange(change);
 
 		verifyHistoryIsSaved(change);
 		assertThat(eventEntityCaptor.getValue().getId()).isEqualTo(EVENT_ENTITY_ID);
@@ -122,7 +122,7 @@ class EventServiceTest {
 		whenAssetIs(AssetEntity.create().withId(ASSET_ENTITY_ID).withVersion(4L).withDeleted(false));
 		whenHistoryHolds(change, null);
 
-		service.handle(change);
+		service.applyChange(change);
 
 		verifyHistoryIsSaved(change);
 	}
@@ -132,7 +132,7 @@ class EventServiceTest {
 		final var change = assetChange(UPSERT, 5);
 		whenAssetIs(AssetEntity.create().withId(ASSET_ENTITY_ID).withVersion(4L).withDeleted(true));
 
-		service.handle(change);
+		service.applyChange(change);
 
 		verifyAssetIsLookedUp();
 	}
@@ -142,7 +142,7 @@ class EventServiceTest {
 		final var change = withoutData(assetChange(UPSERT, 1));
 
 		assertThatExceptionOfType(ThrowableProblem.class)
-			.isThrownBy(() -> service.handle(change))
+			.isThrownBy(() -> service.applyChange(change))
 			.satisfies(problem -> {
 				assertThat(problem.getStatus()).isEqualTo(BAD_REQUEST);
 				assertThat(problem.getDetail()).isEqualTo("Event %s has no data".formatted(change.eventId()));
@@ -155,7 +155,7 @@ class EventServiceTest {
 		final var change = withParties(assetChange(UPSERT, 1), parties);
 
 		assertThatExceptionOfType(ThrowableProblem.class)
-			.isThrownBy(() -> service.handle(change))
+			.isThrownBy(() -> service.applyChange(change))
 			.satisfies(problem -> {
 				assertThat(problem.getStatus()).isEqualTo(BAD_REQUEST);
 				assertThat(problem.getDetail()).isEqualTo("Event %s concerns no party".formatted(change.eventId()));
@@ -168,7 +168,7 @@ class EventServiceTest {
 		whenAssetIs(AssetEntity.create().withId(ASSET_ENTITY_ID).withVersion(3L).withDeleted(false).withTitle("title")
 			.withParties(List.of(PartyEmbeddable.create().withPartyId(PARTY_ID))));
 
-		service.handle(change);
+		service.applyChange(change);
 
 		verify(eventRepositoryMock).deleteByMunicipalityIdAndSourceAndObjectTypeAndSourceId(MUNICIPALITY_ID, SOURCE, ASSET, SOURCE_ID);
 		verify(assetRepositoryMock).save(assetEntityCaptor.capture());
@@ -185,7 +185,7 @@ class EventServiceTest {
 		final var change = withoutData(withParties(assetChange(DELETE, 2), List.of()));
 		whenAssetIs(null);
 
-		service.handle(change);
+		service.applyChange(change);
 
 		verify(eventRepositoryMock).deleteByMunicipalityIdAndSourceAndObjectTypeAndSourceId(MUNICIPALITY_ID, SOURCE, ASSET, SOURCE_ID);
 		verify(assetRepositoryMock).save(assetEntityCaptor.capture());
@@ -200,7 +200,7 @@ class EventServiceTest {
 		final var change = assetChange(DELETE, 5);
 		whenAssetIs(AssetEntity.create().withId(ASSET_ENTITY_ID).withVersion(4L).withDeleted(true));
 
-		service.handle(change);
+		service.applyChange(change);
 
 		verifyAssetIsLookedUp();
 	}
