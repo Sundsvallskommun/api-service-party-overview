@@ -1,11 +1,13 @@
 package se.sundsvall.partyoverview.api.message;
 
+import generated.se.sundsvall.partyoverview.ObjectMessage;
+import generated.se.sundsvall.partyoverview.ObjectType;
+import generated.se.sundsvall.partyoverview.Operation;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import se.sundsvall.dept44.util.ResourceUtils;
-import se.sundsvall.partyoverview.api.message.model.ObjectMessage;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.dataformat.yaml.YAMLMapper;
@@ -15,39 +17,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES;
 
 /**
- * Proves that what a source writes with the models it generates from the message contract is what party-overview
- * reads. The models in generated.se.sundsvall.partyoverview are generated from the checked-in AsyncAPI document with
- * the options the README gives the sources, and AsyncApiSpecificationIT keeps that document equal to the one the
- * service serves.
+ * The message classes are generated from party-overview-messages.yaml with the options the README gives the sources, so
+ * party-overview and the sources read and write messages with the same classes. This test catches a change of the
+ * generator options in pom.xml that changes the JSON, and a fixture that no longer sets every property.
  * <p>
- * The message sets every property, and the mapper here fails on an unknown property, so a property that one of the
- * models lacks or names differently fails the test. The service's own mapper ignores unknown properties and would hide
- * it.
- * <p>
- * After a change of the message classes this test reads the old baseline until target/asyncapi.yaml from
- * AsyncApiSpecificationIT has been copied over it.
+ * The message sets every property, and the mapper here fails on an unknown property, so a property that the classes
+ * lack or name differently fails the test. The service's own mapper ignores unknown properties and would hide it.
  */
-class ProducerModelTest {
+class MessageModelTest {
 
 	private static final JsonMapper JSON_MAPPER = JsonMapper.builder().enable(FAIL_ON_UNKNOWN_PROPERTIES).build();
 	private static final YAMLMapper YAML_MAPPER = new YAMLMapper();
 
 	@Test
-	void serviceReadsWhatProducerWrites() {
+	void fixtureRoundTripsThroughTheModels() {
 		final var message = readMessage();
 
-		final var written = JSON_MAPPER.writeValueAsString(JSON_MAPPER.treeToValue(message, generated.se.sundsvall.partyoverview.ObjectMessage.class));
-		final var read = JSON_MAPPER.readValue(written, ObjectMessage.class);
+		final var written = JSON_MAPPER.writeValueAsString(JSON_MAPPER.treeToValue(message, ObjectMessage.class));
 
 		assertThatJson(written).isEqualTo(message);
-		assertThatJson(JSON_MAPPER.writeValueAsString(read)).isEqualTo(message);
 	}
 
 	@Test
-	void producerLeavesOutPartiesItHasNotSet() {
-		final var message = new generated.se.sundsvall.partyoverview.ObjectMessage()
-			.withOperation(generated.se.sundsvall.partyoverview.Operation.UPDATE)
-			.withObjectType(generated.se.sundsvall.partyoverview.ObjectType.ERRAND)
+	void modelLeavesOutPartiesThatAreNotSet() {
+		final var message = new ObjectMessage()
+			.withOperation(Operation.UPDATE)
+			.withObjectType(ObjectType.ERRAND)
 			.withMunicipalityId("2281")
 			.withVersion(12L);
 
@@ -57,7 +52,7 @@ class ProducerModelTest {
 
 	@Test
 	void messageSetsEveryProperty() {
-		final var schemas = YAML_MAPPER.readTree(ResourceUtils.asString(new ClassPathResource("api/asyncapi.yaml"))).at("/components/schemas");
+		final var schemas = YAML_MAPPER.readTree(ResourceUtils.asString(new ClassPathResource("api/party-overview-messages.yaml"))).at("/components/schemas");
 		final var message = readMessage();
 
 		// A new object schema fails here until the message sets its properties and the test checks them

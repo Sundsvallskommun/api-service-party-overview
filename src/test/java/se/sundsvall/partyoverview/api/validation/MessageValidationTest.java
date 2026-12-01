@@ -1,7 +1,7 @@
-package se.sundsvall.partyoverview.api.message.model;
+package se.sundsvall.partyoverview.api.validation;
 
+import generated.se.sundsvall.partyoverview.ObjectMessage;
 import jakarta.validation.ConstraintViolation;
-import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -21,11 +21,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-class ObjectMessageValidationTest {
+class MessageValidationTest {
 
 	private static final JsonMapper JSON_MAPPER = new JsonMapper();
 	private static final String NOT_NULL = "must not be null";
-	private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
+	private static final Validator VALIDATOR = MessageTestValidator.create();
 
 	@Test
 	void fullMessageIsValid() {
@@ -55,7 +55,7 @@ class ObjectMessageValidationTest {
 			node.put(field, value);
 		}
 
-		assertThat(VALIDATOR.validate(toMessage(message))).extracting(ObjectMessageValidationTest::pathAndMessage).containsExactly(tuple(path, violation));
+		assertThat(VALIDATOR.validate(toMessage(message))).extracting(MessageValidationTest::pathAndMessage).containsExactly(tuple(path, violation));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -67,7 +67,7 @@ class ObjectMessageValidationTest {
 		((ArrayNode) message.at(list)).set(0, JSON_MAPPER.nullNode());
 
 		final var path = list.substring(1).replace("/0/", "[0].") + "[0].<list element>";
-		assertThat(VALIDATOR.validate(toMessage(message))).extracting(ObjectMessageValidationTest::pathAndMessage).containsExactly(tuple(path, "must not be null"));
+		assertThat(VALIDATOR.validate(toMessage(message))).extracting(MessageValidationTest::pathAndMessage).containsExactly(tuple(path, "must not be null"));
 	}
 
 	@Test
@@ -76,7 +76,7 @@ class ObjectMessageValidationTest {
 		final var addresses = (ArrayNode) message.at("/parties/0/addresses");
 		IntStream.range(0, 10).forEach(_ -> addresses.add(addresses.get(0).deepCopy()));
 
-		assertThat(VALIDATOR.validate(toMessage(message))).extracting(ObjectMessageValidationTest::pathAndMessage)
+		assertThat(VALIDATOR.validate(toMessage(message))).extracting(MessageValidationTest::pathAndMessage)
 			.containsExactly(tuple("parties[0].addresses", "size must be between 0 and 10"));
 	}
 
@@ -85,7 +85,7 @@ class ObjectMessageValidationTest {
 		final var message = readMessage();
 		((ArrayNode) message.at("/parties/0/roles")).set(0, "x".repeat(65));
 
-		assertThat(VALIDATOR.validate(toMessage(message))).extracting(ObjectMessageValidationTest::pathAndMessage)
+		assertThat(VALIDATOR.validate(toMessage(message))).extracting(MessageValidationTest::pathAndMessage)
 			.containsExactly(tuple("parties[0].roles[0].<list element>", "size must be between 0 and 64"));
 	}
 
@@ -93,9 +93,9 @@ class ObjectMessageValidationTest {
 		return Stream.of(
 			arguments("", "operation", null, "operation", NOT_NULL),
 			arguments("", "objectType", null, "objectType", NOT_NULL),
-			arguments("", "municipalityId", null, "municipalityId", "not a valid municipality ID"),
-			arguments("", "municipalityId", "1", "municipalityId", "not a valid municipality ID"),
-			arguments("", "namespace", "x", "namespace", "not a valid namespace. Must be 2-32 characters and can only contain A-Z, a-z, 0-9, - and _"),
+			arguments("", "municipalityId", null, "municipalityId", NOT_NULL),
+			arguments("", "municipalityId", "9999", "municipalityId", "not a valid municipality ID"),
+			arguments("", "namespace", "x", "namespace", "must match \"^[\\w-]{2,32}$\""),
 			arguments("", "objectId", "", "objectId", "size must be between 1 and 255"),
 			arguments("", "objectId", "x".repeat(256), "objectId", "size must be between 1 and 255"),
 			arguments("", "version", null, "version", NOT_NULL),

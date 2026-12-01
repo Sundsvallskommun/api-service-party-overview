@@ -86,21 +86,17 @@
 							</configOptions>
 						</configuration>
 					</execution>
-					<!-- The models a source generates from the message contract, for ProducerModelTest. The same options as in the README -->
+					<!-- The message contract. The sources generate their models with the same options, as the README says -->
 					<execution>
-						<id>party-overview-messages-producer-models</id>
+						<id>party-overview-messages</id>
 						<goals>
 							<goal>generate</goal>
 						</goals>
-						<phase>generate-test-sources</phase>
+						<phase>generate-sources</phase>
 						<configuration>
 							<generatorName>jsonschema2pojo</generatorName>
-							<inputSpec>${project.basedir}/src/integration-test/resources/api/asyncapi.yaml</inputSpec>
-							<targetFolder>${project.build.directory}/generated-test-sources/zenwave</targetFolder>
-							<addCompileSourceRoot>false</addCompileSourceRoot>
-							<addTestCompileSourceRoot>true</addTestCompileSourceRoot>
+							<inputSpec>${project.basedir}/src/main/resources/api/party-overview-messages.yaml</inputSpec>
 							<configOptions>
-								<testSourceFolder>src/main/java</testSourceFolder>
 								<modelPackage>generated.se.sundsvall.partyoverview</modelPackage>
 								<jsonschema2pojo.includeAdditionalProperties>false</jsonschema2pojo.includeAdditionalProperties>
 								<jsonschema2pojo.initializeCollections>false</jsonschema2pojo.initializeCollections>

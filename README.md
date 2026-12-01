@@ -26,7 +26,8 @@ applicant. The rest of the service knows nothing about the sources.
 The service keeps a copy of each source's event contract in `src/main/resources/integrations` and generates its models
 from it with the [ZenWave SDK](https://www.zenwave360.io/zenwave-sdk/) Maven plugin. The copy is the source's AsyncAPI
 document exactly as the source publishes it, so updating it means copying the file again. party-assets keeps its
-document in `src/integration-test/resources/api/asyncapi.yaml`. Fields the service does not read are ignored.
+document in `src/integration-test/resources/api/asyncapi.yaml` in its own repository. Fields the service does not read
+are ignored.
 
 |    Source    |          Exchange           |              Event contract               |                Skipped                 |
 |--------------|-----------------------------|-------------------------------------------|----------------------------------------|
@@ -53,19 +54,29 @@ that ends up there leaves personal data behind until someone moves it back.
 
 ## Message contract
 
-party-overview owns the format that every source publishes in. The records in `api/message/model` define it, with
-`ObjectMessage` as the message. The service builds an AsyncAPI 3.0 document from them and serves it at
-`/api-docs/asyncapi.yaml`. The baseline is
-[src/integration-test/resources/api/asyncapi.yaml](src/integration-test/resources/api/asyncapi.yaml).
-`MessagesAsyncApiTest` fails when the document differs from it, and `AsyncApiSpecificationIT` when the served document
-does. After a change to the records, copy `target/asyncapi.yaml`, which `MessagesAsyncApiTest` writes, over the
-baseline.
+party-overview owns the format that every source publishes in. The AsyncAPI 3.0 document
+[src/main/resources/api/party-overview-messages.yaml](src/main/resources/api/party-overview-messages.yaml) defines it,
+with `ObjectMessage` as the message, and the service serves it at `/api-docs/asyncapi.yaml`. The service generates its
+message classes from the file into `generated.se.sundsvall.partyoverview`, with the same plugin and options as the
+sources.
+
+The contract is changed in the file, and `info.version` is bumped as described under "Versioning the contract".
+`MessageContractTest` fails when an object type or an operation has no channel. A rule that a source has to follow goes
+in the description of an object or an enum, not next to a `$ref`. JSON Schema draft-07, which AsyncAPI 3.0 builds on,
+ignores the keywords next to a `$ref`, and jsonschema2pojo leaves them out of the generated classes too.
+`MessageContractTest` also fails when a `$ref` points to nothing, since jsonschema2pojo would then generate the
+property as `Object`, without its type and rules.
+
+party-overview checks more than the generated classes do. `MessageValidationConfiguration` adds the rules that the
+generated classes lack. The municipality code must exist, `activities[].type` must hold more than whitespace, no list
+may hold `null`, and a role is at most 64 characters. `@ValidObjectMessage` checks the rules that depend on another field,
+which are listed under "Publishing in the contract".
 
 The party-assets listener above still reads party-assets' own format. It moves to this contract later.
 
 ### Publishing in the contract
 
-A source copies the baseline into its own repository and generates its models from it with the ZenWave SDK Maven
+A source copies the file into its own repository and generates its models from it with the ZenWave SDK Maven
 plugin and these options:
 
 ```xml
@@ -107,8 +118,8 @@ plugin and these options:
 ```
 
 The date options give `OffsetDateTime` and `LocalDate`, and `formatTypeMapping` makes `version` a `Long`.
-`ProducerModelTest` generates the same models in this repository and checks that what they write is what party-overview
-reads.
+party-overview generates the same classes, and `MessageModelTest` checks that a message with every field set passes
+through them unchanged.
 
 `initializeCollections` must be `false`. By default jsonschema2pojo starts every list as an empty list, and the models
 then write `"parties": []` when the source forgets to set the parties. In an `UPDATE` that means the object has no
@@ -117,8 +128,8 @@ left, and nobody notices. With the option off, a list that is not set is left ou
 `parties` breaks the contract and is dead-lettered, so the alert goes off instead.
 
 The generated models carry the rule of each field, so a source can validate a message before it publishes it. They do
-not check that the municipality code exists, or that `activities[].type` holds more than whitespace. They only cover
-the body, and the source also has to:
+not check that the municipality code exists, that `activities[].type` holds more than whitespace, that no list holds
+`null`, or that a role is at most 64 characters. They only cover the body, and the source also has to:
 
 - publish with `Dept44RabbitPublisher` from dept44-starter-rabbitmq, dept44 8.2.0 or later. The starter sets
   `content-type` to `application/json` and adds `x-request-id`.
@@ -153,8 +164,8 @@ applies the rest of the message.
 
 ### Versioning the contract
 
-The contract has a version of its own, `ObjectMessage.CONTRACT_VERSION`, which is `info.version` in the document. It is
-not the service's version, so a change of the REST API does not look like a change of the contract.
+The contract has a version of its own, `info.version` in the file. It is not the service's version, so a change of
+the REST API does not look like a change of the contract.
 
 The sources adapt to the contract, so what decides the bump is whether a source that has not been updated keeps
 working:
@@ -222,7 +233,7 @@ queues.
 The OpenAPI specification is served at `/api-docs` and kept in
 [src/integration-test/resources/api/openapi.yaml](src/integration-test/resources/api/openapi.yaml). The AsyncAPI
 document of the message contract is served at `/api-docs/asyncapi.yaml` and kept in
-[src/integration-test/resources/api/asyncapi.yaml](src/integration-test/resources/api/asyncapi.yaml).
+[src/main/resources/api/party-overview-messages.yaml](src/main/resources/api/party-overview-messages.yaml).
 
 ## License
 

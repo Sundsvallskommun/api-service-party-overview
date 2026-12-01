@@ -2,13 +2,7 @@ asyncapi: 3.0.0
 info:
   title: api-partyoverview
   version: "1.0"
-  description: "The messages party-overview receives from its sources. party-overview\
-    \ owns this contract, and each source maps its own model to it. A source publishes\
-    \ on a topic exchange of its own, api-fabriken.<source>, with the routing key\
-    \ <objectType>.<operation> in lower case, e.g. errand.update. The AMQP property\
-    \ message-id is required and is a UUID, and content-type is application/json.\
-    \ The envelope follows CloudEvents 1.0 in the binary mode of the AMQP binding.\
-    \ A message that breaks the contract is dead-lettered."
+  description: "The messages party-overview receives from its sources. party-overview owns this contract, and each source maps its own model to it. A source publishes on a topic exchange of its own, api-fabriken.<source>, with the routing key <objectType>.<operation> in lower case, e.g. errand.update. The AMQP property message-id is required and is a UUID, and content-type is application/json. The envelope follows CloudEvents 1.0 in the binary mode of the AMQP binding. A message that breaks the contract is dead-lettered."
 defaultContentType: application/json
 channels:
   errandUpdate:
@@ -200,8 +194,7 @@ components:
             description: "The id of the message, the same as the AMQP property message-id"
           cloudEvents:source:
             type: string
-            description: "The source, e.g. SUPPORT_MANAGEMENT, PARTY_ASSETS, CONTRACT,\
-              \ CASE_DATA or CONTACT_SETTINGS"
+            description: "The source, e.g. SUPPORT_MANAGEMENT, PARTY_ASSETS, CONTRACT, CASE_DATA or CONTACT_SETTINGS"
           cloudEvents:type:
             type: string
             description: "The routing key, e.g. errand.update"
@@ -214,8 +207,7 @@ components:
             description: "objectId, when the message has it"
           x-request-id:
             type: string
-            description: Set by dept44-starter-rabbitmq. party-overview keeps it in
-              its technical log
+            description: Set by dept44-starter-rabbitmq. party-overview keeps it in its technical log
         required:
         - cloudEvents:specversion
         - cloudEvents:id
@@ -256,9 +248,7 @@ components:
       - type
     Address:
       type: object
-      description: "An address of a party. An address without a type in the source\
-        \ is sent as POSTAL_ADDRESS, and an address where every field is empty is\
-        \ not sent"
+      description: "An address of a party. An address without a type in the source is sent as POSTAL_ADDRESS, and an address where every field is empty is not sent"
       properties:
         type:
           $ref: "#/components/schemas/AddressType"
@@ -302,8 +292,7 @@ components:
       - type
     AddressType:
       type: string
-      description: The type of an address. The source maps its own address types to
-        these values and leaves out addresses of any other type
+      description: The type of an address. The source maps its own address types to these values and leaves out addresses of any other type
       enum:
       - POSTAL_ADDRESS
       - VISITING_ADDRESS
@@ -317,8 +306,7 @@ components:
           description: The type of the channel
         value:
           type: string
-          description: The email address or phone number. party-overview trims it
-            and skips a channel whose value is empty
+          description: The email address or phone number. party-overview trims it and skips a channel whose value is empty
           examples:
           - info@foretaget.se
           maxLength: 255
@@ -328,8 +316,7 @@ components:
       - value
     ContactChannelType:
       type: string
-      description: The type of a contact channel. The source maps its own channel
-        types to these values and leaves out channels of any other type
+      description: The type of a contact channel. The source maps its own channel types to these values and leaves out channels of any other type
       enum:
       - EMAIL
       - PHONE
@@ -339,8 +326,7 @@ components:
       properties:
         reference:
           type: string
-          description: "The id the object is shown by, e.g. an errand number, assetId\
-            \ or contractId"
+          description: "The id the object is shown by, e.g. an errand number, assetId or contractId"
           examples:
           - KC-26110001
           maxLength: 255
@@ -361,8 +347,7 @@ components:
           minLength: 0
         status:
           type: string
-          description: The status code of the object in the source. The frontend translates
-            it
+          description: The status code of the object in the source. The frontend translates it
           examples:
           - ONGOING
           maxLength: 255
@@ -387,11 +372,7 @@ components:
           - 2026-11-18T08:00:00.000+01:00
     ObjectMessage:
       type: object
-      description: "A change of an object in a source. sourceModified and parties\
-        \ are required for UPDATE, and objectId for every object type except CUSTOMER.\
-        \ A CUSTOMER message has exactly one party, the customer, also for DELETE.\
-        \ A CONTACT_SETTING UPDATE has exactly one party, with partyId, the one the\
-        \ setting belongs to, and a CONTACT_SETTING DELETE needs no parties"
+      description: "A change of an object in a source. sourceModified and parties are required for UPDATE, and objectId for every object type except CUSTOMER. A CUSTOMER message has exactly one party, the customer, also for DELETE. A CONTACT_SETTING UPDATE has exactly one party, with partyId, the one the setting belongs to, and a CONTACT_SETTING DELETE needs no parties"
       properties:
         operation:
           $ref: "#/components/schemas/Operation"
@@ -401,22 +382,19 @@ components:
           description: The type of the object
         municipalityId:
           type: string
-          description: "The municipality the object belongs to: the code of an existing\
-            \ Swedish municipality, with four digits"
+          description: "The municipality the object belongs to: the code of an existing Swedish municipality, with four digits"
           examples:
           - "2281"
           pattern: "^\\d{4}$"
         namespace:
           type: string
-          description: The namespace of the object in the source. Without it the object
-            and the contact details are global
+          description: The namespace of the object in the source. Without it the object and the contact details are global
           examples:
           - CONTACTCENTER
           pattern: "^[\\w-]{2,32}$"
         objectId:
           type: string
-          description: "The id of the object in the source, never a personal identity\
-            \ number. Required for every object type except CUSTOMER"
+          description: "The id of the object in the source, never a personal identity number. Required for every object type except CUSTOMER"
           examples:
           - f0882f1d-06bc-47fd-b017-1d8307f5ce95
           maxLength: 255
@@ -424,17 +402,13 @@ components:
         version:
           type: integer
           format: int64
-          description: "The version of the object. It grows with every published change\
-            \ of the object. A DELETE carries at least the latest version. After a\
-            \ DELETE, an UPDATE of the object is applied only with a higher version"
+          description: "The version of the object. It grows with every published change of the object. A DELETE carries at least the latest version. After a DELETE, an UPDATE of the object is applied only with a higher version"
           examples:
           - 12
         sourceModified:
           type: string
           format: date-time
-          description: When the object was last changed in the source. Required for
-            UPDATE. The newest one wins when sources disagree about a party's name
-            and addresses
+          description: When the object was last changed in the source. Required for UPDATE. The newest one wins when sources disagree about a party's name and addresses
           examples:
           - 2026-11-20T10:15:30.123+01:00
         activities:
@@ -447,9 +421,7 @@ components:
           description: The object itself
         parties:
           type: array
-          description: "The parties of the object. Required for UPDATE, where it may\
-            \ be empty. A CUSTOMER message has exactly one party, the customer, also\
-            \ for DELETE. A CONTACT_SETTING UPDATE has exactly one party, with partyId"
+          description: "The parties of the object. Required for UPDATE, where it may be empty. A CUSTOMER message has exactly one party, the customer, also for DELETE. A CONTACT_SETTING UPDATE has exactly one party, with partyId"
           items:
             $ref: "#/components/schemas/Party"
       required:
@@ -459,9 +431,7 @@ components:
       - version
     ObjectType:
       type: string
-      description: "The type of the object. A CUSTOMER message carries what the source\
-        \ knows about one customer, not an object the customer is engaged in. A CONTACT_SETTING\
-        \ message carries a contact setting in ContactSettings"
+      description: "The type of the object. A CUSTOMER message carries what the source knows about one customer, not an object the customer is engaged in. A CONTACT_SETTING message carries a contact setting in ContactSettings"
       enum:
       - ERRAND
       - ASSET
@@ -470,18 +440,13 @@ components:
       - CONTACT_SETTING
     Operation:
       type: string
-      description: "What the message does with the object. UPDATE carries the whole\
-        \ state of the object, also at the initial load. DELETE removes the object,\
-        \ both when it is gone in the source and when it should no longer be shown.\
-        \ Every deletion is published"
+      description: "What the message does with the object. UPDATE carries the whole state of the object, also at the initial load. DELETE removes the object, both when it is gone in the source and when it should no longer be shown. Every deletion is published"
       enum:
       - UPDATE
       - DELETE
     Party:
       type: object
-      description: "A party of the object. partyType is required when partyId or legalId\
-        \ is set, except in a CONTACT_SETTING message. A party with neither partyId\
-        \ nor legalId can only be a contact person"
+      description: "A party of the object. partyType is required when partyId or legalId is set, except in a CONTACT_SETTING message, and a party whose type the source cannot map is sent without ids. A party with neither partyId nor legalId can only be a contact person"
       properties:
         partyId:
           type: string
@@ -491,25 +456,13 @@ components:
           - 8e2c9f0b-5a3d-4c11-9d0e-2f1b7a6c4d21
         legalId:
           type: string
-          description: "The personal identity number or organization number, used\
-            \ only when partyId is missing. party-overview maps it to a partyId and\
-            \ discards it. For PRIVATE a personal identity number with 12 digits.\
-            \ For ENTERPRISE an organization number with 10 digits, or for a sole\
-            \ trader the owner's personal identity number with 10 or 12 digits. The\
-            \ check digit must be right. The source removes hyphens, and a leading\
-            \ 16 on an organization number with 12 digits. A number that still breaks\
-            \ these rules is not sent, and the party is sent without ids. party-overview\
-            \ skips a party whose number breaks them"
+          description: "The personal identity number or organization number, used only when partyId is missing. party-overview maps it to a partyId and discards it. For PRIVATE a personal identity number with 12 digits. For ENTERPRISE an organization number with 10 digits, or for a sole trader the owner's personal identity number with 10 or 12 digits. The check digit must be right. The source removes hyphens, and a leading 16 on an organization number with 12 digits. A number that still breaks these rules is not sent, and the party is sent without ids. party-overview skips a party whose number breaks them"
         partyType:
           $ref: "#/components/schemas/PartyType"
-          description: "Whether the party is a person or an enterprise. Required when\
-            \ partyId or legalId is set, except in a CONTACT_SETTING message. A party\
-            \ whose type the source cannot map is sent without ids"
+          description: "Whether the party is a person or an enterprise. Required when partyId or legalId is set, except in a CONTACT_SETTING message. A party whose type the source cannot map is sent without ids"
         roles:
           type: array
-          description: "The role codes of the party in the source. party-overview\
-            \ classifies the party by them and ignores a party without roles, except\
-            \ in CUSTOMER and CONTACT_SETTING messages"
+          description: "The role codes of the party in the source. party-overview classifies the party by them and ignores a party without roles, except in CUSTOMER and CONTACT_SETTING messages"
           items:
             type: string
             examples:
@@ -518,8 +471,7 @@ components:
             minLength: 0
         name:
           type: string
-          description: "The name to show: first and last name, or the name of the\
-            \ organization"
+          description: "The name to show: first and last name, or the name of the organization"
           examples:
           - Företaget AB
           maxLength: 255
@@ -538,12 +490,10 @@ components:
             $ref: "#/components/schemas/ContactChannel"
         protection:
           $ref: "#/components/schemas/Protection"
-          description: Set when the source knows that the party has protected personal
-            data
+          description: Set when the source knows that the party has protected personal data
     PartyType:
       type: string
-      description: Whether the party is a person or an enterprise. A sole trader is
-        an ENTERPRISE
+      description: Whether the party is a person or an enterprise. A sole trader is an ENTERPRISE
       enum:
       - PRIVATE
       - ENTERPRISE
@@ -553,8 +503,7 @@ components:
       properties:
         type:
           type: string
-          description: "The kind of identity in value, e.g. AD_ACCOUNT, PARTY_ID or\
-            \ SYSTEM"
+          description: "The kind of identity in value, e.g. AD_ACCOUNT, PARTY_ID or SYSTEM"
           examples:
           - AD_ACCOUNT
           maxLength: 32
@@ -568,8 +517,7 @@ components:
           minLength: 0
     Protection:
       type: string
-      description: Protected personal data that the source knows the party has. The
-        source sends the party's data anyway
+      description: Protected personal data that the source knows the party has. The source sends the party's data anyway
       enum:
       - SECRECY_MARKING
       - PROTECTED_REGISTRATION
