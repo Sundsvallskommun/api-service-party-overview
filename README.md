@@ -19,6 +19,9 @@ So far it handles assets from party-assets.
 
 ## Sources
 
+This section describes how the service reads party-assets' own event format today. Every source moves to the message
+contract below, and its rules replace the ones here. Until then the rules here hold for party-assets only.
+
 Each source has a package of its own under `integration/source`, with a listener and a translator. The translator also
 holds what the source does not know itself, such as which committee (nämnd) a namespace belongs to or which role means
 applicant. The rest of the service knows nothing about the sources.
@@ -60,10 +63,10 @@ ignores the keywords next to a `$ref`, and jsonschema2pojo leaves them out of th
 `MessageContractTest` also fails when a `$ref` points to nothing, since jsonschema2pojo would then generate the
 property as `Object`, without its type and rules.
 
-party-overview checks more than the generated classes do. `MessageValidationConfiguration` adds the rules that the
-generated classes lack. The municipality code must exist, `activities[].type` must hold more than whitespace, no list
-may hold `null`, and a role is at most 64 characters. `@ValidObjectMessage` checks the rules that depend on another field,
-which are listed under "Publishing in the contract".
+party-overview checks more than the generated classes do. The municipality code must exist, `objectId` and
+`activities[].type` must hold more than whitespace, no list may hold `null`, and a role is at most 64 characters.
+`MessageValidationConfiguration` adds these rules, and `@ValidObjectMessage` checks the blank `objectId` and the rules
+that depend on another field, which are listed under "Publishing in the contract".
 
 The party-assets listener above still reads party-assets' own format. It moves to this contract later.
 
@@ -121,18 +124,26 @@ left, and nobody notices. With the option off, a list that is not set is left ou
 `parties` breaks the contract and is dead-lettered, so the alert goes off instead.
 
 The generated models carry the rule of each field, so a source can validate a message before it publishes it. They do
-not check that the municipality code exists, that `activities[].type` holds more than whitespace, that no list holds
-`null`, or that a role is at most 64 characters. They only cover the body, and the source also has to:
+not check that the municipality code exists, that `objectId` and `activities[].type` hold more than whitespace, that
+no list holds `null`, or that a role is at most 64 characters. They only cover the body, and the source also has to:
 
 - publish with `Dept44RabbitPublisher` from dept44-starter-rabbitmq, dept44 8.2.0 or later. The starter sets
   `content-type` to `application/json` and adds `x-request-id`.
 - give each message a new UUID with `withMessageId`, and the same UUID in `cloudEvents:id`
 - set the other CloudEvents headers with `withHeader`: `cloudEvents:specversion` to `1.0`, `cloudEvents:source` to its
   source name in the table below and `cloudEvents:type` to the routing key. `cloudEvents:time` is `sourceModified` and
-  `cloudEvents:subject` is `objectId`, each when the message has it.
+  `cloudEvents:subject` is `objectId`, each when the message has it. Give `cloudEvents:time` as a string formatted with
+  `DateTimeFormatter.ISO_OFFSET_DATE_TIME`. An `OffsetDateTime` is written with `toString()`, which leaves out seconds
+  that are zero.
 - publish on its own exchange in the table below, with the routing key `<objectType>.<operation>` in lower case, e.g.
   `errand.update` or `contact_setting.delete`
-- follow the rules that only the descriptions state, since one field decides whether another is required:
+- publish the changes of an object in the order they were made. A message with an older version than the stored one
+  changes nothing, and its activities are lost.
+- keep every text field within its `maxLength` and send at most 10 addresses per party. One value that is too long
+  dead-letters the whole message.
+- tell party-overview about its role codes. party-overview classifies each source's role codes, and ignores a party
+  whose roles it has not classified, with a WARN, until they are.
+- follow every rule in the descriptions, in particular these, where one field decides whether another is required:
   - `sourceModified` and `parties` for `UPDATE`
   - `objectId` for every object type except `CUSTOMER`
   - exactly one party for `CUSTOMER`, also for `DELETE`, and exactly one party, with `partyId`, for a
@@ -158,7 +169,8 @@ applies the rest of the message.
 ### Versioning the contract
 
 The contract has a version of its own, `info.version` in the file. It is not the service's version, so a change of
-the REST API does not look like a change of the contract.
+the REST API does not look like a change of the contract. A source sees which version party-overview runs in an
+environment in `info.version` from `/api-docs/asyncapi.yaml` there.
 
 The sources adapt to the contract, so what decides the bump is whether a source that has not been updated keeps
 working:
@@ -194,18 +206,18 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 
 ## Configuration
 
-|                    Property                     |                   Description                   |
-|-------------------------------------------------|-------------------------------------------------|
-| `dept44.rabbitmq.enabled`                       | `true` starts the listeners. Off by default     |
-| `integration.party-assets.queue`                | The queue for party-assets' events              |
-| `spring.rabbitmq.host`, `port`, `virtual-host`  | The broker                                      |
-| `spring.rabbitmq.username`, `password`          | The service's AMQP user, from rabbitmq-topology |
-| `spring.datasource.url`, `username`, `password` | The database                                    |
-| `spring.flyway.enabled`                         | `true` to run the migrations at startup         |
+|                    Property                     |                 Description                 |
+|-------------------------------------------------|---------------------------------------------|
+| `dept44.rabbitmq.enabled`                       | `true` starts the listeners. Off by default |
+| `integration.party-assets.queue`                | The queue for party-assets' events          |
+| `spring.rabbitmq.host`, `port`, `virtual-host`  | The broker                                  |
+| `spring.rabbitmq.username`, `password`          | The service's AMQP user                     |
+| `spring.datasource.url`, `username`, `password` | The database                                |
+| `spring.flyway.enabled`                         | `true` to run the migrations at startup     |
 
-The service never declares exchanges, queues or bindings. They are declared in
-[rabbitmq-topology](https://github.com/Sundsvallskommun/rabbitmq-topology), and the AMQP user has no configure
-permission.
+The service never declares exchanges, queues or bindings. They are declared in the service's own deployment
+configuration with the [rabbitmq-topology](https://github.com/Sundsvallskommun/rabbitmq-topology) chart, together with
+the AMQP user, which has no configure permission.
 
 Each source's queue is bound to the source's exchange, has a dead letter queue of its own, and must be declared with
 `x-single-active-consumer: true`. The service takes no locks when it stores an event, so with two replicas consuming at
@@ -214,9 +226,9 @@ afterwards, so it has to be there when the queue is first created.
 
 ### RabbitMQ starter
 
-The service is built for `dept44-starter-rabbitmq`, which is not released yet. Until it is, `spring-boot-starter-amqp`
-stands in for it. That means the listeners have no retries or dead-lettering of their own and cannot read JSON messages
-yet. When the starter is released:
+`dept44-starter-rabbitmq` is released with dept44 8.2.0, but the party-assets listener still runs on
+`spring-boot-starter-amqp`. That means it has no retries or dead-lettering of its own and cannot read JSON messages.
+The listener moves to the starter together with the message contract:
 
 1. Replace `spring-boot-starter-amqp` with `dept44-starter-rabbitmq` in `pom.xml`.
 2. Remove `@ConditionalOnProperty` from the listeners under `integration/source`.

@@ -25,7 +25,7 @@
 			<groupId>se.sundsvall.dept44</groupId>
 			<artifactId>dept44-starter-jpa</artifactId>
 		</dependency>
-		<!-- Stand-in for dept44-starter-rabbitmq until it is released. Swap the dependency, then remove the condition on
+		<!-- Stand-in for dept44-starter-rabbitmq until the listener moves to the message contract. Swap the dependency, then remove the condition on
 			PartyEventListener and management.health.rabbit.enabled in application.yml -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

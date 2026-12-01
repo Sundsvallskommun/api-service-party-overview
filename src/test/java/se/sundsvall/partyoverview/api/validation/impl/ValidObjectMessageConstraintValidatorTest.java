@@ -158,7 +158,39 @@ class ValidObjectMessageConstraintValidatorTest {
 					message.withArray("parties").addObject().put("partyId", PARTY_ID);
 					return message;
 				}),
-				List.of(tuple("objectType", "must not be null"))));
+				List.of(tuple("objectType", "must not be null"))),
+			// Skipped by the mapping, not dead-lettered, so they must pass
+			arguments("21: CUSTOMER UPDATE whose party has no ids",
+				change(message -> {
+					message.put("objectType", "CUSTOMER").without("objectId");
+					message.withArray("parties").addObject().put("name", "Anna Andersson");
+					return message;
+				}),
+				List.of()),
+			arguments("22: CONTACT_SETTING DELETE with two parties without partyId",
+				change(message -> {
+					message.put("objectType", "CONTACT_SETTING").put("operation", "DELETE");
+					message.withArray("parties").addObject().put("name", "Anna Andersson");
+					message.withArray("parties").addObject().put("name", "Bertil Bengtsson");
+					return message;
+				}),
+				List.of()),
+			arguments("23: party with a malformed legalId and a partyType",
+				change(message -> {
+					message.withArray("parties").addObject().put("legalId", "123").put("partyType", "PRIVATE");
+					return message;
+				}),
+				List.of()),
+			arguments("24: ERRAND with a blank objectId",
+				change(message -> message.put("objectId", "   ")),
+				List.of(tuple("objectId", "must not be blank"))),
+			arguments("25: CUSTOMER with a blank objectId",
+				change(message -> {
+					message.put("objectType", "CUSTOMER").put("objectId", "   ");
+					message.withArray("parties").addObject().put("partyId", PARTY_ID).put("partyType", "PRIVATE");
+					return message;
+				}),
+				List.of(tuple("objectId", "must not be blank"))));
 	}
 
 	private static UnaryOperator<ObjectNode> change(final UnaryOperator<ObjectNode> change) {

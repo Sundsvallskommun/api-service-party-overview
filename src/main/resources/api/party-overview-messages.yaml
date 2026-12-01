@@ -2,7 +2,7 @@ asyncapi: 3.0.0
 info:
   title: api-partyoverview
   version: "1.0"
-  description: "The messages party-overview receives from its sources. party-overview owns this contract, and each source maps its own model to it. A source publishes on a topic exchange of its own, api-fabriken.<source>, with the routing key <objectType>.<operation> in lower case, e.g. errand.update. The AMQP property message-id is required and is a UUID, and content-type is application/json. The envelope follows CloudEvents 1.0 in the binary mode of the AMQP binding. A message that breaks the contract is dead-lettered."
+  description: "The messages party-overview receives from its sources. party-overview owns this contract, and each source maps its own model to it. A source publishes on a topic exchange of its own, named after the service in kebab case, e.g. api-fabriken.support-management. The routing key is <objectType>.<operation> in lower case, e.g. errand.update. The AMQP property message-id is required and is a UUID, and content-type is application/json. The envelope follows CloudEvents 1.0 in the binary mode of the AMQP binding. A message that breaks the contract is dead-lettered."
 defaultContentType: application/json
 channels:
   errandUpdate:
@@ -222,7 +222,7 @@ components:
       properties:
         type:
           type: string
-          description: What happened. The source decides the values
+          description: "What happened, with more than whitespace. The source decides the values"
           examples:
           - STATUS_CHANGED
           maxLength: 64
@@ -372,7 +372,7 @@ components:
           - 2026-11-18T08:00:00.000+01:00
     ObjectMessage:
       type: object
-      description: "A change of an object in a source. sourceModified and parties are required for UPDATE, and objectId for every object type except CUSTOMER. A CUSTOMER message has exactly one party, the customer, also for DELETE. A CONTACT_SETTING UPDATE has exactly one party, with partyId, the one the setting belongs to, and a CONTACT_SETTING DELETE needs no parties"
+      description: "A change of an object in a source. sourceModified and parties are required for UPDATE, and objectId for every object type except CUSTOMER. A CUSTOMER message has exactly one party, the customer, also for DELETE. A CONTACT_SETTING UPDATE has exactly one party, with partyId, the one the setting belongs to, and a CONTACT_SETTING DELETE needs no parties. A CUSTOMER message is ignored when its party has neither a partyId nor a legalId that maps to one"
       properties:
         operation:
           $ref: "#/components/schemas/Operation"
@@ -394,7 +394,7 @@ components:
           pattern: "^[\\w-]{2,32}$"
         objectId:
           type: string
-          description: "The id of the object in the source, never a personal identity number. Required for every object type except CUSTOMER"
+          description: "The id of the object in the source, never a personal identity number and never blank. Required for every object type except CUSTOMER"
           examples:
           - f0882f1d-06bc-47fd-b017-1d8307f5ce95
           maxLength: 255
@@ -402,13 +402,13 @@ components:
         version:
           type: integer
           format: int64
-          description: "The version of the object. It grows with every published change of the object. A DELETE carries at least the latest version. After a DELETE, an UPDATE of the object is applied only with a higher version"
+          description: "The version of the object. It grows with every published change of the object. A DELETE carries at least the latest version. After a DELETE, an UPDATE of the object is applied only with a higher version. A CUSTOMER DELETE keeps no trace of the customer, so a later CUSTOMER UPDATE creates the customer again whatever its version"
           examples:
           - 12
         sourceModified:
           type: string
           format: date-time
-          description: When the object was last changed in the source. Required for UPDATE. The newest one wins when sources disagree about a party's name and addresses
+          description: "When the object was last changed in the source, or when it was created if it has not been changed. A source that has neither sends 1970-01-01T00:00:00Z, so that the object never counts as the newest. Required for UPDATE. The newest sourceModified decides a party's name and addresses, whichever source or object the message comes from, and decides between two contact settings of the same person"
           examples:
           - 2026-11-20T10:15:30.123+01:00
         activities:
@@ -440,7 +440,7 @@ components:
       - CONTACT_SETTING
     Operation:
       type: string
-      description: "What the message does with the object. UPDATE carries the whole state of the object, also at the initial load. DELETE removes the object, both when it is gone in the source and when it should no longer be shown. Every deletion is published"
+      description: "What the message does with the object. UPDATE carries the whole state of the object, also at the initial load. DELETE removes the object, both when it is gone in the source and when it should no longer be shown. A CUSTOMER DELETE removes the customer and everything the customer has, from every source. Every deletion is published"
       enum:
       - UPDATE
       - DELETE
@@ -456,10 +456,10 @@ components:
           - 8e2c9f0b-5a3d-4c11-9d0e-2f1b7a6c4d21
         legalId:
           type: string
-          description: "The personal identity number or organization number, used only when partyId is missing. party-overview maps it to a partyId and discards it. For PRIVATE a personal identity number with 12 digits. For ENTERPRISE an organization number with 10 digits, or for a sole trader the owner's personal identity number with 10 or 12 digits. The check digit must be right. The source removes hyphens, and a leading 16 on an organization number with 12 digits. A number that still breaks these rules is not sent, and the party is sent without ids. party-overview skips a party whose number breaks them"
+          description: "The personal identity number or organization number, sent only when partyId is missing. party-overview maps it to a partyId and discards it. For PRIVATE a personal identity number with 12 digits, as dept44's ValidPersonalNumber. For ENTERPRISE an organization number with 10 digits, as dept44's ValidOrganizationNumber, or for a sole trader the owner's personal identity number with 10 or 12 digits. The check digit must be right, by Luhn over the last ten digits. The source removes hyphens, and a leading 16 on an organization number with 12 digits. A number that still breaks these rules is not sent, and the party is sent without ids. party-overview skips a party whose number breaks them"
         partyType:
           $ref: "#/components/schemas/PartyType"
-          description: "Whether the party is a person or an enterprise. Required when partyId or legalId is set, except in a CONTACT_SETTING message. A party whose type the source cannot map is sent without ids"
+          description: Whether the party is a person or an enterprise
         roles:
           type: array
           description: "The role codes of the party in the source. party-overview classifies the party by them and ignores a party without roles, except in CUSTOMER and CONTACT_SETTING messages"

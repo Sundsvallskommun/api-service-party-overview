@@ -71,6 +71,28 @@ class MessageValidationTest {
 	}
 
 	@Test
+	void emptyObjectIdBreaksTheLengthAndTheBlankRule() {
+		final var message = readMessage().put("objectId", "");
+
+		assertThat(VALIDATOR.validate(toMessage(message))).extracting(MessageValidationTest::pathAndMessage)
+			.containsExactlyInAnyOrder(tuple("objectId", "size must be between 1 and 255"), tuple("objectId", "must not be blank"));
+	}
+
+	/**
+	 * party-overview skips a channel whose value is empty after trimming, so it must not dead-letter the message.
+	 */
+	@ParameterizedTest(name = "\"{0}\"")
+	@ValueSource(strings = {
+		"", "   "
+	})
+	void emptyChannelValueIsValid(final String value) {
+		final var message = readMessage();
+		((ObjectNode) message.at("/parties/0/contactChannels/0")).put("value", value);
+
+		assertThat(VALIDATOR.validate(toMessage(message))).isEmpty();
+	}
+
+	@Test
 	void moreThanTenAddresses() {
 		final var message = readMessage();
 		final var addresses = (ArrayNode) message.at("/parties/0/addresses");
@@ -96,7 +118,6 @@ class MessageValidationTest {
 			arguments("", "municipalityId", null, "municipalityId", NOT_NULL),
 			arguments("", "municipalityId", "9999", "municipalityId", "not a valid municipality ID"),
 			arguments("", "namespace", "x", "namespace", "must match \"^[\\w-]{2,32}$\""),
-			arguments("", "objectId", "", "objectId", "size must be between 1 and 255"),
 			arguments("", "objectId", "x".repeat(256), "objectId", "size must be between 1 and 255"),
 			arguments("", "version", null, "version", NOT_NULL),
 			arguments("/activities/0", "type", " ", "activities[0].type", "must not be blank"),

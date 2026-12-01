@@ -32,6 +32,7 @@ class AsyncApiResource {
 		this.document = document;
 	}
 
+	// GET /api-docs/asyncapi.yaml
 	@GetMapping(path = "${springdoc.api-docs.path}/asyncapi.yaml", produces = APPLICATION_YAML_VALUE)
 	void asyncApi(final HttpServletResponse response) throws IOException {
 		response.setContentType(APPLICATION_YAML_VALUE);

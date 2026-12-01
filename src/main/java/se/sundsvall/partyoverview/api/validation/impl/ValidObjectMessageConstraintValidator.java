@@ -7,16 +7,17 @@ import jakarta.validation.ConstraintValidatorContext;
 import java.util.List;
 import se.sundsvall.partyoverview.api.validation.ValidObjectMessage;
 
-import static generated.se.sundsvall.partyoverview.ObjectType.CONTACT_SETTING;
-import static generated.se.sundsvall.partyoverview.ObjectType.CUSTOMER;
 import static generated.se.sundsvall.partyoverview.Operation.UPDATE;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 
 /**
  * Checks the rules of the message contract that depend on another field, and reports each broken rule on the field it
- * concerns. A field that is missing although it is always required is reported by its own @NotNull, so a rule that
- * depends on it is not checked. Null parties are reported by the @NotNull on the list elements and skipped here.
+ * concerns. The rules that hold for every object type come first, and then the rules of the object type. The switch
+ * over the object types has no default, so a new object type in the contract does not compile until it has its rules.
+ * <p>
+ * A field that is missing although it is always required is reported by its own @NotNull, so a rule that depends on it
+ * is not checked. Null parties are reported by the @NotNull on the list elements and skipped here.
  */
 public class ValidObjectMessageConstraintValidator implements ConstraintValidator<ValidObjectMessage, ObjectMessage> {
 
@@ -27,7 +28,9 @@ public class ValidObjectMessageConstraintValidator implements ConstraintValidato
 	private static final String NOT_ONE_CONTACT_SETTING = "must contain exactly one party when objectType is CONTACT_SETTING and operation is UPDATE";
 	private static final String PARTY_ID_MISSING = "must not be null when objectType is CONTACT_SETTING and operation is UPDATE";
 	private static final String PARTY_TYPE_MISSING = "must not be null when partyId or legalId is set";
+	private static final String BLANK = "must not be blank";
 
+	private static final String OBJECT_ID = "objectId";
 	private static final String PARTIES = "parties";
 
 	@Override
@@ -36,51 +39,110 @@ public class ValidObjectMessageConstraintValidator implements ConstraintValidato
 			return true;
 		}
 
-		final var isUpdate = UPDATE == message.getOperation();
+		// Every check runs, so that all broken rules are reported
+		var valid = sourceModifiedRuleHolds(message, context);
+		valid = objectIdIsNotBlank(message, context) && valid;
+		valid = partiesRuleHolds(message, context) && valid;
+		return objectTypeRulesHold(message, context) && valid;
+	}
+
+	private static boolean sourceModifiedRuleHolds(final ObjectMessage message, final ConstraintValidatorContext context) {
+		if (isUpdate(message) && isNull(message.getSourceModified())) {
+			return addViolation(context, "sourceModified", SOURCE_MODIFIED_MISSING);
+		}
+		return true;
+	}
+
+	/**
+	 * objectId may be left out for CUSTOMER, so @NotBlank cannot go on the field. A blank objectId gets its message here.
+	 */
+	private static boolean objectIdIsNotBlank(final ObjectMessage message, final ConstraintValidatorContext context) {
+		final var objectId = message.getObjectId();
+		if (nonNull(objectId) && objectId.isBlank()) {
+			return addViolation(context, OBJECT_ID, BLANK);
+		}
+		return true;
+	}
+
+	private static boolean partiesRuleHolds(final ObjectMessage message, final ConstraintValidatorContext context) {
+		if (isUpdate(message) && isNull(message.getParties())) {
+			return addViolation(context, PARTIES, PARTIES_MISSING);
+		}
+		return true;
+	}
+
+	private static boolean objectTypeRulesHold(final ObjectMessage message, final ConstraintValidatorContext context) {
 		final var objectType = message.getObjectType();
+		if (isNull(objectType)) {
+			return true;
+		}
+
+		return switch (objectType) {
+			case ERRAND, ASSET, CONTRACT -> objectRulesHold(message, context);
+			case CUSTOMER -> customerRulesHold(message, context);
+			case CONTACT_SETTING -> contactSettingRulesHold(message, context);
+		};
+	}
+
+	/**
+	 * ERRAND, ASSET and CONTRACT: objectId is required, and a party with an id has a partyType.
+	 */
+	private static boolean objectRulesHold(final ObjectMessage message, final ConstraintValidatorContext context) {
+		final var valid = objectIdIsSet(message, context);
+		return partyTypesAreSet(message.getParties(), context) && valid;
+	}
+
+	/**
+	 * CUSTOMER: objectId may be left out, and there is exactly one party, the customer, also for DELETE. The party has a
+	 * partyType when it has an id.
+	 */
+	private static boolean customerRulesHold(final ObjectMessage message, final ConstraintValidatorContext context) {
 		final var parties = message.getParties();
-		var valid = true;
-
-		if (isUpdate && isNull(message.getSourceModified())) {
-			valid = addViolation(context, "sourceModified", SOURCE_MODIFIED_MISSING);
-		}
-		if (nonNull(objectType) && objectType != CUSTOMER && isNull(message.getObjectId())) {
-			valid = addViolation(context, "objectId", OBJECT_ID_MISSING);
-		}
-
 		if (isNull(parties)) {
-			if (isUpdate || objectType == CUSTOMER) {
-				valid = addViolation(context, PARTIES, PARTIES_MISSING);
-			}
-			return valid;
+			// partiesRuleHolds reports a missing list for UPDATE
+			return isUpdate(message) || addViolation(context, PARTIES, PARTIES_MISSING);
 		}
 
-		if (objectType == CUSTOMER && parties.size() != 1) {
+		var valid = partyTypesAreSet(parties, context);
+		if (parties.size() != 1) {
 			valid = addViolation(context, PARTIES, NOT_ONE_CUSTOMER);
 		}
-		if (objectType == CONTACT_SETTING && isUpdate) {
-			valid = contactSettingPartyIsValid(parties, context) && valid;
-		}
-		if (nonNull(objectType) && objectType != CONTACT_SETTING) {
-			valid = partyTypesAreSet(parties, context) && valid;
-		}
-
 		return valid;
 	}
 
-	private static boolean contactSettingPartyIsValid(final List<Party> parties, final ConstraintValidatorContext context) {
+	/**
+	 * CONTACT_SETTING: objectId is required. An UPDATE has exactly one party, with partyId, and a DELETE needs no parties.
+	 * The party needs no partyType, since ContactSettings does not know it.
+	 */
+	private static boolean contactSettingRulesHold(final ObjectMessage message, final ConstraintValidatorContext context) {
+		final var valid = objectIdIsSet(message, context);
+		final var parties = message.getParties();
+		if (!isUpdate(message) || isNull(parties)) {
+			return valid;
+		}
+
 		if (parties.size() != 1) {
 			return addViolation(context, PARTIES, NOT_ONE_CONTACT_SETTING);
 		}
-
 		final var party = parties.getFirst();
 		if (nonNull(party) && isNull(party.getPartyId())) {
 			return addPartyViolation(context, 0, "partyId", PARTY_ID_MISSING);
+		}
+		return valid;
+	}
+
+	private static boolean objectIdIsSet(final ObjectMessage message, final ConstraintValidatorContext context) {
+		if (isNull(message.getObjectId())) {
+			return addViolation(context, OBJECT_ID, OBJECT_ID_MISSING);
 		}
 		return true;
 	}
 
 	private static boolean partyTypesAreSet(final List<Party> parties, final ConstraintValidatorContext context) {
+		if (isNull(parties)) {
+			return true;
+		}
+
 		var valid = true;
 		for (var index = 0; index < parties.size(); index++) {
 			final var party = parties.get(index);
@@ -89,6 +151,10 @@ public class ValidObjectMessageConstraintValidator implements ConstraintValidato
 			}
 		}
 		return valid;
+	}
+
+	private static boolean isUpdate(final ObjectMessage message) {
+		return UPDATE == message.getOperation();
 	}
 
 	private static boolean hasId(final Party party) {
