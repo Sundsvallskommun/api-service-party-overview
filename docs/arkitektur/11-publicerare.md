@@ -89,8 +89,10 @@ Del av [arkitekturen för party-overview](README.md).
      inte står på vitlistan ([beslut 74]).
    - Ett objekt som har publicerats som `DELETE` kommer tillbaka först när dess version har ökat, eftersom tombstonen
      har samma version ([§3.4], [§13.3]).
-8. **AsyncAPI:** publiceraren exponerar sitt AsyncAPI-dokument enligt det gemensamma formatet. Mönster: party-assets
-   `origin/publish-asset-events` `AssetEventsAsyncApi`.
+8. **Kontraktet:** party-overview äger formatet ([beslut 76]). Publiceraren kopierar `party-overview-messages.yaml`,
+   genererar sina meddelandeklasser från kopian med inställningarna i party-overviews README och exponerar inget eget
+   AsyncAPI-dokument. Inställningarna ger klasser utan `toString()`, så att ett meddelande i en loggrad inte visar
+   legalId, namn eller adresser.
 
 ## 11.2 SupportManagement (`ERRAND`)
 
@@ -134,7 +136,8 @@ Del av [arkitekturen för party-overview](README.md).
 ## 11.3 party-assets (`ASSET`)
 
 Grenen `publish-asset-events` publicerar redan events med en entity-listener och `@TransactionalEventListener` efter
-commit. Den har också en republish-endpoint och ett AsyncAPI-dokument. Den byggs om enligt [§11.1]:
+commit. Den har också en republish-endpoint och ett eget AsyncAPI-dokument, som tas bort ([§11.1]). Den byggs om
+enligt [§11.1]:
 
 - **Asset-typer:** bara typer som står på en vitlista i party-assets konfiguration
   (`integration.party-overview.asset-types`) publiceras ([beslut 50]). Parkeringstillstånd för rörelsehindrade
@@ -281,4 +284,5 @@ kundens kontaktuppgifter i party-overview ([§5.6], [beslut 71]). ContactSetting
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [beslut 71]: 00-beslutslogg.md#beslut-71-kontaktinställningarna-sparas-för-alla-med-partyid
 [beslut 74]: 00-beslutslogg.md#beslut-74-en-radering-publiceras-alltid
+[beslut 76]: 00-beslutslogg.md#beslut-76-meddelandeformatet-definieras-i-ett-asyncapi-dokument
 

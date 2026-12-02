@@ -157,8 +157,11 @@ public class ValidObjectMessageConstraintValidator implements ConstraintValidato
 		return UPDATE == message.getOperation();
 	}
 
+	/**
+	 * A blank legalId counts as no legalId, so a party whose legalId is empty is a party without ids.
+	 */
 	private static boolean hasId(final Party party) {
-		return nonNull(party.getPartyId()) || nonNull(party.getLegalId());
+		return nonNull(party.getPartyId()) || (nonNull(party.getLegalId()) && !party.getLegalId().isBlank());
 	}
 
 	private static boolean addViolation(final ConstraintValidatorContext context, final String field, final String message) {

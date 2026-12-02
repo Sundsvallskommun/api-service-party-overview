@@ -6,6 +6,7 @@ import jakarta.validation.Validator;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.assertj.core.groups.Tuple;
@@ -24,13 +25,24 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES;
 
 class MessageValidationTest {
 
 	private static final JsonMapper JSON_MAPPER = new JsonMapper();
+	private static final JsonMapper STRICT_JSON_MAPPER = JsonMapper.builder().enable(FAIL_ON_UNKNOWN_PROPERTIES).build();
 	private static final YAMLMapper YAML_MAPPER = new YAMLMapper();
 	private static final String NOT_NULL = "must not be null";
 	private static final Validator VALIDATOR = MessageTestValidator.create();
+	// Where each schema is in message/full-message.json
+	private static final Map<String, String> FIXTURE_PATHS = Map.of(
+		"ObjectMessage", "",
+		"Activity", "/activities/0",
+		"PerformedBy", "/activities/0/performedBy",
+		"ObjectDetails", "/object",
+		"Party", "/parties/0",
+		"Address", "/parties/0/addresses/0",
+		"ContactChannel", "/parties/0/contactChannels/0");
 
 	@Test
 	void fullMessageIsValid() {
@@ -38,16 +50,17 @@ class MessageValidationTest {
 	}
 
 	/**
-	 * The example in §3.1 of the architecture documentation, read from the documentation so that the test follows it.
+	 * The example in §3.1 of the architecture documentation, read from the documentation so that the test follows it. The
+	 * mapper fails on an unknown property, so a field in the example that the contract lacks fails the test too.
 	 */
 	@Test
 	void exampleInTheArchitectureIsValid() throws IOException {
 		final var document = Files.readString(Path.of("docs/arkitektur/03-meddelanden.md"));
 		final var section = document.substring(document.indexOf("## 3.1 "), document.indexOf("## 3.2 "));
 		final var start = section.indexOf("```json") + "```json".length();
-		final var example = JSON_MAPPER.readTree(section.substring(start, section.indexOf("```", start)));
+		final var example = STRICT_JSON_MAPPER.readValue(section.substring(start, section.indexOf("```", start)), ObjectMessage.class);
 
-		assertThat(VALIDATOR.validate(toMessage((ObjectNode) example))).isEmpty();
+		assertThat(VALIDATOR.validate(example)).isEmpty();
 	}
 
 	@Test
@@ -88,24 +101,34 @@ class MessageValidationTest {
 		assertThat(VALIDATOR.validate(toMessage(message))).extracting(MessageValidationTest::pathAndMessage).containsExactly(tuple(path, "must not be null"));
 	}
 
-	@ParameterizedTest(name = "{0}/{1}")
+	@ParameterizedTest(name = "{0}.{1}")
 	@MethodSource("maxLengths")
-	void valueAtMaxLengthIsValid(final String parent, final String field, final int minLength, final int maxLength) {
-		final var message = readMessage();
-		((ObjectNode) message.at(parent)).put(field, "x".repeat(maxLength));
+	void valueIsValidUpToItsMaxLength(final String schema, final String field, final String path, final int minLength, final int maxLength) {
+		final var atLimit = readMessage();
+		((ObjectNode) atLimit.at(FIXTURE_PATHS.get(schema))).put(field, "x".repeat(maxLength));
+		final var overLimit = readMessage();
+		((ObjectNode) overLimit.at(FIXTURE_PATHS.get(schema))).put(field, "x".repeat(maxLength + 1));
 
-		assertThat(VALIDATOR.validate(toMessage(message))).isEmpty();
+		assertThat(VALIDATOR.validate(toMessage(atLimit))).isEmpty();
+		assertThat(VALIDATOR.validate(toMessage(overLimit))).extracting(MessageValidationTest::pathAndMessage)
+			.containsExactly(tuple(path, "size must be between " + minLength + " and " + maxLength));
 	}
 
-	@ParameterizedTest(name = "{0}/{1}")
-	@MethodSource("maxLengths")
-	void valueOverMaxLength(final String parent, final String field, final int minLength, final int maxLength) {
-		final var message = readMessage();
-		((ObjectNode) message.at(parent)).put(field, "x".repeat(maxLength + 1));
+	/**
+	 * A property that gets a maxLength in the contract fails here until maxLengths() has it. The limit of roles[] is on the
+	 * items of the list, and has tests of its own.
+	 */
+	@Test
+	void everyMaxLengthInTheContractHasATestCase() {
+		final var schemas = YAML_MAPPER.readTree(ResourceUtils.asString(new ClassPathResource("api/party-overview-messages.yaml"))).at("/components/schemas");
+		final var inContract = schemas.properties().stream()
+			.flatMap(schema -> schema.getValue().path("properties").properties().stream()
+				.filter(property -> property.getValue().has("maxLength"))
+				.map(property -> schema.getKey() + "." + property.getKey() + " = " + property.getValue().get("maxLength").intValue()))
+			.toList();
 
-		final var path = (parent + "/" + field).substring(1).replaceAll("/(\\d+)", "[$1]").replace('/', '.');
-		assertThat(VALIDATOR.validate(toMessage(message))).extracting(MessageValidationTest::pathAndMessage)
-			.containsExactly(tuple(path, "size must be between " + minLength + " and " + maxLength));
+		assertThat(maxLengths().map(Arguments::get).map(arguments -> arguments[0] + "." + arguments[1] + " = " + arguments[4]))
+			.containsExactlyInAnyOrderElementsOf(inContract);
 	}
 
 	@ParameterizedTest(name = "{0} characters")
@@ -204,27 +227,26 @@ class MessageValidationTest {
 	}
 
 	/**
-	 * The maximum lengths in §3.1, each with the minimum length that its @Size message names. roles[] has tests of its
-	 * own, which read the limit from the document.
+	 * The maximum lengths in §3.1, each with the minimum length that its @Size message names.
 	 */
 	private static Stream<Arguments> maxLengths() {
 		return Stream.of(
-			arguments("", "objectId", 1, 255),
-			arguments("/activities/0", "type", 1, 64),
-			arguments("/activities/0", "description", 0, 1024),
-			arguments("/activities/0/performedBy", "type", 0, 32),
-			arguments("/activities/0/performedBy", "value", 0, 255),
-			arguments("/object", "reference", 0, 255),
-			arguments("/object", "title", 0, 512),
-			arguments("/object", "category", 0, 255),
-			arguments("/object", "status", 0, 255),
-			arguments("/parties/0", "name", 0, 255),
-			arguments("/parties/0/addresses/0", "careOf", 0, 255),
-			arguments("/parties/0/addresses/0", "street", 0, 255),
-			arguments("/parties/0/addresses/0", "postalCode", 0, 16),
-			arguments("/parties/0/addresses/0", "city", 0, 255),
-			arguments("/parties/0/addresses/0", "country", 0, 255),
-			arguments("/parties/0/contactChannels/0", "value", 0, 255));
+			arguments("ObjectMessage", "objectId", "objectId", 1, 255),
+			arguments("Activity", "type", "activities[0].type", 1, 64),
+			arguments("Activity", "description", "activities[0].description", 0, 1024),
+			arguments("PerformedBy", "type", "activities[0].performedBy.type", 0, 32),
+			arguments("PerformedBy", "value", "activities[0].performedBy.value", 0, 255),
+			arguments("ObjectDetails", "reference", "object.reference", 0, 255),
+			arguments("ObjectDetails", "title", "object.title", 0, 512),
+			arguments("ObjectDetails", "category", "object.category", 0, 255),
+			arguments("ObjectDetails", "status", "object.status", 0, 255),
+			arguments("Party", "name", "parties[0].name", 0, 255),
+			arguments("Address", "careOf", "parties[0].addresses[0].careOf", 0, 255),
+			arguments("Address", "street", "parties[0].addresses[0].street", 0, 255),
+			arguments("Address", "postalCode", "parties[0].addresses[0].postalCode", 0, 16),
+			arguments("Address", "city", "parties[0].addresses[0].city", 0, 255),
+			arguments("Address", "country", "parties[0].addresses[0].country", 0, 255),
+			arguments("ContactChannel", "value", "parties[0].contactChannels[0].value", 0, 255));
 	}
 
 	private static Tuple pathAndMessage(final ConstraintViolation<ObjectMessage> violation) {

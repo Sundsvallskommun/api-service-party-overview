@@ -45,7 +45,8 @@ se.sundsvall.partyoverview
   - Meddelandemodellen genereras från `party-overview-messages.yaml` till `generated.se.sundsvall.partyoverview` med
     ZenWave SDK (`zenwave-sdk-maven-plugin` med `asyncapi-jsonschema2pojo`, 2.8.1), med samma inställningar som
     publicerarna ([§3.1]). `MessageValidationConfiguration` lägger till de regler som de genererade klasserna saknar.
-    `MessageModelTest` kontrollerar att ett meddelande med alla fält går oförändrat genom klasserna.
+    `MessageModelTest` kontrollerar att ett meddelande med alla fält går oförändrat genom klasserna, och att
+    inställningarna i `pom.xml` är desamma som i README.
 - **Entiteter:** ingen Lombok, utan `create()`/`withX()` och `equals`/`hashCode`/`toString` som i POC:en.
 - **Lyssnaren:** en klass, `MessageListener`, men en direct-container per kö ([beslut 17], [beslut 68]). Endpointerna
   registreras med `RabbitListenerConfigurer`, en per post i `integration.sources`, så att de ligger i Springs

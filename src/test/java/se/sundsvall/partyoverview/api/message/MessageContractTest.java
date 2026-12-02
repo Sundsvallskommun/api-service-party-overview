@@ -2,8 +2,8 @@ package se.sundsvall.partyoverview.api.message;
 
 import generated.se.sundsvall.partyoverview.ObjectType;
 import generated.se.sundsvall.partyoverview.Operation;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -100,10 +100,10 @@ class MessageContractTest {
 	}
 
 	/**
-	 * Read with YAML 1.1, as SnakeYAML and js-yaml read the document by default. An unquoted date is then a timestamp and
-	 * an unquoted number a number, so an example that is not quoted fails as a value that is not a string. A schema with
-	 * a keyword that the check does not know fails too, so that the check grows with the document. The check is written
-	 * here, since networknt, the only JSON Schema validator on the classpath, comes through WireMock and uses Jackson 2.
+	 * Read with SnakeYAML, which reads YAML 1.1. An unquoted date is then a timestamp and an unquoted number a number, so
+	 * such an example fails as a value that is not a string. A schema with a keyword that the check does not know fails
+	 * too, so that the check grows with the document. The check is written here, since networknt, the only JSON Schema
+	 * validator on the classpath, comes in only through WireMock.
 	 */
 	@Test
 	void everyExampleIsValidAgainstItsSchema() {
@@ -137,38 +137,44 @@ class MessageContractTest {
 	}
 
 	private static void assertValid(final String path, final Map<?, ?> schema, final Object example) {
-		final var type = schema.get("type");
-		if ("integer".equals(type)) {
+		if ("integer".equals(schema.get("type"))) {
 			assertThat(example).as(path).isInstanceOfAny(Integer.class, Long.class);
 			assertThat(schema.get("format")).as(path).isIn(null, "int64");
+			assertThat(schema.keySet().stream().map(String::valueOf)).as(path).doesNotContain("pattern", "minLength", "maxLength");
 			return;
 		}
 
-		assertThat(type).as(path).isEqualTo("string");
+		assertThat(schema.get("type")).as(path).isEqualTo("string");
 		assertThat(example).as(path).isInstanceOf(String.class);
 		final var value = (String) example;
 		final var length = value.codePointCount(0, value.length());
-		if (schema.get("format") instanceof final String format) {
+		// A keyword with a value of the wrong type fails the cast instead of being skipped
+		if (schema.containsKey("format")) {
+			final var format = (String) schema.get("format");
 			assertThatNoException().as(path).isThrownBy(() -> parse(format, value));
 		}
-		if (schema.get("pattern") instanceof final String pattern) {
-			assertThat(Pattern.compile(pattern).matcher(value).find()).as(path).isTrue();
+		if (schema.containsKey("pattern")) {
+			final var pattern = Pattern.compile((String) schema.get("pattern"));
+			// JSON Schema searches for the pattern, while the generated @Pattern matches the whole value
+			assertThat(pattern.matcher(value).find()).as(path).isTrue();
+			assertThat(pattern.matcher(value).matches()).as(path).isTrue();
 		}
-		if (schema.get("minLength") instanceof final Integer minLength) {
-			assertThat(length).as(path).isGreaterThanOrEqualTo(minLength);
+		if (schema.containsKey("minLength")) {
+			assertThat(length).as(path).isGreaterThanOrEqualTo((Integer) schema.get("minLength"));
 		}
-		if (schema.get("maxLength") instanceof final Integer maxLength) {
-			assertThat(length).as(path).isLessThanOrEqualTo(maxLength);
+		if (schema.containsKey("maxLength")) {
+			assertThat(length).as(path).isLessThanOrEqualTo((Integer) schema.get("maxLength"));
 		}
 	}
 
 	private static void parse(final String format, final String value) {
 		switch (format) {
 			case "date" -> LocalDate.parse(value);
-			case "date-time" -> OffsetDateTime.parse(value);
+			// Instant.parse requires the seconds, as RFC 3339 does, while OffsetDateTime.parse does not
+			case "date-time" -> Instant.parse(value);
 			case "uuid" -> {
 				// UUID.fromString also accepts short groups, such as 1-1-1-1-1
-				if (!UUID.fromString(value).toString().equals(value)) {
+				if (!UUID.fromString(value).toString().equalsIgnoreCase(value)) {
 					throw new IllegalArgumentException("Not a UUID: " + value);
 				}
 			}

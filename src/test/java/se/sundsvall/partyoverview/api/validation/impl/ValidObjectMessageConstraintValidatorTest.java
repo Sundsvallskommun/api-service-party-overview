@@ -190,7 +190,39 @@ class ValidObjectMessageConstraintValidatorTest {
 					message.withArray("parties").addObject().put("partyId", PARTY_ID).put("partyType", "PRIVATE");
 					return message;
 				}),
-				List.of(tuple("objectId", "must not be blank"))));
+				List.of(tuple("objectId", "must not be blank"))),
+			arguments("26: CUSTOMER UPDATE whose party has partyId but no partyType",
+				change(message -> {
+					message.put("objectType", "CUSTOMER").without("objectId");
+					message.withArray("parties").addObject().put("partyId", PARTY_ID);
+					return message;
+				}),
+				List.of(tuple("parties[0].partyType", PARTY_TYPE_MISSING))),
+			arguments("27: ASSET without objectId",
+				change(message -> message.put("objectType", "ASSET").without("objectId")),
+				List.of(tuple("objectId", OBJECT_ID_MISSING))),
+			arguments("28: CONTRACT without objectId",
+				change(message -> message.put("objectType", "CONTRACT").without("objectId")),
+				List.of(tuple("objectId", OBJECT_ID_MISSING))),
+			arguments("29: CUSTOMER UPDATE with no parties",
+				change(message -> message.put("objectType", "CUSTOMER").without("objectId")),
+				List.of(tuple("parties", NOT_ONE_CUSTOMER))),
+			arguments("30: CONTACT_SETTING UPDATE with no parties",
+				change(message -> message.put("objectType", "CONTACT_SETTING")),
+				List.of(tuple("parties", NOT_ONE_CONTACT_SETTING))),
+			// A blank legalId counts as no legalId, so the party needs no partyType
+			arguments("31: party with an empty legalId and without partyType",
+				change(message -> {
+					message.withArray("parties").addObject().put("legalId", "").put("name", "Anna Andersson");
+					return message;
+				}),
+				List.of()),
+			arguments("32: party with a blank legalId and without partyType",
+				change(message -> {
+					message.withArray("parties").addObject().put("legalId", "   ").put("name", "Anna Andersson");
+					return message;
+				}),
+				List.of()));
 	}
 
 	private static UnaryOperator<ObjectNode> change(final UnaryOperator<ObjectNode> change) {

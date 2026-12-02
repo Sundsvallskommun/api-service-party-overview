@@ -1062,19 +1062,22 @@ party-overview ([§3.1]). party-overview och publicerarna genererar sina modelle
 samma inställningar, och party-overview publicerar det på `/api-docs/asyncapi.yaml`. De regler som de genererade
 klasserna saknar läggs till med Hibernate Validators programmatiska mappning, och reglerna som beror på ett annat fält
 med `@ValidObjectMessage` ([§9]). Formatet har en egen version, `info.version` i dokumentet, skild från tjänstens
-version.
+version. Publicerarna exponerar inget eget AsyncAPI-dokument ([§11.1]).
 
 **Valdes bort:**
 
 - Records i party-overview, med bean validation på varje fält, som AsyncAPI-dokumentet byggs från.
 - Springwolf, som bygger dokumentet från lyssnarna.
 - Att formatet har tjänstens version.
+- Att varje publicerare exponerar ett eget AsyncAPI-dokument.
 
 **Skäl:** Med records måste dokumentet byggas för hand bredvid klasserna, och formatet fanns då på två ställen. Med ett
 dokument läser party-overview och publicerarna samma fil, och reglerna som records bar läggs på de genererade klasserna
 i stället. Springwolf 2.9.0 bygger på Jackson 2, dokumenterar inte stöd för lyssnare som registreras programmatiskt,
 som de i [§9], och gör kanaler av köer i stället för av routing keys. Med tjänstens version skulle en ändring i
-REST-API:t se ut som en ändring av formatet för publicerarna.
+REST-API:t se ut som en ändring av formatet för publicerarna. Konsumenten äger kontraktet. Ett dokument hos varje
+publicerare vore formatet på ett ställe till, och dokumentet beskriver party-overviews mottagande operationer, inte
+det publiceraren skickar.
 
 ## Beslut 77: Alla tabeller har tidsstämplar för gallring
 
