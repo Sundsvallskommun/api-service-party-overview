@@ -1,0 +1,57 @@
+{
+	"operation": "UPDATE",
+	"objectType": "ERRAND",
+	"municipalityId": "2281",
+	"namespace": "CONTACTCENTER",
+	"objectId": "f0882f1d-06bc-47fd-b017-1d8307f5ce95",
+	"version": 12,
+	"sourceModified": "2026-11-20T09:15:30.123Z",
+	"activities": [
+		{
+			"type": "STATUS_CHANGED",
+			"description": "Status changed to ONGOING",
+			"performedBy": {
+				"type": "AD_ACCOUNT",
+				"value": "joe01doe"
+			},
+			"occurredAt": "2026-11-20T09:15:30.123Z"
+		}
+	],
+	"object": {
+		"reference": "KC-26110001",
+		"title": "Fråga om bygglov",
+		"category": "BUILDING_PERMIT",
+		"status": "ONGOING",
+		"validFrom": "2026-01-01",
+		"validTo": "2027-12-31",
+		"sourceCreated": "2026-11-18T07:00:00.456Z"
+	},
+	"parties": [
+		{
+			"partyId": "8e2c9f0b-5a3d-4c11-9d0e-2f1b7a6c4d21",
+			"legalId": "0000000000",
+			"partyType": "ENTERPRISE",
+			"roles": [
+				"APPLICANT"
+			],
+			"name": "Företaget AB",
+			"addresses": [
+				{
+					"type": "POSTAL_ADDRESS",
+					"careOf": "Ekonomiavdelningen",
+					"street": "Box 123",
+					"postalCode": "85102",
+					"city": "Sundsvall",
+					"country": "Sverige"
+				}
+			],
+			"contactChannels": [
+				{
+					"type": "EMAIL",
+					"value": "info@foretaget.se"
+				}
+			],
+			"protection": "SECRECY_MARKING"
+		}
+	]
+}

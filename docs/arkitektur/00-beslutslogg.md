@@ -1055,24 +1055,26 @@ kolumnen är för smal. I en egen tabell får varje roll plats. En kontaktrads k
 rollerna ändras på ett befintligt engagemang. De ska då ersättas som de andra barnraderna i [§4.2], med en
 bulk-delete, och inte av Hibernate via en kollektion.
 
-## Beslut 76: Meddelandeformatet definieras med kod i party-overview
+## Beslut 76: Meddelandeformatet definieras i ett AsyncAPI-dokument
 
-Det gemensamma formatet (F1) definieras av records i party-overview, med bean validation på varje fält ([§3.1]).
-party-overview bygger AsyncAPI-dokumentet från dem och publicerar det på `/api-docs/asyncapi.yaml`. Publicerarna
-genererar sina modeller från dokumentet med ZenWave SDK. Formatet har en egen version, `ObjectMessage.FORMAT_VERSION`,
-skild från tjänstens version.
+Det gemensamma formatet (F1) definieras i AsyncAPI-dokumentet `src/main/resources/api/party-overview-messages.yaml` i
+party-overview ([§3.1]). party-overview och publicerarna genererar sina modeller från dokumentet med ZenWave SDK, med
+samma inställningar, och party-overview publicerar det på `/api-docs/asyncapi.yaml`. De regler som de genererade
+klasserna saknar läggs till med Hibernate Validators programmatiska mappning, och reglerna som beror på ett annat fält
+med `@ValidObjectMessage` ([§9]). Formatet har en egen version, `info.version` i dokumentet, skild från tjänstens
+version.
 
 **Valdes bort:**
 
-- Ett handskrivet AsyncAPI-dokument, `party-overview-messages.yaml`, som party-overview genererar sina modeller från.
+- Records i party-overview, med bean validation på varje fält, som AsyncAPI-dokumentet byggs från.
 - Springwolf, som bygger dokumentet från lyssnarna.
 - Att formatet har tjänstens version.
 
-**Skäl:** party-overview behöver valideringen på klasserna ändå, och med records finns varje regel på ett ställe.
-REST-API:erna skrivs på samma sätt, kod först med springdoc, och party-assets bygger sitt AsyncAPI-dokument från kod.
-Springwolf 2.9.0 bygger på Jackson 2, dokumenterar inte stöd för lyssnare som registreras programmatiskt, som de i [§9],
-och gör kanaler av köer i stället för av routing keys. Med tjänstens version skulle en ändring i REST-API:t se ut som en
-ändring av formatet för publicerarna.
+**Skäl:** Med records måste dokumentet byggas för hand bredvid klasserna, och formatet fanns då på två ställen. Med ett
+dokument läser party-overview och publicerarna samma fil, och reglerna som records bar läggs på de genererade klasserna
+i stället. Springwolf 2.9.0 bygger på Jackson 2, dokumenterar inte stöd för lyssnare som registreras programmatiskt,
+som de i [§9], och gör kanaler av köer i stället för av routing keys. Med tjänstens version skulle en ändring i
+REST-API:t se ut som en ändring av formatet för publicerarna.
 
 ## Beslut 77: Alla tabeller har tidsstämplar för gallring
 

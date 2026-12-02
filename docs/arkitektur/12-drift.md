@@ -121,9 +121,9 @@ resilience4j:
   från LegalEntity, som betyder att numret inte finns, öppna den, och varje uppslag skulle bli ett avbrott ([§7.1]).
   Instanserna heter som klienternas `CLIENT_ID`.
 - Varje integration behöver OAuth2-klient, URL och sealed secrets per miljö. T4 sätter upp dem ([§13.2]).
-- Köerna, dead letter-köerna och policyerna deklareras i tjänstens egen driftkonfiguration (spring-boot-chart), inte i
-  ett gemensamt topologi-repo och inte av tjänsten själv ([§3.2]). Publicerarnas exchanges ligger i deras egen
-  driftkonfiguration.
+- Köerna, dead letter-köerna och policyerna deklareras i tjänstens egen driftkonfiguration med
+  rabbitmq-topology-chartet, inte i rabbitmq-topology-repot och inte av tjänsten själv ([§3.2]). Publicerarnas
+  exchanges ligger i deras egen driftkonfiguration.
 - En ny källa kräver en rad under `integration.sources`, kön och dead letter-kön i driftkonfigurationen och, om den
   publicerar objekt med parter, partsroller via REST. Kön ska finnas innan raden driftsätts. Annars försöker lyssnaren
   igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden. En källa kan inte heta `LEGAL_ENTITY` eller

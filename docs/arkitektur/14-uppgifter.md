@@ -4,9 +4,10 @@ Del av [arkitekturen för party-overview](README.md).
 
 Varje uppgift går att slå ihop för sig. Acceptanskriterierna kan klistras in i en Jira-subtask. **C** är party-overview,
 **T** är infrastrukturen (RabbitMQ, OpenSearch och driftsättningens förutsättningar) och **SM**, **PA**, **CT**, **CD**
-och **CS** är publicerarna. Formatet (**F1**) ägs av beställaren och definieras av records i party-overview ([§3.1]).
-Ändringskön för företag och personer (**F2**) ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs
-av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1].
+och **CS** är publicerarna. Formatet (**F1**) ägs av beställaren, definieras i ett AsyncAPI-dokument i party-overview
+([§3.1]) och byggs som uppgiften F1. Ändringskön för företag och personer (**F2**) ägs av sin förvaltare, och
+SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. Det som återstår att ta reda på står i
+[§13.1].
 
 **Gäller alla uppgifter (Definition of Done):**
 
@@ -20,6 +21,7 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 |------|-----|------------------------------------------------------|--------------------------|
 | 1    | C1  | Projektgrund                                         | —                        |
 | 1    | T4  | Behörighet och klienter för Citizen och LegalEntity  | —                        |
+| 1    | F1  | Meddelandeformatet och AsyncAPI-dokumentet           | —                        |
 | 2    | C2  | Datamodell, Flyway och schemaverifiering             | C1                       |
 | 3    | C3  | Integrationer mot Citizen och LegalEntity            | C1, C2, T4               |
 | 4    | C4  | Partsroller via REST                                 | C2                       |
@@ -255,8 +257,9 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 
 **Bygg:**
 
-- Valideringen av de regler i [§3.1] som beror på ett annat fält. De står bara i beskrivningarna i `ObjectMessage` och
-  `Party`, så de valideras med en egen constraint på `ObjectMessage`.
+- Valideringen av meddelandet med `@Valid` på parametern `ObjectMessage` i en `@Validated`-böna ([§3.3]). Utan `@Valid`
+  gäller varken schemats regler eller `@ValidObjectMessage`, som kontrollerar reglerna i [§3.1] som beror på ett annat
+  fält.
 - `ObjectChange` och mappningen från `ObjectMessage` ([§3.1]).
 - `TechnicalLogService`, som markerar kunden i `search_index_queue` för varje rad utom `STALE_MESSAGE_IGNORED` ([§6.2]).
 - `MessageService` utan transaktion och `MessageWriter` med `@Transactional`, enligt [§3.3]–[§3.6] för `ERRAND`, `ASSET`
@@ -377,8 +380,9 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   ett meddelande om ett objekt som kunden har lämnat tillämpas. Kunden skapas inte på nytt ([§3.3]).
 - En `DELETE` där den första av två kunder raderas automatiskt markerar ändå `source_object` som raderat, och den andra
   kundens skyddsnivå räknas om ([§3.6]).
-- En part utan id behöver ingen `partyType`. En part med id men utan `partyType`, ett textfält över maxlängden, en
-  adress utan typ och en part med fler än 10 adresser ger valideringsfel ([§3.1]).
+- En part utan id behöver ingen `partyType`. En part med id men utan `partyType`, ett textfält över maxlängden, ett
+  blankt `objectId` eller `activities[].type`, en adress utan typ och en part med fler än 10 adresser ger
+  valideringsfel ([§3.1]).
 
 ## C6 — Kundmeddelanden (`CUSTOMER`)
 
@@ -822,6 +826,8 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
   kön till databasen.
 - Ett meddelande som ligger i omförsök på en kö hindrar inte att ett meddelande på en annan kö tillämpas.
 - Ett ogiltigt meddelande hamnar i sin dead letter-kö, och likaså ett meddelande utan `message-id` ([§3.1]).
+- Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
+  hamnar i sin dead letter-kö ([§3.1]).
 - Varje meddelande får starterns loggrad och request-id, även med containrar som registreras via
   `RabbitListenerConfigurer`.
 - Det finns ingen `@ConditionalOnProperty` på lyssnaren och ingen `@EnableRabbit`.
@@ -1421,6 +1427,42 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 - `openapi.yaml` beskriver `multipart/form-data` med delen `file`, svaret från `GET` med `Content-Disposition`,
   `NoteAttachment` och `attachments[]`.
 
+## F1 — Meddelandeformatet och AsyncAPI-dokumentet
+
+**Bygg:**
+
+- AsyncAPI-dokumentet `src/main/resources/api/party-overview-messages.yaml`, med `ObjectMessage` som meddelandets kropp
+  ([beslut 76]). Fälten, typerna, enum-värdena, vilka fält som krävs, maxlängderna och högst 10 adresser per part följer
+  [§3.1].
+- AMQP-egenskaperna och CloudEvents-headrarna enligt [§3.1] och [beslut 62]. Varje routing key, alltså varje objekttyp
+  och operation, har en egen kanal med en mottagande operation.
+- Formatets egen version i `info.version`, skild från tjänstens version ([beslut 76]).
+- Modellerna i `generated.se.sundsvall.partyoverview`, som genereras från dokumentet med ZenWave SDK och samma
+  inställningar som publicerarna använder ([§9]). En lista som inte är satt skickas inte, och `parties` får aldrig en
+  tom lista som standardvärde ([§11.1]).
+- `MessageValidationConfiguration`, som lägger till de regler som de genererade klasserna saknar, och
+  `@ValidObjectMessage`, som kontrollerar reglerna i [§3.1] som beror på ett annat fält ([§9]). C5 kopplar in
+  valideringen i flödet.
+- `AsyncApiResource`, som publicerar dokumentet på `/api-docs/asyncapi.yaml` när `openapi.enabled` är på, som
+  OpenAPI-dokumentet.
+- README beskriver kontraktet, hur en källa publicerar i det och hur formatet versioneras.
+
+**Acceptans:**
+
+- Varje `$ref` i dokumentet går att lösa upp. Varje routing key har en kanal, och varje kanal har en mottagande
+  operation.
+- Meddelandet i dokumentet har CloudEvents-headrarna och kroppen `ObjectMessage`, och `info.version` är en sträng.
+- Ett meddelande med alla fält satta går oförändrat genom de genererade klasserna och godtas av valideringen. Exemplet i
+  [§3.1] godtas också.
+- En modell som genereras med publicerarnas inställningar skickar inte `parties` när listan inte är satt.
+- Varje regel i [§3.1] har ett eget testfall. Ett obligatoriskt fält som saknas, ett värde över maxlängden, ett
+  `null`-element i en lista, fler än 10 adresser och varje regel som beror på ett annat fält ger valideringsfel. Ett
+  värde precis på gränsen godtas.
+- Testerna för maxlängden i `roles[]` läser gränsen ur dokumentet, så att de faller om dokumentet och
+  `MessageValidationConfiguration` skiljer sig.
+- Varje exempel i dokumentet är giltigt mot sitt schema. Datum och tidpunkter är strängar.
+- `/api-docs/asyncapi.yaml` ger dokumentet. Med `openapi.enabled=false` finns ingen `AsyncApiResource`.
+
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.2]: 03-meddelanden.md#32-topologi
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
@@ -1481,4 +1523,6 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 [beslut 70]: 00-beslutslogg.md#beslut-70-ett-företags-funktionärer-blir-kontaktpersoner
 [beslut 78]: 00-beslutslogg.md#beslut-78-en-noterings-deltagare-anges-med-typ-och-värde
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
+[beslut 62]: 00-beslutslogg.md#beslut-62-meddelandeformaten-följer-cloudevents
+[beslut 76]: 00-beslutslogg.md#beslut-76-meddelandeformatet-definieras-i-ett-asyncapi-dokument
 

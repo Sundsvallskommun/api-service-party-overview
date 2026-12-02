@@ -67,6 +67,9 @@ Del av [arkitekturen för party-overview](README.md).
    - Källans partytyp mappas till `PRIVATE` eller `ENTERPRISE`. En part vars typ inte går att mappa skickas utan id. Den
      kan då bara bli kontaktperson, och resten av meddelandet tillämpas.
    - Textfälten hålls inom maxlängderna i [§3.1].
+   - Modellerna genereras med `initializeCollections=false`, så att en lista som inte är satt inte skickas. `parties`
+     får aldrig en tom lista som standardvärde, eftersom en tom lista vid `UPDATE` tar bort alla engagemang i objektet
+     ([§3.1]).
    - Kontaktkanalernas typ mappas till `EMAIL` eller `PHONE`. Kanaler med en annan typ skickas inte, eftersom ett okänt
      värde dead-letterar hela meddelandet ([§3.7]). En kanal som förekommer flera gånger skickas en gång.
    - Adressernas typ mappas till `POSTAL_ADDRESS`, `VISITING_ADDRESS` eller `INVOICE_ADDRESS`. En adress utan typ
