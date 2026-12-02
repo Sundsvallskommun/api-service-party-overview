@@ -217,8 +217,7 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.flyway.enabled`                         | `true` to run the migrations at startup     |
 
 The service never declares exchanges, queues or bindings. They are declared in the service's own deployment
-configuration with the [rabbitmq-topology](https://github.com/Sundsvallskommun/rabbitmq-topology) chart, together with
-the AMQP user, which has no configure permission.
+configuration with the rabbitmq-topology Helm chart, together with the AMQP user, which has no configure permission.
 
 Each source's queue is bound to the source's exchange, has a dead letter queue of its own, and must be declared with
 `x-single-active-consumer: true`. The service takes no locks when it stores an event, so with two replicas consuming at

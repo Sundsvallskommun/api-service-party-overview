@@ -16,6 +16,7 @@ import se.sundsvall.dept44.util.ResourceUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -24,6 +25,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class MessageValidationTest {
 
 	private static final JsonMapper JSON_MAPPER = new JsonMapper();
+	private static final YAMLMapper YAML_MAPPER = new YAMLMapper();
 	private static final String NOT_NULL = "must not be null";
 	private static final Validator VALIDATOR = MessageTestValidator.create();
 
@@ -103,12 +105,21 @@ class MessageValidationTest {
 	}
 
 	@Test
-	void roleLongerThan64Characters() {
+	void roleAsLongAsTheContractAllowsIsValid() {
 		final var message = readMessage();
-		((ArrayNode) message.at("/parties/0/roles")).set(0, "x".repeat(65));
+		((ArrayNode) message.at("/parties/0/roles")).set(0, "x".repeat(roleMaxLength()));
+
+		assertThat(VALIDATOR.validate(toMessage(message))).isEmpty();
+	}
+
+	@Test
+	void roleLongerThanTheContractAllows() {
+		final var maxLength = roleMaxLength();
+		final var message = readMessage();
+		((ArrayNode) message.at("/parties/0/roles")).set(0, "x".repeat(maxLength + 1));
 
 		assertThat(VALIDATOR.validate(toMessage(message))).extracting(MessageValidationTest::pathAndMessage)
-			.containsExactly(tuple("parties[0].roles[0].<list element>", "size must be between 0 and 64"));
+			.containsExactly(tuple("parties[0].roles[0].<list element>", "size must be between 0 and " + maxLength));
 	}
 
 	private static Stream<Arguments> invalidValues() {
@@ -138,6 +149,16 @@ class MessageValidationTest {
 
 	private static ObjectNode readMessage() {
 		return (ObjectNode) JSON_MAPPER.readTree(ResourceUtils.asString(new ClassPathResource("message/full-message.json")));
+	}
+
+	/**
+	 * The generated classes leave out the rules on the items of an array, so MessageValidationConfiguration repeats this
+	 * limit. Read from the contract, so that the tests follow the document.
+	 */
+	private static int roleMaxLength() {
+		return YAML_MAPPER.readTree(ResourceUtils.asString(new ClassPathResource("api/party-overview-messages.yaml")))
+			.at("/components/schemas/Party/properties/roles/items/maxLength")
+			.intValue();
 	}
 
 	private static ObjectMessage toMessage(final ObjectNode message) {

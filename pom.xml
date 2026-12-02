@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>se.sundsvall</groupId>
 	<artifactId>api-service-party-overview</artifactId>
-	<version>1.0</version>
+	<version>1.1</version>
 	<name>party-overview</name>
 	<properties>
 		<generated-sources-path>${project.build.directory}/generated-sources</generated-sources-path>
@@ -26,7 +26,7 @@
 			<artifactId>dept44-starter-jpa</artifactId>
 		</dependency>
 		<!-- Stand-in for dept44-starter-rabbitmq until the listener moves to the message contract. Swap the dependency, then remove the condition on
-			PartyEventListener and management.health.rabbit.enabled in application.yml -->
+			PartyAssetsListener and management.health.rabbit.enabled in application.yml -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-amqp</artifactId>

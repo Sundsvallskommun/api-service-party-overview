@@ -16,8 +16,7 @@ import static org.springframework.http.MediaType.APPLICATION_YAML_VALUE;
  * Serves the message contract, the AsyncAPI document in src/main/resources/api/party-overview-messages.yaml, next to
  * the OpenAPI document. Hidden from the OpenAPI document, so the REST contract does not describe it.
  * <p>
- * The file is written to the response as it is, the way dept44 serves the OpenAPI document. Returned as a String, the
- * YAML message converter would write it as one quoted YAML string.
+ * The file is written to the response as it is, the way dept44 serves the OpenAPI document.
  * <p>
  * Like the OpenAPI document, it is left out when openapi.enabled is false.
  */
@@ -35,6 +34,7 @@ class AsyncApiResource {
 	// GET /api-docs/asyncapi.yaml
 	@GetMapping(path = "${springdoc.api-docs.path}/asyncapi.yaml", produces = APPLICATION_YAML_VALUE)
 	void asyncApi(final HttpServletResponse response) throws IOException {
+		// Returned as a String, the YAML message converter would write the document as one quoted YAML string
 		response.setContentType(APPLICATION_YAML_VALUE);
 		response.setCharacterEncoding(UTF_8);
 		response.getOutputStream().write(document.getContentAsByteArray());

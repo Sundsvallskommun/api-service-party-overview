@@ -242,7 +242,7 @@ components:
           format: date-time
           description: When it happened
           examples:
-          - 2026-11-20T10:15:30.123+01:00
+          - "2026-11-20T10:15:30.123+01:00"
       required:
       - occurredAt
       - type
@@ -357,19 +357,19 @@ components:
           format: date
           description: The first day the object is valid
           examples:
-          - 2026-01-01
+          - "2026-01-01"
         validTo:
           type: string
           format: date
           description: The last day the object is valid
           examples:
-          - 2027-12-31
+          - "2027-12-31"
         sourceCreated:
           type: string
           format: date-time
           description: When the object was created in the source
           examples:
-          - 2026-11-18T08:00:00.000+01:00
+          - "2026-11-18T08:00:00.000+01:00"
     ObjectMessage:
       type: object
       description: "A change of an object in a source. sourceModified and parties are required for UPDATE, and objectId for every object type except CUSTOMER. A CUSTOMER message has exactly one party, the customer, also for DELETE. A CONTACT_SETTING UPDATE has exactly one party, with partyId, the one the setting belongs to, and a CONTACT_SETTING DELETE needs no parties. A CUSTOMER message is ignored when its party has neither a partyId nor a legalId that maps to one"
@@ -410,7 +410,7 @@ components:
           format: date-time
           description: "When the object was last changed in the source, or when it was created if it has not been changed. A source that has neither sends 1970-01-01T00:00:00Z, so that the object never counts as the newest. Required for UPDATE. The newest sourceModified decides a party's name and addresses, whichever source or object the message comes from, and decides between two contact settings of the same person"
           examples:
-          - 2026-11-20T10:15:30.123+01:00
+          - "2026-11-20T10:15:30.123+01:00"
         activities:
           type: array
           description: What happened in this change. Empty at the initial load

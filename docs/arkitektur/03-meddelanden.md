@@ -4,7 +4,7 @@ Del av [arkitekturen för party-overview](README.md).
 
 ## 3.1 Krav på det gemensamma formatet
 
-Formatet definieras av records i party-overview, och AsyncAPI-dokumentet byggs från dem ([beslut 76]). Tabellerna här
+Formatet definieras i AsyncAPI-dokumentet `party-overview-messages.yaml` i party-overview ([beslut 76]). Tabellerna här
 sammanfattar det. Ett fält markerat **krav** måste finnas, och ett meddelande som bryter mot kraven dead-letteras
 direkt.
 
@@ -144,12 +144,12 @@ Exempel:
 }
 ```
 
-Formatet är records i `api.message.model`, med `ObjectMessage` som meddelandets kropp ([beslut 76]).
-`MessagesAsyncApi` bygger AsyncAPI-dokumentet från dem, och party-overview publicerar det på `/api-docs/asyncapi.yaml`.
-Dokumentet har en egen version, `ObjectMessage.FORMAT_VERSION`, som inte är tjänstens version. Publicerarna kopierar
-dokumentet och genererar sina modeller från det med ZenWave SDK ([§9]). Varje fälts egen regel finns i schemat. Regler
-som beror på ett annat fält, som `sourceModified` vid `UPDATE`, står bara i beskrivningarna, och party-overview
-validerar dem själv.
+Formatet är AsyncAPI-dokumentet `src/main/resources/api/party-overview-messages.yaml`, med `ObjectMessage` som
+meddelandets kropp ([beslut 76]). party-overview publicerar det på `/api-docs/asyncapi.yaml`. Dokumentet har en egen
+version, `info.version`, som inte är tjänstens version. party-overview genererar sina modeller från dokumentet med
+ZenWave SDK ([§9]), och publicerarna kopierar det och genererar sina med samma inställningar. Varje fälts egen regel
+finns i schemat. Regler som beror på ett annat fält, som `sourceModified` vid `UPDATE`, står bara i beskrivningarna, och
+party-overview validerar dem själv med `@ValidObjectMessage`.
 
 ## 3.2 Topologi
 
@@ -161,8 +161,8 @@ validerar dem själv.
 | Casedata          | `api-fabriken.case-data`          | `api-fabriken.party-overview.case-data`          | `CASE_DATA`          |
 | ContactSettings   | `api-fabriken.contact-settings`   | `api-fabriken.party-overview.contact-settings`   | `CONTACT_SETTINGS`   |
 
-Varje kö deklareras som en quorum-kö i party-overviews driftkonfiguration (spring-boot-chart, [§12]). Bara det som inte
-går att sätta med en policy är kö-argument ([beslut 66]):
+Varje kö deklareras som en quorum-kö i party-overviews driftkonfiguration med rabbitmq-topology-chartet ([§12]). Bara
+det som inte går att sätta med en policy är kö-argument ([beslut 66]):
 
 - `x-queue-type: quorum`
 - `x-single-active-consumer: true`. Det går inte att lägga till på en befintlig kö och måste finnas när kön skapas.
@@ -194,7 +194,7 @@ party-overview deklarerar ingen topologi själv, och dess AMQP-användare saknar
 ```
 MessageListener (alla köer)                          ingen transaktion
   └─ MessageService.handle(source, messageId, message)
-       1. mappa till ObjectChange och validera (@Validated)  ─ ogiltigt → dead letter direkt
+       1. validera (@Valid i en @Validated-böna) och mappa till ObjectChange  ─ ogiltigt → dead letter direkt
        2. läs partsrollerna för (kommun, källa)
        3. legalId → partyId för alla parter utom de vars roller alla är IGNORED (§7.1): PRIVATE via
           Citizen (batch), ENTERPRISE via LegalEntity
@@ -429,7 +429,7 @@ konsument i en egen virtuell tråd ([§9], [§12]), så under ett omförsök st�
 [§8.1]: 08-teknisk-logg.md#81-utfall-i-den-tekniska-loggen
 [beslut 52]: 00-beslutslogg.md#beslut-52-kontaktpersoner-kontrolleras-mot-skyddad-identitet
 [beslut 62]: 00-beslutslogg.md#beslut-62-meddelandeformaten-följer-cloudevents
-[beslut 76]: 00-beslutslogg.md#beslut-76-meddelandeformatet-definieras-med-kod-i-party-overview
+[beslut 76]: 00-beslutslogg.md#beslut-76-meddelandeformatet-definieras-i-ett-asyncapi-dokument
 [beslut 66]: 00-beslutslogg.md#beslut-66-köernas-inställningar-sätts-med-policyer
 [beslut 65]: 00-beslutslogg.md#beslut-65-verksamheter-lägger-till-egna-kontaktpersoner-via-rest
 [beslut 69]: 00-beslutslogg.md#beslut-69-den-nattliga-kontrollen-raderar-kunder-utan-innehåll

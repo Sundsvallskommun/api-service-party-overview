@@ -4,9 +4,9 @@ Del av [arkitekturen för party-overview](README.md).
 
 Varje uppgift går att slå ihop för sig. Acceptanskriterierna kan klistras in i en Jira-subtask. **C** är party-overview,
 **T** är infrastrukturen (RabbitMQ, OpenSearch och driftsättningens förutsättningar) och **SM**, **PA**, **CT**, **CD**
-och **CS** är publicerarna. Formatet (**F1**) ägs av beställaren och definieras av records i party-overview ([§3.1]).
-Ändringskön för företag och personer (**F2**) ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs
-av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1].
+och **CS** är publicerarna. Formatet (**F1**) ägs av beställaren och definieras i ett AsyncAPI-dokument i
+party-overview ([§3.1]). Ändringskön för företag och personer (**F2**) ägs av sin förvaltare, och SNI-kodernas sökväg i
+LegalEntity (**F3**) ägs av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1].
 
 **Gäller alla uppgifter (Definition of Done):**
 
@@ -255,8 +255,9 @@ av LegalEntitys förvaltare. Det som återstår att ta reda på står i [§13.1]
 
 **Bygg:**
 
-- Valideringen av de regler i [§3.1] som beror på ett annat fält. De står bara i beskrivningarna i `ObjectMessage` och
-  `Party`, så de valideras med en egen constraint på `ObjectMessage`.
+- Valideringen av meddelandet med `@Valid` på parametern `ObjectMessage` i en `@Validated`-böna ([§3.3]). Utan `@Valid`
+  gäller varken schemats regler eller `@ValidObjectMessage`, som kontrollerar reglerna i [§3.1] som beror på ett annat
+  fält.
 - `ObjectChange` och mappningen från `ObjectMessage` ([§3.1]).
 - `TechnicalLogService`, som markerar kunden i `search_index_queue` för varje rad utom `STALE_MESSAGE_IGNORED` ([§6.2]).
 - `MessageService` utan transaktion och `MessageWriter` med `@Transactional`, enligt [§3.3]–[§3.6] för `ERRAND`, `ASSET`

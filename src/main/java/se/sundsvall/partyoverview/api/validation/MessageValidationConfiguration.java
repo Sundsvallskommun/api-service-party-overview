@@ -15,9 +15,10 @@ import se.sundsvall.dept44.common.validators.annotation.ValidMunicipalityId;
 
 /**
  * Adds the rules of the message contract that the generated message classes lack to the validator that Spring Boot
- * configures. Method validation of a {@code @Validated} bean then checks the whole message body. A {@code @Valid} on
- * the payload of a {@code @RabbitListener} does not, since Spring AMQP only validates payloads when a validator is
- * registered with its listener registrar.
+ * configures. Method validation of a {@code @Validated} bean then checks the whole message body, provided the
+ * {@code ObjectMessage} parameter is annotated {@code @Valid}. Without it, method validation checks none of these
+ * rules, {@link ValidObjectMessage} included. A {@code @Valid} on the payload of a {@code @RabbitListener} does not
+ * validate, since Spring AMQP only validates payloads when a validator is registered with its listener registrar.
  * <p>
  * The classes are generated from src/main/resources/api/party-overview-messages.yaml with jsonschema2pojo, which turns
  * the schema into annotations on the fields. The schema has no keyword for an existing municipality code,

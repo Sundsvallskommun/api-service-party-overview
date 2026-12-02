@@ -54,7 +54,7 @@ public class ValidObjectMessageConstraintValidator implements ConstraintValidato
 	}
 
 	/**
-	 * objectId may be left out for CUSTOMER, so @NotBlank cannot go on the field. A blank objectId gets its message here.
+	 * Checks that objectId is not blank when it is present. It may be left out for CUSTOMER.
 	 */
 	private static boolean objectIdIsNotBlank(final ObjectMessage message, final ConstraintValidatorContext context) {
 		final var objectId = message.getObjectId();
