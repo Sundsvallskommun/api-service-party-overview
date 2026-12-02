@@ -61,7 +61,9 @@ The contract is changed in the file, and `info.version` is bumped as described u
 in the description of an object or an enum, not next to a `$ref`. JSON Schema draft-07, which AsyncAPI 3.0 builds on,
 ignores the keywords next to a `$ref`, and jsonschema2pojo leaves them out of the generated classes too.
 `MessageContractTest` also fails when a `$ref` points to nothing, since jsonschema2pojo would then generate the
-property as `Object`, without its type and rules.
+property as `Object`, without its type and rules. It fails when an example breaks its schema too. Quote every example
+of a string, since a YAML 1.1 reader such as SnakeYAML reads an unquoted `2026-01-01` as a timestamp and `85230` as a
+number.
 
 party-overview checks more than the generated classes do. The municipality code must exist, `objectId` and
 `activities[].type` must hold more than whitespace, no list may hold `null`, and a role is at most 64 characters.
@@ -115,7 +117,7 @@ plugin and these options:
 
 The date options give `OffsetDateTime` and `LocalDate`, and `formatTypeMapping` makes `version` a `Long`.
 party-overview generates the same classes, and `MessageModelTest` checks that a message with every field set passes
-through them unchanged.
+through them unchanged. It fails when the options above and the ones in `pom.xml` differ.
 
 `initializeCollections` must be `false`. By default jsonschema2pojo starts every list as an empty list, and the models
 then write `"parties": []` when the source forgets to set the parties. In an `UPDATE` that means the object has no
