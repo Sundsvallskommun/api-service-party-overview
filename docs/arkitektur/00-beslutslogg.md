@@ -1146,6 +1146,21 @@ lista med filtyper kräver en kontroll av innehållet med ett nytt beroende, och
 visas inte direkt i webbläsaren. Två handläggare som lägger till var sin bilaga krockar inte med varandra eller med en
 ändring av texten, så en bilaga behöver ingen version.
 
+## Beslut 80: Lyssnaren kontrollerar inte routing key
+
+Lyssnaren kontrollerar att `cloudEvents:type` stämmer med `objectType` och `operation` i kroppen, men inte meddelandets
+routing key ([§3.1]). Publiceraren skickar ändå routing key enligt [§3.1].
+
+**Valdes bort:**
+
+- Att också kontrollera att routing key stämmer med kroppen.
+- Att läsa den ursprungliga routing key ur headern `x-death`.
+
+**Skäl:** Ett meddelande i en dead letter-kö flyttas tillbaka till källkön med RabbitMQ Management eller en shovel
+([§12.1]). Det publiceras då på default exchange med könamnet som routing key, och en kontroll av routing key skulle
+dead-lettera det igen. `cloudEvents:type` följer med meddelandet och kontrollerar publiceraren lika bra, så `x-death`
+vore en kontroll till av samma sak.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet

@@ -400,8 +400,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
   `CUSTOMER`.
 - Versionsvakten fungerar som för andra objekt, nycklad på partyId.
 - `DELETE` raderar kunden även när källan aldrig har skickat `CUSTOMER UPDATE` för den, och när kunden har raderats och
-  skapats på nytt av ett engagemang ([§3.4]). Ett `DELETE` utan part ger valideringsfel. Kundens rader i
-  `source_object` raderas med den.
+  skapats på nytt av ett engagemang ([§3.4]). Ett `DELETE` utan part, eller vars part saknar både partyId och ett
+  legalId som inte är blankt, ger valideringsfel ([§3.1]). Kundens rader i `source_object` raderas med den.
 - `DELETE` sparar aldrig någon tombstone. Efter ett `DELETE`, också ett som levereras igen, finns ingen rad i
   `source_object` för `CUSTOMER` med partyId:t, även när kunden saknades.
 - `DELETE` raderar personens kontaktrader hos andra kunder, också kontaktpersonerna från REST, och loggar
@@ -414,8 +414,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - Ett `UPDATE` utan `protection` från källa B tar bort B:s rad men lämnar källa A:s skydd orört, och kunden förblir
   skyddad ([§4.3]).
 - Kundens kontaktrader från meddelandet får meddelandets namespace, eller blir globala om det saknas.
-- Parten i ett `CUSTOMER`-meddelande är alltid kunden och klassas inte på roller. Den behöver partyId eller ett legalId
-  som går att mappa, annars ignoreras meddelandet.
+- Parten i ett `CUSTOMER`-meddelande är alltid kunden och klassas inte på roller. Ett `UPDATE` vars part varken har
+  partyId eller ett legalId som går att mappa ignoreras, och likaså ett `DELETE` vars legalId inte går att mappa.
 
 ## C7 — Läs-API för kund, kontakter, engagemang och historik
 
@@ -819,6 +819,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 
 - `MessageListener` med en direct-container per kö i `integration.sources` ([beslut 68]), registrerade med
   `RabbitListenerConfigurer`, och källan från `CONSUMER_QUEUE` ([§9]).
+- En strikt `MessageConverter` per endpoint, utan typomvandling och med egna deserialiserare för `OffsetDateTime` och
+  `UUID` ([§9]).
 - `DeadLetterHealthIndicator` enligt [§12.1].
 - `MessageIT` enligt [§10], utom fallen med ändringskön och ContactSettings, som C14 och C17 lägger till.
 
@@ -831,12 +833,17 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
   hamnar i sin dead letter-kö ([§3.1]).
 - Headrarna kontrolleras mot [§3.1], och ett meddelande som bryter mot dem dead-letteras: `message-id` är ett UUID,
-  `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0`, och både `cloudEvents:type` och meddelandets
-  routing key är `objectType` och `operation` från kroppen, med gemener och punkt emellan. Varje regel har ett eget
-  testfall.
+  `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0`, `cloudEvents:source` är källan som kön hör till i
+  `integration.sources`, och `cloudEvents:type` är `objectType` och `operation` från kroppen, med gemener och punkt
+  emellan. Varje regel har ett eget testfall.
+- Ett meddelande som flyttas tillbaka från dead letter-kön till källkön, med könamnet som routing key, tillämpas
+  ([beslut 80]).
 - Kroppen läses utan att Jackson omvandlar typer, och ett värde av fel typ dead-letteras ([§3.7]): `version` som
-  sträng eller med decimaler, ett tal i ett datum- eller tidpunktsfält, ett tal där kontraktet har en sträng och ett
-  partyId som inte är ett UUID med bindestreck. Varje fall har ett eget testfall.
+  sträng eller med decimaler, ett tal i ett datum- eller tidpunktsfält, en sträng med bara siffror i ett
+  tidpunktsfält, ett tal där kontraktet har en sträng och ett partyId som inte är ett UUID med 36 tecken och
+  bindestreck, t.ex. `1-2-3-4-5` eller en tom sträng. Jacksons standardläsning tar emot ett UUID i base64 med 24
+  tecken och i URL-säker base64 med 22 tecken, så de två fallen ingår. Varje fall har ett eget testfall.
+- Ett okänt fält i kroppen ignoreras, och meddelandet tillämpas ([§3.1]).
 - Varje meddelande får starterns loggrad och request-id, även med containrar som registreras via
   `RabbitListenerConfigurer`.
 - Det finns ingen `@ConditionalOnProperty` på lyssnaren och ingen `@EnableRabbit`.
@@ -1539,4 +1546,5 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [beslut 62]: 00-beslutslogg.md#beslut-62-meddelandeformaten-följer-cloudevents
 [beslut 76]: 00-beslutslogg.md#beslut-76-meddelandeformatet-definieras-i-ett-asyncapi-dokument
+[beslut 80]: 00-beslutslogg.md#beslut-80-lyssnaren-kontrollerar-inte-routing-key
 

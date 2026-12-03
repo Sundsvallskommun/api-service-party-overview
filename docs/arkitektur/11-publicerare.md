@@ -62,7 +62,8 @@ Del av [arkitekturen för party-overview](README.md).
    kommande publicerare.
    - legalId normaliseras till formatet i [§3.1]: bindestreck tas bort, och ett inledande `16` på ett tolvsiffrigt
      organisationsnummer tas bort. Ett värde som ändå inte följer formatet, kontrollsiffran inräknad, skickas inte, och
-     parten skickas utan id.
+     parten skickas utan id. Ett `CUSTOMER DELETE` med en sådan part dead-letteras, och larmet visar att källan har ett
+     nummer som inte går att använda ([§3.1]).
    - En enskild firmas nummer är ägarens personnummer med 10 eller 12 siffror och skickas med `ENTERPRISE`.
    - Källans partytyp mappas till `PRIVATE` eller `ENTERPRISE`. En part vars typ inte går att mappa skickas utan id. Den
      kan då bara bli kontaktperson, och resten av meddelandet tillämpas.

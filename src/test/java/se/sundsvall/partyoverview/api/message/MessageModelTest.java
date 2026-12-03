@@ -1,5 +1,6 @@
 package se.sundsvall.partyoverview.api.message;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import generated.se.sundsvall.partyoverview.AddressType;
 import generated.se.sundsvall.partyoverview.ContactChannelType;
 import generated.se.sundsvall.partyoverview.ObjectMessage;
@@ -9,8 +10,11 @@ import generated.se.sundsvall.partyoverview.PartyType;
 import generated.se.sundsvall.partyoverview.Protection;
 import java.io.IOException;
 import java.io.StringReader;
+import java.lang.reflect.AnnotatedElement;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,8 +102,35 @@ class MessageModelTest {
 		assertThat(servicePlugin).isNotNull();
 
 		final var sourceSettings = generatorSettings(sourcePlugin, value -> value);
-		assertThat(sourceSettings).containsKeys("version", "dependency", "generatorName", "initializeCollections");
+		// ZenWave applies only the options with the jsonschema2pojo. prefix, and XPath gives "" for a path that matches nothing
+		assertThat(sourceSettings).containsKeys("jsonschema2pojo.includeAdditionalProperties", "jsonschema2pojo.includeToString", "jsonschema2pojo.initializeCollections")
+			.allSatisfy((key, value) -> assertThat(value).as(key).isNotBlank());
 		assertThat(generatorSettings(servicePlugin, value -> property(pom, value))).isEqualTo(sourceSettings);
+	}
+
+	/**
+	 * includeToString=false keeps the legalId, the names and the addresses out of log lines. ZenWave ignores an option
+	 * that jsonschema2pojo does not know, without a warning, so a renamed option would bring toString() back unnoticed.
+	 */
+	@ParameterizedTest
+	@MethodSource("objectSchemas")
+	void modelHasNoToString(final String schema) throws ClassNotFoundException {
+		final var model = Class.forName(ObjectMessage.class.getPackageName() + "." + schema);
+
+		assertThat(model.getDeclaredMethods()).extracting(Method::getName).doesNotContain("toString");
+	}
+
+	/**
+	 * includeAdditionalProperties=false. With it on, every class gets a @JsonAnySetter that takes any property, so a
+	 * mapper that fails on an unknown property never does, and a misspelled field passes.
+	 */
+	@ParameterizedTest
+	@MethodSource("objectSchemas")
+	void modelHasNoAnySetter(final String schema) throws ClassNotFoundException {
+		final var model = Class.forName(ObjectMessage.class.getPackageName() + "." + schema);
+
+		assertThat(Stream.<AnnotatedElement>concat(Arrays.stream(model.getDeclaredMethods()), Arrays.stream(model.getDeclaredFields())))
+			.noneMatch(member -> member.isAnnotationPresent(JsonAnySetter.class));
 	}
 
 	/**
@@ -121,9 +152,10 @@ class MessageModelTest {
 	}
 
 	/**
-	 * An enum value that the contract lacks, or a string that is not a valid number, date, time or UUID, cannot be read
-	 * into the classes, so the message never reaches the validation. The field must exist in the message, so that a
-	 * misspelled field does not pass as an unknown property.
+	 * An enum value that the contract lacks, and each malformed string below, cannot be read into the classes, so the
+	 * message never reaches the validation. The field must exist in the message, so that a misspelled field does not pass
+	 * as an unknown property. The default mapper still reads some strings that the contract does not allow, such as a UUID
+	 * in base64, and C11 has the listener read strictly and reject those.
 	 */
 	@ParameterizedTest(name = "{0}/{1} = {2}")
 	@MethodSource("unreadableValues")
@@ -142,8 +174,7 @@ class MessageModelTest {
 		final var message = readMessage();
 
 		// A new object schema fails here until the message sets its properties and the test checks them
-		assertThat(schemas.properties().stream().filter(schema -> "object".equals(schema.getValue().path("type").asString())).map(Map.Entry::getKey))
-			.containsExactlyInAnyOrder("ObjectMessage", "ObjectDetails", "Activity", "PerformedBy", "Party", "Address", "ContactChannel");
+		assertThat(objectSchemas()).containsExactlyInAnyOrder("ObjectMessage", "ObjectDetails", "Activity", "PerformedBy", "Party", "Address", "ContactChannel");
 		assertThat(keys(message)).containsExactlyInAnyOrderElementsOf(keys(schemas.at("/ObjectMessage/properties")));
 		assertThat(keys(message.at("/object"))).containsExactlyInAnyOrderElementsOf(keys(schemas.at("/ObjectDetails/properties")));
 		assertThat(keys(message.at("/activities/0"))).containsExactlyInAnyOrderElementsOf(keys(schemas.at("/Activity/properties")));
@@ -170,17 +201,24 @@ class MessageModelTest {
 			arguments("/parties/0/contactChannels/0", "type", "SMS"));
 	}
 
+	private static List<String> objectSchemas() {
+		final var schemas = YAML_MAPPER.readTree(ResourceUtils.asString(new ClassPathResource("api/party-overview-messages.yaml"))).at("/components/schemas");
+		return schemas.properties().stream().filter(schema -> "object".equals(schema.getValue().path("type").asString())).map(Map.Entry::getKey).toList();
+	}
+
 	/**
-	 * The plugin version, the version of the generator dependency, the generator and every option, by name.
+	 * The coordinates of the plugin and of the generator dependency and the generator, keyed by their path, and every
+	 * option, keyed by its element name.
 	 */
 	private static Map<String, String> generatorSettings(final Node plugin, final UnaryOperator<String> resolve) throws XPathExpressionException {
 		final var settings = new HashMap<String, String>();
-		settings.put("version", resolve.apply(XPATH.evaluate("version", plugin)));
-		settings.put("dependency", resolve.apply(XPATH.evaluate("dependencies/dependency[artifactId='asyncapi-jsonschema2pojo']/version", plugin)));
-		settings.put("generatorName", XPATH.evaluate("executions/execution/configuration/generatorName", plugin));
+		for (final var path : List.of("groupId", "artifactId", "version", "dependencies/dependency/groupId", "dependencies/dependency/artifactId",
+			"dependencies/dependency/version", "executions/execution/configuration/generatorName")) {
+			settings.put(path, resolve.apply(XPATH.evaluate(path, plugin)));
+		}
 		final var options = (NodeList) XPATH.evaluate("executions/execution/configuration/configOptions/*", plugin, XPathConstants.NODESET);
 		for (var index = 0; index < options.getLength(); index++) {
-			settings.put(options.item(index).getNodeName().replace("jsonschema2pojo.", ""), options.item(index).getTextContent());
+			settings.put(options.item(index).getNodeName(), options.item(index).getTextContent());
 		}
 		return settings;
 	}

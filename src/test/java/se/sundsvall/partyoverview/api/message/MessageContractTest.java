@@ -102,11 +102,12 @@ class MessageContractTest {
 	/**
 	 * Read with SnakeYAML, which reads YAML 1.1. An unquoted date is then a timestamp and an unquoted number a number, so
 	 * such an example fails as a value that is not a string. A schema with a keyword that the check does not know fails
-	 * too, so that the check grows with the document. The check is written here, since networknt, the only JSON Schema
-	 * validator on the classpath, comes in only through WireMock.
+	 * too, so that the check grows with the document.
 	 */
 	@Test
 	void everyExampleIsValidAgainstItsSchema() {
+		// The check is written here, since networknt, the only JSON Schema validator on the classpath, comes in only through
+		// WireMock.
 		final Map<String, Object> yaml = new Yaml().load(ResourceUtils.asString(new ClassPathResource("api/party-overview-messages.yaml")));
 		final var schemas = new LinkedHashMap<String, Map<?, ?>>();
 		collectSchemasWithExamples("", yaml, schemas);

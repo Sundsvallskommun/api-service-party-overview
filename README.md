@@ -118,7 +118,9 @@ plugin and these options:
 
 The date options give `OffsetDateTime` and `LocalDate`, and `formatTypeMapping` makes `version` a `Long`.
 party-overview generates the same classes, and `MessageModelTest` checks that a message with every field set passes
-through them unchanged. It fails when the plugin, the generator or an option above differs from the ones in `pom.xml`.
+through them unchanged. It also compares the plugin, the generator dependency, the generator and the options above
+with `pom.xml`. It reads only the first dependency and the first execution, so an extra one in `pom.xml` goes
+unnoticed.
 
 `initializeCollections` must be `false`. By default jsonschema2pojo starts every list as an empty list, and the models
 then write `"parties": []` when the source forgets to set the parties. In an `UPDATE` that means the object has no
@@ -153,8 +155,9 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
 - follow every rule in the descriptions, in particular these, where one field decides whether another is required:
   - `sourceModified` and `parties` for `UPDATE`
   - `objectId` for every object type except `CUSTOMER`
-  - exactly one party for `CUSTOMER`, also for `DELETE`, and exactly one party, with `partyId`, for a
-    `CONTACT_SETTING` `UPDATE`
+  - exactly one party for `CUSTOMER`, also for `DELETE`. In a `CUSTOMER` `DELETE` the party has a `partyId` or a
+    `legalId` that is not blank.
+  - exactly one party, with `partyId`, for a `CONTACT_SETTING` `UPDATE`
   - `partyType` when a party has a `partyId` or a `legalId` that is not blank, except in `CONTACT_SETTING`
 
 |      Source       |             Exchange              | `cloudEvents:source` |
@@ -170,8 +173,10 @@ the exchange but not configure it, so the source's code declares nothing.
 
 A message that breaks the contract is dead-lettered. `legalId` is the exception. The source removes hyphens, and a
 leading `16` on an organization number with 12 digits. A number that still breaks the format in the description is not
-sent, and the party is sent without ids. When a `legalId` does break the format, party-overview skips that party and
-applies the rest of the message. A blank `legalId` counts as no `legalId`, so the party is a party without ids.
+sent, and the party is sent without ids. A `CUSTOMER` `DELETE` with such a party breaks the contract and is
+dead-lettered, so the alarm shows that the source holds a number it cannot use. When a `legalId` does break the format,
+party-overview skips that party and applies the rest of the message. A blank `legalId` counts as no `legalId`, so the
+party is a party without ids.
 
 ### Versioning the contract
 
