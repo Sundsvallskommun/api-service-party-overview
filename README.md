@@ -61,12 +61,15 @@ The contract is changed in the file, and `info.version` is bumped as described u
 in the description of an object or an enum, not next to a `$ref`. JSON Schema draft-07, which AsyncAPI 3.0 builds on,
 ignores the keywords next to a `$ref`, and jsonschema2pojo leaves them out of the generated classes too.
 `MessageContractTest` also fails when a `$ref` points to nothing, since jsonschema2pojo would then generate the
-property as `Object`, without its type and rules.
+property as `Object`, without its type and rules. The same test fails when an example breaks its schema. Quote an
+example that YAML could read as something other than a string. SnakeYAML reads YAML 1.1, where an unquoted
+`2026-01-01` is a timestamp, `85230` a number and `NO` false.
 
 party-overview checks more than the generated classes do. The municipality code must exist, `objectId` and
 `activities[].type` must hold more than whitespace, no list may hold `null`, and a role is at most 64 characters.
 `MessageValidationConfiguration` adds these rules, and `@ValidObjectMessage` checks the blank `objectId` and the rules
-that depend on another field, which are listed under "Publishing in the contract".
+that depend on another field, which are listed under "Publishing in the contract". The ids of a `CUSTOMER` party are
+the exception: a message without them is ignored, not rejected.
 
 The party-assets listener above still reads party-assets' own format. It moves to this contract later.
 
@@ -100,6 +103,7 @@ plugin and these options:
 				<configOptions>
 					<modelPackage>generated.se.sundsvall.partyoverview</modelPackage>
 					<jsonschema2pojo.includeAdditionalProperties>false</jsonschema2pojo.includeAdditionalProperties>
+					<jsonschema2pojo.includeToString>false</jsonschema2pojo.includeToString>
 					<jsonschema2pojo.initializeCollections>false</jsonschema2pojo.initializeCollections>
 					<jsonschema2pojo.includeJsr303Annotations>true</jsonschema2pojo.includeJsr303Annotations>
 					<jsonschema2pojo.useJakartaValidation>true</jsonschema2pojo.useJakartaValidation>
@@ -115,13 +119,18 @@ plugin and these options:
 
 The date options give `OffsetDateTime` and `LocalDate`, and `formatTypeMapping` makes `version` a `Long`.
 party-overview generates the same classes, and `MessageModelTest` checks that a message with every field set passes
-through them unchanged.
+through them unchanged. It also compares the plugin, the generator dependency, the generator and the options above
+with `pom.xml`. It reads only the first dependency and the first execution, so an extra one in `pom.xml` goes
+unnoticed.
 
 `initializeCollections` must be `false`. By default jsonschema2pojo starts every list as an empty list, and the models
 then write `"parties": []` when the source forgets to set the parties. In an `UPDATE` that means the object has no
 parties left. party-overview removes every engagement in the object and deletes the customers that have nothing else
 left, and nobody notices. With the option off, a list that is not set is left out of the message. An `UPDATE` without
 `parties` breaks the contract and is dead-lettered, so the alert goes off instead.
+
+`includeToString` must be `false` too. The generated `toString()` writes every field, so a message in a log line
+would show the `legalId`, the names and the addresses.
 
 The generated models carry the rule of each field, so a source can validate a message before it publishes it. They do
 not check that the municipality code exists, that `objectId` and `activities[].type` hold more than whitespace, that
@@ -147,9 +156,10 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
 - follow every rule in the descriptions, in particular these, where one field decides whether another is required:
   - `sourceModified` and `parties` for `UPDATE`
   - `objectId` for every object type except `CUSTOMER`
-  - exactly one party for `CUSTOMER`, also for `DELETE`, and exactly one party, with `partyId`, for a
-    `CONTACT_SETTING` `UPDATE`
-  - `partyType` when a party has a `partyId` or a `legalId`, except in `CONTACT_SETTING`
+  - exactly one party for `CUSTOMER`, also for `DELETE`, with a `partyId` or a `legalId` that is not blank.
+    party-overview ignores a `CUSTOMER` message whose party has neither.
+  - exactly one party, with `partyId`, for a `CONTACT_SETTING` `UPDATE`
+  - `partyType` when a party has a `partyId` or a `legalId` that is not blank, except in `CONTACT_SETTING`
 
 |      Source       |             Exchange              | `cloudEvents:source` |
 |-------------------|-----------------------------------|----------------------|
@@ -164,8 +174,9 @@ the exchange but not configure it, so the source's code declares nothing.
 
 A message that breaks the contract is dead-lettered. `legalId` is the exception. The source removes hyphens, and a
 leading `16` on an organization number with 12 digits. A number that still breaks the format in the description is not
-sent, and the party is sent without ids. When a `legalId` does break the format, party-overview skips that party and
-applies the rest of the message.
+sent, and the party is sent without ids. A `CUSTOMER` message with such a party is ignored. When a `legalId` does
+break the format, party-overview skips that party and applies the rest of the message. A blank `legalId` counts as no
+`legalId`, so the party is a party without ids.
 
 ### Versioning the contract
 

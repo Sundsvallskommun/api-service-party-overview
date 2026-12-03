@@ -345,6 +345,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - En part med legalId mappas och tillämpas. Finns legalId inte hos Citizen eller LegalEntity, eller har det fel format,
   hoppas parten över medan övriga parter tillämpas, och engagemang raderas ändå för kunder som inte längre är parter
   ([beslut 16]). legalId finns inte i någon entitet.
+- Ett blankt legalId räknas som att legalId saknas. Det slås inte upp, och parten hanteras som en part utan id
+  ([§3.1]).
 - En kund som förekommer två gånger blir en rad, och rollerna slås ihop.
 - Ett nyare `sourceModified` ersätter namn och adresser som helhet, men ett äldre gör det inte. Ett nyare meddelande
   med färre adresser tar bort de övriga, och ett med namn men utan adresser tömmer adresserna ([§5.2]).
@@ -412,8 +414,10 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - Ett `UPDATE` utan `protection` från källa B tar bort B:s rad men lämnar källa A:s skydd orört, och kunden förblir
   skyddad ([§4.3]).
 - Kundens kontaktrader från meddelandet får meddelandets namespace, eller blir globala om det saknas.
-- Parten i ett `CUSTOMER`-meddelande är alltid kunden och klassas inte på roller. Den behöver partyId eller ett legalId
-  som går att mappa, annars ignoreras meddelandet.
+- Parten i ett `CUSTOMER`-meddelande är alltid kunden och klassas inte på roller. Ett `UPDATE` eller `DELETE` vars part
+  varken har partyId eller ett legalId som går att mappa ignoreras med WARN, och ingenting ändras ([§3.7]). WARN-raden
+  har källa och `message-id` men inte legalId. Fallen utan id, med blankt legalId och med ett legalId som inte går att
+  mappa har var sitt testfall, för både `UPDATE` och `DELETE`.
 
 ## C7 — Läs-API för kund, kontakter, engagemang och historik
 
@@ -817,6 +821,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 
 - `MessageListener` med en direct-container per kö i `integration.sources` ([beslut 68]), registrerade med
   `RabbitListenerConfigurer`, och källan från `CONSUMER_QUEUE` ([§9]).
+- En strikt `MessageConverter` per endpoint, utan typomvandling och med egna deserialiserare för `OffsetDateTime` och
+  `UUID` ([§9]).
 - `DeadLetterHealthIndicator` enligt [§12.1].
 - `MessageIT` enligt [§10], utom fallen med ändringskön och ContactSettings, som C14 och C17 lägger till.
 
@@ -828,6 +834,18 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - Ett ogiltigt meddelande hamnar i sin dead letter-kö, och likaså ett meddelande utan `message-id` ([§3.1]).
 - Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
   hamnar i sin dead letter-kö ([§3.1]).
+- Headrarna kontrolleras mot [§3.1], och ett meddelande som bryter mot dem dead-letteras: `message-id` är ett UUID,
+  `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0`, `cloudEvents:source` är källan som kön hör till i
+  `integration.sources`, och `cloudEvents:type` är `objectType` och `operation` från kroppen, med gemener och punkt
+  emellan. Varje regel har ett eget testfall.
+- Ett meddelande som flyttas tillbaka från dead letter-kön till källkön, med könamnet som routing key, tillämpas
+  ([beslut 80]).
+- Kroppen läses utan att Jackson omvandlar typer, och ett värde av fel typ dead-letteras ([§3.7]): `version` som
+  sträng eller med decimaler, ett tal i ett datum- eller tidpunktsfält, en sträng med bara siffror i ett
+  tidpunktsfält, ett tal där kontraktet har en sträng och ett partyId som inte är ett UUID med 36 tecken och
+  bindestreck, t.ex. `1-2-3-4-5` eller en tom sträng. Jacksons standardläsning tar emot ett UUID i base64 med 24
+  tecken och i URL-säker base64 med 22 tecken, så de två fallen ingår. Varje fall har ett eget testfall.
+- Ett okänt fält i kroppen ignoreras, och meddelandet tillämpas ([§3.1]).
 - Varje meddelande får starterns loggrad och request-id, även med containrar som registreras via
   `RabbitListenerConfigurer`.
 - Det finns ingen `@ConditionalOnProperty` på lyssnaren och ingen `@EnableRabbit`.
@@ -874,7 +892,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - Ett utkast ger ingen outbox-rad, och ett inskickat utkast publiceras som `UPDATE` ([beslut 26]). Hård radering och
   purge publiceras som `DELETE` med versionen från outbox-raden.
 - En health-indikator blir `DOWN` när den äldsta väntande outbox-raden är för gammal ([§11.1]).
-- SM exponerar sitt AsyncAPI-dokument enligt det gemensamma formatet.
+- SM genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
+  party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
   nästa körning.
 
@@ -924,7 +943,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
   relay som startar medan en ändring är ocommittad skickar inget förrän ändringen är committad. Sedan skickas ett
   meddelande med den nya versionen och båda ändringarnas aktiviteter.
 - En health-indikator blir `DOWN` när den äldsta väntande outbox-raden är för gammal ([§11.1]).
-- Casedata exponerar sitt AsyncAPI-dokument enligt det gemensamma formatet.
+- Casedata genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
+  party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - `ProcessService.updateProcess` anropas i exakt samma fall som tidigare.
 - En ändring som rullas tillbaka, t.ex. en misslyckad processtart, publiceras inte. En publicering som misslyckas ligger
   kvar i outboxen och skickas vid nästa körning.
@@ -973,7 +993,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
   relay som startar medan en ändring är ocommittad skickar inget förrän ändringen är committad. Sedan skickas ett
   meddelande med den nya versionen och båda ändringarnas aktiviteter.
 - En health-indikator blir `DOWN` när den äldsta väntande outbox-raden är för gammal ([§11.1]).
-- party-assets exponerar sitt AsyncAPI-dokument enligt det gemensamma formatet.
+- party-assets genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
+  party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
   nästa körning.
 
@@ -1033,7 +1054,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
   relay som startar medan en ändring är ocommittad skickar inget förrän ändringen är committad. Sedan skickas ett
   meddelande med den nya versionen och båda ändringarnas aktiviteter.
 - En health-indikator blir `DOWN` när den äldsta väntande outbox-raden är för gammal ([§11.1]).
-- contract exponerar sitt AsyncAPI-dokument enligt det gemensamma formatet.
+- contract genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
+  party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
   nästa körning.
 
@@ -1211,7 +1233,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - Outbox-tabellen har kolumnerna och indexet i [§11.1].
 - Relayn låser objektraden som första sats, med READ COMMITTED, innan den läser raderna och tillståndet ([§11.1]).
 - En health-indikator blir `DOWN` när den äldsta väntande outbox-raden är för gammal ([§11.1]).
-- ContactSettings exponerar sitt AsyncAPI-dokument enligt det gemensamma formatet.
+- ContactSettings genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med
+  inställningarna i party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
   nästa körning.
 
@@ -1525,4 +1548,5 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [beslut 62]: 00-beslutslogg.md#beslut-62-meddelandeformaten-följer-cloudevents
 [beslut 76]: 00-beslutslogg.md#beslut-76-meddelandeformatet-definieras-i-ett-asyncapi-dokument
+[beslut 80]: 00-beslutslogg.md#beslut-80-lyssnaren-kontrollerar-inte-routing-key
 

@@ -351,6 +351,11 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** Accepteras. Det kräver att kunden skapas samtidigt som inställningen, och nästa ändring av kunden eller
   en reindexering rättar dokumentet ([§6.2]).
 
+- En kund som har skapats från ett legalId kan inte raderas med `CUSTOMER DELETE` om källan saknar partyId och legalId
+  inte längre går att mappa. Meddelandet ignoreras ([§3.5]).
+
+  **Hantering:** Kunden raderas via REST ([§6.1]). Publicerarna skickar partyId när de har det ([§3.1]).
+
 [§3.4]: 03-meddelanden.md#34-versionsmatrisen
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -398,4 +403,6 @@ Del av [arkitekturen för party-overview](README.md).
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 [§13.1]: #131-öppna-frågor
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
+[§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
+[§3.5]: 03-meddelanden.md#35-tillämpning
 
