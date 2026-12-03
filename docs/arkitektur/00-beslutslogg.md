@@ -197,15 +197,19 @@ hälsoindikatorerna notifierar redan Slack via Spring Boot Admin ([§12.1]).
 Publicerarna skickar partyId när de har det. Det som ändå kommer som personnummer eller organisationsnummer mappar
 party-overview till partyId via Citizen och LegalEntity ([§7.1]). Sådana nummer lagras och loggas aldrig. En part vars
 nummer inte finns, eller har fel format, hoppas över, och resten av meddelandet tillämpas, även raderingen av
-engagemang för kunder som inte längre är parter ([§3.5]).
+engagemang för kunder som inte längre är parter ([§3.5]). Ett `CUSTOMER`-meddelande vars part saknar både partyId och
+ett legalId som går att mappa ignoreras på samma sätt, med WARN, och dead-letteras inte ([§3.7]).
 
 **Valdes bort:** Att bara party-overview mappar, eller att bara publicerarna gör det. Att hoppa över raderingen av
-engagemang när en part inte gick att mappa.
+engagemang när en part inte gick att mappa. Att dead-lettera ett `CUSTOMER`-meddelande vars part saknar id.
 
 **Skäl:** Personnummer ska färdas över köerna så sällan som möjligt, men kravtexten gäller fortfarande. Ett nummer som
 inte finns blir inte bättre av omförsök. Ett nummer som aldrig går att mappa skulle annars för alltid hindra att
 engagemang raderas för parter som har lämnat objektet. Tillfälliga fel görs om och når aldrig tillämpningen
-([§3.7]).
+([§3.7]). En part utan id i ett `CUSTOMER`-meddelande kommer av ett fel i en enskild post i källan, t.ex. ett nummer som
+publiceraren inte kan normalisera och därför skickar utan id ([§11.1]). Felet rättas i källan och blir inte bättre i en
+dead letter-kö. Ett fel i publicerarens kod, som ett fält av fel typ, dead-letteras fortfarande. En publicerare som av
+en bugg aldrig sätter id på sina `CUSTOMER`-meddelanden syns däremot bara som WARN.
 
 ## Beslut 17: En lyssnare och en mappning för alla källors köer
 

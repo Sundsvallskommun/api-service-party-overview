@@ -400,8 +400,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
   `CUSTOMER`.
 - Versionsvakten fungerar som för andra objekt, nycklad på partyId.
 - `DELETE` raderar kunden även när källan aldrig har skickat `CUSTOMER UPDATE` för den, och när kunden har raderats och
-  skapats på nytt av ett engagemang ([§3.4]). Ett `DELETE` utan part, eller vars part saknar både partyId och ett
-  legalId som inte är blankt, ger valideringsfel ([§3.1]). Kundens rader i `source_object` raderas med den.
+  skapats på nytt av ett engagemang ([§3.4]). Ett `DELETE` utan part ger valideringsfel. Kundens rader i
+  `source_object` raderas med den.
 - `DELETE` sparar aldrig någon tombstone. Efter ett `DELETE`, också ett som levereras igen, finns ingen rad i
   `source_object` för `CUSTOMER` med partyId:t, även när kunden saknades.
 - `DELETE` raderar personens kontaktrader hos andra kunder, också kontaktpersonerna från REST, och loggar
@@ -414,8 +414,10 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - Ett `UPDATE` utan `protection` från källa B tar bort B:s rad men lämnar källa A:s skydd orört, och kunden förblir
   skyddad ([§4.3]).
 - Kundens kontaktrader från meddelandet får meddelandets namespace, eller blir globala om det saknas.
-- Parten i ett `CUSTOMER`-meddelande är alltid kunden och klassas inte på roller. Ett `UPDATE` vars part varken har
-  partyId eller ett legalId som går att mappa ignoreras, och likaså ett `DELETE` vars legalId inte går att mappa.
+- Parten i ett `CUSTOMER`-meddelande är alltid kunden och klassas inte på roller. Ett `UPDATE` eller `DELETE` vars part
+  varken har partyId eller ett legalId som går att mappa ignoreras med WARN, och ingenting ändras ([§3.7]). WARN-raden
+  har källa och `message-id` men inte legalId. Fallen utan id, med blankt legalId och med ett legalId som inte går att
+  mappa har var sitt testfall, för både `UPDATE` och `DELETE`.
 
 ## C7 — Läs-API för kund, kontakter, engagemang och historik
 

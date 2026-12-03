@@ -31,7 +31,6 @@ class ValidObjectMessageConstraintValidatorTest {
 	private static final String PARTIES_MISSING = "must not be null when operation is UPDATE or objectType is CUSTOMER";
 	private static final String OBJECT_ID_MISSING = "must not be null when objectType is not CUSTOMER";
 	private static final String NOT_ONE_CUSTOMER = "must contain exactly one party when objectType is CUSTOMER";
-	private static final String CUSTOMER_ID_MISSING = "must not be null when objectType is CUSTOMER, operation is DELETE and legalId is missing or blank";
 	private static final String NOT_ONE_CONTACT_SETTING = "must contain exactly one party when objectType is CONTACT_SETTING and operation is UPDATE";
 	private static final String PARTY_ID_MISSING = "must not be null when objectType is CONTACT_SETTING and operation is UPDATE";
 	private static final String PARTY_TYPE_MISSING = "must not be null when partyId or legalId is set";
@@ -224,21 +223,21 @@ class ValidObjectMessageConstraintValidatorTest {
 					return message;
 				}),
 				List.of()),
-			// A CUSTOMER DELETE without an id cannot remove the customer, so it is dead-lettered instead of ignored
+			// A CUSTOMER message without ids passes, and C6 ignores it with a WARN, since the error is in the source's data
 			arguments("33: CUSTOMER DELETE whose party has no ids",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").put("operation", "DELETE").without("objectId");
 					message.withArray("parties").addObject().put("name", "Anna Andersson");
 					return message;
 				}),
-				List.of(tuple("parties[0].partyId", CUSTOMER_ID_MISSING))),
+				List.of()),
 			arguments("34: CUSTOMER DELETE whose party has a blank legalId",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").put("operation", "DELETE").without("objectId");
 					message.withArray("parties").addObject().put("legalId", "   ").put("partyType", "PRIVATE");
 					return message;
 				}),
-				List.of(tuple("parties[0].partyId", CUSTOMER_ID_MISSING))),
+				List.of()),
 			arguments("35: CUSTOMER DELETE whose party has only legalId",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").put("operation", "DELETE").without("objectId");

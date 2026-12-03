@@ -68,7 +68,8 @@ example that YAML could read as something other than a string. SnakeYAML reads Y
 party-overview checks more than the generated classes do. The municipality code must exist, `objectId` and
 `activities[].type` must hold more than whitespace, no list may hold `null`, and a role is at most 64 characters.
 `MessageValidationConfiguration` adds these rules, and `@ValidObjectMessage` checks the blank `objectId` and the rules
-that depend on another field, which are listed under "Publishing in the contract".
+that depend on another field, which are listed under "Publishing in the contract". The ids of a `CUSTOMER` party are
+the exception: a message without them is ignored, not rejected.
 
 The party-assets listener above still reads party-assets' own format. It moves to this contract later.
 
@@ -155,8 +156,8 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
 - follow every rule in the descriptions, in particular these, where one field decides whether another is required:
   - `sourceModified` and `parties` for `UPDATE`
   - `objectId` for every object type except `CUSTOMER`
-  - exactly one party for `CUSTOMER`, also for `DELETE`. In a `CUSTOMER` `DELETE` the party has a `partyId` or a
-    `legalId` that is not blank.
+  - exactly one party for `CUSTOMER`, also for `DELETE`, with a `partyId` or a `legalId` that is not blank.
+    party-overview ignores a `CUSTOMER` message whose party has neither.
   - exactly one party, with `partyId`, for a `CONTACT_SETTING` `UPDATE`
   - `partyType` when a party has a `partyId` or a `legalId` that is not blank, except in `CONTACT_SETTING`
 
@@ -173,10 +174,9 @@ the exchange but not configure it, so the source's code declares nothing.
 
 A message that breaks the contract is dead-lettered. `legalId` is the exception. The source removes hyphens, and a
 leading `16` on an organization number with 12 digits. A number that still breaks the format in the description is not
-sent, and the party is sent without ids. A `CUSTOMER` `DELETE` with such a party breaks the contract and is
-dead-lettered, so the alarm shows that the source holds a number it cannot use. When a `legalId` does break the format,
-party-overview skips that party and applies the rest of the message. A blank `legalId` counts as no `legalId`, so the
-party is a party without ids.
+sent, and the party is sent without ids. A `CUSTOMER` message with such a party is ignored. When a `legalId` does
+break the format, party-overview skips that party and applies the rest of the message. A blank `legalId` counts as no
+`legalId`, so the party is a party without ids.
 
 ### Versioning the contract
 

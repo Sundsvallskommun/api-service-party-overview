@@ -372,7 +372,7 @@ components:
           - "2026-11-18T08:00:00.000+01:00"
     ObjectMessage:
       type: object
-      description: "A change of an object in a source. sourceModified and parties are required for UPDATE, and objectId for every object type except CUSTOMER. A CUSTOMER message has exactly one party, the customer, also for DELETE. A CONTACT_SETTING UPDATE has exactly one party, with partyId, the one the setting belongs to, and a CONTACT_SETTING DELETE needs no parties. A CUSTOMER DELETE whose party has neither a partyId nor a legalId that is not blank breaks the contract. Otherwise a CUSTOMER message is ignored when its party has neither a partyId nor a legalId that maps to one"
+      description: "A change of an object in a source. sourceModified and parties are required for UPDATE, and objectId for every object type except CUSTOMER. A CUSTOMER message has exactly one party, the customer, also for DELETE. A CONTACT_SETTING UPDATE has exactly one party, with partyId, the one the setting belongs to, and a CONTACT_SETTING DELETE needs no parties. The party of a CUSTOMER message has a partyId or a legalId that is not blank. party-overview ignores a CUSTOMER message whose party has neither, or whose legalId does not map to a partyId"
       properties:
         operation:
           $ref: "#/components/schemas/Operation"
@@ -421,7 +421,7 @@ components:
           description: The object itself
         parties:
           type: array
-          description: "The parties of the object. Required for UPDATE, where it may be empty. A CUSTOMER message has exactly one party, the customer, also for DELETE. In a CUSTOMER DELETE the party has a partyId or a legalId that is not blank. A CONTACT_SETTING UPDATE has exactly one party, with partyId"
+          description: "The parties of the object. Required for UPDATE, where it may be empty. A CUSTOMER message has exactly one party, the customer, also for DELETE, with a partyId or a legalId that is not blank. A CONTACT_SETTING UPDATE has exactly one party, with partyId"
           items:
             $ref: "#/components/schemas/Party"
       required:
@@ -456,7 +456,7 @@ components:
           - 8e2c9f0b-5a3d-4c11-9d0e-2f1b7a6c4d21
         legalId:
           type: string
-          description: "The personal identity number or organization number, sent only when partyId is missing. party-overview maps it to a partyId and discards it. For PRIVATE a personal identity number with 12 digits, as dept44's ValidPersonalNumber. For ENTERPRISE an organization number with 10 digits, as dept44's ValidOrganizationNumber, or for a sole trader the owner's personal identity number with 10 or 12 digits. The check digit must be right, by Luhn over the last ten digits. The source removes hyphens, and a leading 16 on an organization number with 12 digits. A number that still breaks these rules is not sent, and the party is sent without ids, which breaks the contract in a CUSTOMER DELETE. party-overview skips a party whose number breaks them. A blank legalId counts as no legalId"
+          description: "The personal identity number or organization number, sent only when partyId is missing. party-overview maps it to a partyId and discards it. For PRIVATE a personal identity number with 12 digits, as dept44's ValidPersonalNumber. For ENTERPRISE an organization number with 10 digits, as dept44's ValidOrganizationNumber, or for a sole trader the owner's personal identity number with 10 or 12 digits. The check digit must be right, by Luhn over the last ten digits. The source removes hyphens, and a leading 16 on an organization number with 12 digits. A number that still breaks these rules is not sent, and the party is sent without ids. party-overview skips a party whose number breaks them. A blank legalId counts as no legalId"
         partyType:
           $ref: "#/components/schemas/PartyType"
           description: Whether the party is a person or an enterprise

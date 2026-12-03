@@ -117,7 +117,7 @@ class MessageModelTest {
 	void modelHasNoToString(final String schema) throws ClassNotFoundException {
 		final var model = Class.forName(ObjectMessage.class.getPackageName() + "." + schema);
 
-		assertThat(model.getDeclaredMethods()).extracting(Method::getName).doesNotContain("toString");
+		assertThat(model.getDeclaredMethods()).extracting(Method::getName).isNotEmpty().doesNotContain("toString");
 	}
 
 	/**
