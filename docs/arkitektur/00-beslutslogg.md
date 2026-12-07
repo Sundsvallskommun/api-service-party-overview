@@ -170,6 +170,9 @@ källa och roll via REST: `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED` ([§5.3])
 Kundens egna kontaktpersoner är ett företags funktionärer från LegalEntity och de som läggs till via REST ([beslut 65],
 [beslut 70]).
 
+byggr-integrator skickar bara roller på en vitlista, så en ny roll i ByggR når aldrig party-overview och ger inget larm
+([beslut 83]).
+
 **Valdes bort:**
 
 - Att bara konfigurera kontaktrollerna och låta alla andra parter bli kunder.
@@ -1180,8 +1183,8 @@ organisationsnummer.
 
 - Att bara skicka partyId, partstyp och roller för intressenterna.
 
-**Skäl:** Publicerarna skickar alla adresser som källan har ([beslut 57]), och kontaktpersoner och ombud saknar ofta nummer.
-Utan namn och kanaler blir de inga kontaktpersoner ([§5.3]).
+**Skäl:** Publicerarna skickar alla adresser som källan har ([beslut 57]), och kontaktpersoner och ombud saknar ofta
+nummer. Utan namn och kanaler blir de inga kontaktpersoner ([§5.3]).
 
 ## Beslut 82: byggr-integrator slår upp partyId via api-service-party
 
@@ -1206,8 +1209,9 @@ tillfälliga. Genom Party ser felet ut som att numret inte finns. Följden står
 tillfälliga fel per nummer tas beslutet upp igen. Integratorn har ingen integration till Citizen eller LegalEntity, så
 Party är en ny integration i stället för två. ByggR anger själv vilka intressenter som är företag (`arForetag`), så ett
 andra uppslag skulle bara skicka fler personnummer i URL:er. En 400 på uppslaget av ett företag kommer av numret och
-skulle annars stoppa varje körning i samma tidsfönster. Att en enskild firmas nummer, som är ägarens personnummer, syns
-i Party:s och gatewayens loggar är godtaget.
+skulle annars stoppa varje körning i samma tidsfönster. Party svarar 404 när LegalEntity inte känner till numret, men
+gör LegalEntitys 400 till 502, så integratorn skickar bara nummer med rätt format och kontrollsiffra. Att en enskild
+firmas nummer, som är ägarens personnummer, syns i Party:s och gatewayens loggar är godtaget.
 
 ## Beslut 83: byggr-integrator skickar bara intressenter med roller på en vitlista
 
@@ -1245,9 +1249,10 @@ byggr-integrator publicerar bara ärenden vars `arendetyp` står på en vitlista
 har typens kod och svenska namn, och namnet blir titel när ärendet saknar `beskrivning`. Startlistan är `BL`, `RL`,
 `MARK`, `FÖRF`, `ATTANM`, `ANM`, `TIDS` och `DI`. Ärendetypen `ANM` är Anmälan och har inget med rollen `ANM` att göra.
 
-- Ett ärende av en annan typ sparas inte och slås inte upp, utom när det redan finns i kopian. Då blir det en tombstone
-  och publiceras som `DELETE`.
-- Ett gallrat eller makulerat ärende i kopian publiceras som `DELETE` oavsett typ ([beslut 74]).
+- Ett pågående eller avslutat ärende av en annan typ sparas inte och slås inte upp, utom när det redan finns i kopian.
+  Då blir det en tombstone och publiceras som `DELETE`.
+- Ett gallrat eller makulerat ärende publiceras som `DELETE` oavsett typ, också när det inte finns i kopian
+  ([beslut 74], [beslut 87]).
 
 **Valdes bort:** Att publicera alla ärendetyper.
 
@@ -1289,8 +1294,9 @@ byggr-integrator har en outbox och en relay enligt [§11.1], med fem avvikelser 
 - Integratorn skriver ärendet och outbox-raden i samma transaktion i sin servicekod.
 - Relayn körs bara schemalagt, varje minut ([beslut 20]).
 - Outboxen har ingen kolumn `version`. Ett ärende i kopian raderas aldrig. Är det gallrat eller makulerat, eller har
-  dess typ tagits bort från vitlistan, blir det en tombstone med sin version och utan parter. Relayn bygger `DELETE`
-  från tombstonen, och det uppfyller [beslut 74].
+  dess typ tagits bort från vitlistan, blir det en tombstone med sin version och utan parter. Ett gallrat eller
+  makulerat ärende som inte finns i kopian sparas också som en tombstone. Relayn bygger `DELETE` från tombstonen, och
+  det uppfyller [beslut 74].
 - Meddelandet har ingen `performedBy`.
 
 **Valdes bort:**
@@ -1300,13 +1306,17 @@ byggr-integrator har en outbox och en relay enligt [§11.1], med fem avvikelser 
 - En relay som också körs direkt efter commit.
 - En kolumn `version` i outboxen.
 - `performedBy` med typen `SYSTEM`.
+- Att bara publicera `DELETE` för ett gallrat eller makulerat ärende som finns i kopian.
 
 **Skäl:** Kopian kan byggas om med en sync från ByggR eller återställas från en backup. En räknare börjar då under den
 version som party-overview har, och party-overview ignorerar varje ändring som inaktuell ([§3.4]).
-Epoch-millisekunder är alltid högre. Lyssnaren i [§11.1] behövs för att Hibernates callbacks inte får skriva, och här
-skriver servicekoden själv. En ändring kan redan vara ett helt intervall gammal när integratorn hittar den, så en minut
-till spelar ingen roll. Tombstonen bär versionen, så outbox-raden behöver ingen. ByggR säger inte vem som ändrade
-ärendet, och `SYSTEM` vore fel när en handläggare gjorde det.
+Epoch-millisekunder är alltid högre. Ett ärende som har publicerats efter backupen finns inte i en återställd kopia, men
+måste ändå få sin `DELETE` när det gallras eller makuleras. En `DELETE` för ett ärende som aldrig har publicerats är
+ofarlig ([beslut 74]), och en grundladdning skickar då en `DELETE` för varje gallrat eller makulerat ärende i
+historiken. Lyssnaren i [§11.1] behövs för att Hibernates callbacks inte får skriva, och här skriver servicekoden själv.
+En ändring kan redan vara ett helt intervall gammal när integratorn hittar den, så en minut till spelar ingen roll.
+Tombstonen bär versionen, så outbox-raden behöver ingen. ByggR säger inte vem som ändrade ärendet, och `SYSTEM` vore fel
+när en handläggare gjorde det.
 
 ## Beslut 88: ByggR-ärenden visas utan detaljer tills vidare
 
@@ -1321,15 +1331,22 @@ meddelandet: diarienummer, titel, typ, status och datum ([§1], [§11.7]).
 
 En sync behandlar ärendena som det schemalagda jobbet och tar fram aktiviteter på samma sätt ([§11.7]). Ett ärende som
 är nytt i kopian och vars `ankomstDatum` är äldre än 31 dagar får ingen aktivitet, så en grundladdning av historiken
-ger inga aktiviteter för gamla ärenden. Republish skriver outbox-rader utan aktiviteter.
+ger inga aktiviteter för gamla ärenden. Republish skriver outbox-rader utan aktiviteter, och det gör också en sync med
+`activities=false`. Den körs när en roll eller ärendetyp har lagts till på en vitlista.
 
-**Valdes bort:** En sync som skriver outbox-rader utan aktiviteter, som [§11.1] punkt 7 säger.
+**Valdes bort:**
+
+- En sync som alltid skriver outbox-rader utan aktiviteter, som [§11.1] punkt 7 säger.
+- Att bara ge `UPDATED` när ärendets datum har flyttat sig.
 
 **Skäl:** Synken och jobbet läser samma data ur ByggR, och aktiviteterna får ärendets eget datum ([beslut 86]), så en
 aktivitet från en sync har samma datum som om jobbet hade tagit fram den. Med en väg för båda kan en sync inte svälja en
 aktivitet som jobbet skulle ha tagit fram, och synkens period behöver ingen övre gräns. Ett gammalt ärende som dyker upp
 i kopian för första gången har ingen tidigare status att jämföra med, och en `UPDATED` för varje ärende i historiken
-vore brus i kundens historik.
+vore brus i kundens historik. Efter en ny roll på vitlistan får ärenden som redan finns i kopian nya parter utan att
+något har hänt i ärendet, och en `UPDATED` med ärendets gamla datum vore samma brus. Den som startar synken vet att
+ändringen kommer från konfigurationen. Med en regel om datumet skulle en andra ändring samma dag inte ge någon
+aktivitet.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
@@ -1404,4 +1421,5 @@ vore brus i kundens historik.
 [beslut 82]: #beslut-82-byggr-integrator-slår-upp-partyid-via-api-service-party
 [beslut 87]: #beslut-87-byggr-integrators-outbox-avviker-från-111
 [beslut 86]: #beslut-86-byggrs-sourcemodified-är-ärendets-datum
+[beslut 83]: #beslut-83-byggr-integrator-skickar-bara-intressenter-med-roller-på-en-vitlista
 

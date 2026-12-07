@@ -139,6 +139,10 @@ resilience4j:
   som ska ignoreras, tas fram ur rollerna på produktionens stakeholders tillsammans med verksamheterna innan rollerna
   sätts. Detsamma gäller Casedatas övriga roller i `SBK_MEX` och rollerna på byggr-integrators vitlista ([§11.7]). Det
   görs i T5 ([§13.2]).
+- När en roll eller ärendetyp läggs till på byggr-integrators vitlista, t.ex. `ANM` efter dataskyddsombudets svar, körs
+  en sync över hela historiken med `activities=false` ([§11.7]). Utan den får varje ärende i kopian som får nya parter
+  en `UPDATED` med sitt gamla datum i kundernas historik ([beslut 89]). När en roll eller ärendetyp tas bort från
+  vitlistan körs republish.
 - dept44:s PII-maskning är påslagen med alla kategorier, även `uuid`. Den maskar personnummer, telefonnummer, e-post och
   UUID:n i loggradernas meddelanden, payload-loggen inräknad, men inte i stacktraces. Därför får inga undantag ha
   personuppgifter i sina meddelanden ([§7.1]). Meddelande-id och request-id är också UUID:n och maskeras i
@@ -196,4 +200,5 @@ resilience4j:
 [§4.3]: 04-datamodell.md#43-tabellerna
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
+[beslut 89]: 00-beslutslogg.md#beslut-89-byggr-integrators-sync-tar-fram-aktiviteter-som-det-schemalagda-jobbet
 

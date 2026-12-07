@@ -390,11 +390,12 @@ Del av [arkitekturen för party-overview](README.md).
 
   **Hantering:** Godtas. En sync över perioden läser om ärendena.
 
-- Byggs byggr-integrators databas om försvinner tombstones. Ett ärende som har gallrats eller makulerats i ByggR finns
-  då inte i kopian och får aldrig någon `DELETE` ([beslut 87]).
+- Byggs byggr-integrators databas om är kopian tom, och jobbet läser ingen historik. Det som har ändrats i ByggR sedan
+  databasen försvann, också raderingar, når då inte party-overview.
 
-  **Hantering:** Databasen återställs från en backup i stället för att byggas om. Versionen är epoch-millisekunder, så
-  ändringar efter backupen tillämpas ändå.
+  **Hantering:** Databasen återställs från en backup, eller byggs om med en sync över hela historiken. Ett gallrat eller
+  makulerat ärende blir en tombstone också när det inte finns i kopian, så båda vägarna ger varje `DELETE`
+  ([beslut 87]). Versionen är epoch-millisekunder, så ändringar efter backupen tillämpas ändå.
 
 - byggr-integrators kopia innehåller namn, adresser, kontaktuppgifter och partyId för intressenterna ([beslut 81]).
 

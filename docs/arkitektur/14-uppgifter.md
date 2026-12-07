@@ -58,7 +58,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 | 35   | C20 | Bilagor på noteringar                                | C2, C8                   |
 | 36   | BY1 | ByggR: verifiering i testmiljön                      | —                        |
 | 37   | T6  | Behörighet och klient för Party i byggr-integrator   | —                        |
-| 38   | BY2 | ByggR: hämtning, mappning och kopia                  | BY1, T6                  |
+| 38   | BY2 | ByggR: hämtning, mappning och kopia                  | BY1, C3, T6              |
 | 39   | BY3 | ByggR: outbox, relay och publicering                 | BY2, T1, F1              |
 | 40   | BY4 | ByggR: grundladdning och vitlistor                   | BY2, BY3, T5             |
 
@@ -1507,6 +1507,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Står kanalens adress eller nummer i `beskrivning` i `intressentKommunikationLista`? Finns det fler värden i `komtyp`
   än `ARB`, `Epost`, `HEM`, `MOB` och `BIL`?
 - Vilka fält har `fakturaAdress`, och vad står i `besokAdress`?
+- Kan en intressent med `arForetag` ha ett personnummer med tio siffror?
 
 **Acceptans:**
 
@@ -1528,6 +1529,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Ett anrop till `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId` med klienten ger 200 i test, både för ett
   organisationsnummer och för en enskild firmas personnummer med tolv siffror. Ger det andra fallet inte 200 tas
   [beslut 82] upp igen innan BY2 byggs ([§13.3]).
+- Ett organisationsnummer med rätt format och kontrollsiffra som LegalEntity inte känner till, t.ex. `5561234567`, ger
+  404 från Party i test.
+- Svaret på `POST /{municipalityId}/PRIVATE/partyIds` har ett partyId för en testperson med skyddade personuppgifter.
+  Saknas det tas [beslut 82] upp igen innan BY2 byggs.
 - Klientens id och hemlighet finns för test och produktion bara som sealed secrets.
 
 ## BY2 — ByggR: hämtning, mappning och kopia
@@ -1550,28 +1555,29 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Taket för anrop och tidsgränsen stoppar körningen, och nästa körning fortsätter från den sparade gränsen.
   Tidsgränsen är kortare än intervallet, och cron är som förval var 15:e minut.
 - Jobbet finns inte när `dept44.rabbitmq.enabled` är av.
-- Ett ärende av en typ som inte står på vitlistan sparas inte, och dess intressenter slås inte upp. Ett ärende i kopian
-  som har fått en sådan typ blir en tombstone utan parter.
+- Ett pågående eller avslutat ärende av en typ som inte står på vitlistan sparas inte, och dess intressenter slås inte
+  upp. Ett ärende i kopian som har fått en sådan typ blir en tombstone utan parter.
 - Ett gallrat eller makulerat ärende i kopian blir en tombstone utan parter och med högre version, oavsett typ, också
-  när ärendet bara har `arendeId`. Ett gallrat ärende som inte finns i kopian sparas inte.
+  när ärendet bara har `arendeId`. Ett gallrat eller makulerat ärende som inte finns i kopian sparas som en tombstone,
+  och en tombstone som redan finns ger ingen ny version.
 - En intressent sparas bara med sina roller på vitlistan, i bokstavsordning, och en intressent utan någon sådan roll
   sparas inte.
 - En intressent med kommunens organisationsnummer sparas inte.
 - Ett nummer som inte följer formatet i [§3.1], t.ex. ett personnummer med tio siffror, slås inte upp, och parten
-  sparas utan id.
+  sparas utan id. Det gäller också en enskild firmas personnummer med tio siffror.
 - Personerna i en batch från ByggR slås upp i ett anrop till `POST /{municipalityId}/PRIVATE/partyIds`. Ett nummer som
   saknas i svaret ger en part utan id. Ett felsvar, också 400, stoppar körningen utan att flytta den undre gränsen.
 - 404 och 400 på `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId` ger en part utan id. 401 och 5xx stoppar
   körningen utan att flytta den undre gränsen, och jobbets health är `RESTRICTED` tills nästa lyckade körning.
-- Anropen till Party finns inte i payload-loggen. En timeout på uppslaget av ett företag lämnar numret i varken en
-  loggrad eller en stacktrace. Ingen loggrad innehåller ett nummer, ett namn eller ett partyId, och PII-maskningen är
-  påslagen.
+- Anropen till Party finns inte i payload-loggen. En timeout på uppslaget av ett företag, eller en 404 eller 5xx från
+  Party med numret i svarets detail, lämnar numret i varken en loggrad eller en stacktrace. Ingen loggrad innehåller ett
+  nummer, ett namn eller ett partyId, och PII-maskningen är påslagen.
 - Ingen tabell innehåller ett personnummer eller organisationsnummer. Testet söker efter testdatans nummer i varje
   tabell.
 - `sourceModified` är det senaste av `uppdateradDatum`, `slutDatum` och `ankomstDatum` som midnatt Europe/Stockholm,
   också när datumet ligger i framtiden.
-- Samma ärende läst två gånger ger ingen ny version. Ett nytt `uppdateradDatum` ger en ny version, också när inget
-  annat har ändrats.
+- Samma ärende läst två gånger ger ingen ny version, inte heller med intressenterna, adresserna eller kanalerna i en
+  annan ordning. Ett nytt `uppdateradDatum` ger en ny version, också när inget annat har ändrats.
 - Versionen är högre än den sparade också när klockan har gått bakåt.
 - Titeln är `beskrivning`, trimmad och kortad till 512 tecken, och typens namn när `beskrivning` är tom.
 - `komtyp` mappas enligt [§11.7] utan hänsyn till skiftläge, ett annat värde sparas inte, och en kanal som inte är
@@ -1618,6 +1624,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   än 31 dagar, och ett ärende som redan är publicerat med samma hash ger ingen rad.
 - En sync eller republish medan låset hålls ger 409. Jobbet hoppar över sina körningar under en sync och hämtar sedan
   ikapp, utan att något ärende som ändrades under synken missas.
+- En sync med `activities=false` efter att en roll har lagts till på vitlistan sparar ärendena med de nya parterna och
+  skriver outbox-rader utan aktiviteter.
+- En sync som pågår längre än låsets `lock-at-most-for` behåller låset, och jobbet kör inte förrän synken är klar.
 - Sync och republish svarar 404 för ett annat `municipalityId` än det i konfigurationen, och 503 med RabbitMQ
   avslaget.
 - Republish skriver en outbox-rad för varje ärende i kopian, och en tombstone publiceras som `DELETE`.
@@ -1625,8 +1634,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   har tagits bort publiceras ärendena utan de parter som bara hade den rollen.
 - En sync efter att en typ har lagts till på vitlistan publicerar typens ärenden.
 - Rollvitlistan i byggr-integrators konfiguration har rollerna från T5.
-- En grundladdning med hela historiken är gjord i testmiljön. Antalet ärenden per typ i kopian stämmer med antalet i
-  ByggR:s testmiljö för samma period, utom gallrade och makulerade ärenden och de som har loggats på WARN.
+- En grundladdning med hela historiken är gjord i testmiljön. Antalet ärenden per typ i kopian, utom tombstones, stämmer
+  med antalet i ByggR:s testmiljö för samma period, utom gallrade och makulerade ärenden och de som har loggats på WARN.
 
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.2]: 03-meddelanden.md#32-topologi

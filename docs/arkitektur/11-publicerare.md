@@ -291,14 +291,16 @@ ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur 
   - Varje ärende behandlas i en egen transaktion. Statusen läses först, så ett gallrat eller makulerat ärende behöver
     bara `arendeId`.
 - **Ärendetyper:** En vitlista i konfigurationen har koden och det svenska namnet för varje `arendetyp` som publiceras
-  ([beslut 84]). Startlistan är `BL` (Bygglov), `RL` (Rivningslov), `MARK` (Marklov), `FÖRF` (Förhandsbesked),
-  `ATTANM` (Anmälan attefall), `ANM` (Anmälan), `TIDS` (Tidsbegränsat bygglov) och `DI` (Strandskyddsdispens). Ett
-  ärende av en annan typ sparas inte och slås inte upp. Ett ärende som redan finns i kopian behandlas alltid. Har det
-  fått en typ som inte står på listan blir det en tombstone och publiceras som `DELETE`.
+  ([beslut 84]). Startlistan är `BL` (Bygglov), `RL` (Rivningslov), `MARK` (Marklov), `FÖRF` (Förhandsbesked), `ATTANM`
+  (Anmälan attefall), `ANM` (Anmälan), `TIDS` (Tidsbegränsat bygglov) och `DI` (Strandskyddsdispens). Ett ärende av en
+  annan typ slås inte upp och sparas bara när det är gallrat eller makulerat, som en tombstone. Ett ärende som redan
+  finns i kopian behandlas alltid. Har det fått en typ som inte står på listan blir det en tombstone och publiceras som
+  `DELETE`.
 - **Kopian:** Integratorn sparar varje publicerat ärende: envelope-fälten, parterna med partyId, partstyp, roller, namn,
   adresser och kanaler, versionen, hashen och om ärendet är en tombstone. En tombstone har inga parter. Kopian har
   aldrig personnummer eller organisationsnummer. Hashen beräknas över kopians fält för ärendet och parterna, utom
-  versionen. Bara en ändrad hash ger en ny version och en outbox-rad.
+  versionen. Parterna, deras adresser och kanaler sorteras på sitt innehåll innan hashen beräknas, så att ordningen från
+  ByggR eller kopian inte ger en ny hash. Bara en ändrad hash ger en ny version och en outbox-rad.
 - **Version och outbox:** `version` är epoch-millisekunder när ändringen sparas, `max(nu, sparad version + 1)`.
   Integratorn skriver ärendet och outbox-raden i samma transaktion. Relayn körs varje minut och bara schemalagt.
   Outboxen har ingen kolumn `version`, och ett ärende i kopian raderas aldrig, utan blir en tombstone. Meddelandet har
@@ -314,7 +316,7 @@ ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur 
   - ett nytt ärende i kopian som är äldre: ingen aktivitet
   - en annan ändring: `UPDATED`
 
-  Republish skriver outbox-rader utan aktiviteter.
+  Republish och en sync med `activities=false` skriver outbox-rader utan aktiviteter.
 
 - **Parter:** Ärendets intressenter med minst en roll på vitlistan i konfigurationen, med bara de rollerna, i
   bokstavsordning ([beslut 83]).
@@ -323,32 +325,38 @@ ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur 
   - En intressent med kommunens organisationsnummer skickas inte. Numret står i integratorns konfiguration.
   - Partstypen är `ENTERPRISE` när `arForetag` är sant och annars `PRIVATE`.
   - Numret normaliseras enligt [§11.1] punkt 6. Personnumren i ByggR har tolv siffror. Ett nummer som ändå inte följer
-    formatet i [§3.1] slås inte upp, och parten skickas utan id.
+    formatet i [§3.1] slås inte upp, och parten skickas utan id. Det gäller också en enskild firmas personnummer med tio
+    siffror, som Party inte tar emot.
   - Personer slås upp med `POST /{municipalityId}/PRIVATE/partyIds`, ett anrop per batch från ByggR med numren i
     kroppen. Ett nummer som saknas i svaret finns inte, och varje felsvar stoppar körningen.
   - Företag slås upp med `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId`, ett i taget. 404 och 400 betyder att
-    numret inte finns. Andra fel, t.ex. 401 eller 5xx, stoppar körningen.
+    numret inte finns. Party svarar 404 när LegalEntity inte känner till numret och 400 när det inte följer Party:s
+    format. LegalEntitys 400 blir 502 i Party, och därför slås bara nummer med rätt kontrollsiffra upp ([beslut 82]).
+    Andra fel, t.ex. 401 eller 5xx, stoppar körningen.
   - Ett fel betyder att Party, Citizen eller LegalEntity inte svarar som de ska. En körning som stoppas flyttar inte
     den undre gränsen, och jobbets health är `RESTRICTED` tills nästa lyckade körning, som försöker igen.
   - En intressent utan nummer, med ett nummer som inte följer formatet eller som Party inte hittar, skickas utan id och
     kan då bara bli kontaktperson ([§5.3]).
   - Anropen till Party undantas från dept44:s payload-logg med `logbook.excluded.paths`, eftersom numren står i kroppen
     och i URL:en. Ett IO-fel kastas om utan URL, med felet som orsak, som i [§7.1]. Feigns `RetryableException` har
-    URL:en i sitt meddelande, och PII-maskningen gäller inte stacktraces. PII-maskningen är påslagen med alla
-    kategorier.
+    URL:en i sitt meddelande, och PII-maskningen gäller inte stacktraces. Ett felsvar från Party kastas om med bara
+    statusen, utan svarets title och detail och utan det ursprungliga undantaget som orsak, eftersom Party kan ha numret
+    i detail. Inget nummer hamnar i en loggrad eller ett undantag. PII-maskningen är påslagen med alla kategorier.
   - Namnet är `fornamn` och `efternamn`, annars `namn`. `adress`, `coAdress`, `postNr`, `ort` och `land` skickas som
     `POSTAL_ADDRESS`, `besokAdress` som `street` i en `VISITING_ADDRESS` och `fakturaAdress` som `INVOICE_ADDRESS`.
     Kanalerna kommer från `intressentKommunikationLista`, med `beskrivning` som värde. En kanal som inte är aktiv
     (`arAktiv`) skickas inte. `komtyp` mappas utan hänsyn till skiftläge: `Epost` blir `EMAIL`, och `ARB`, `HEM`,
     `MOB` och `BIL` blir `PHONE`. Andra värden skickas inte. Reglerna för adresser och kanaler i [§11.1] gäller.
   - ByggR har ingen uppgift om skyddade personuppgifter, så `protection` skickas inte ([§5.4]).
-- **Radering:** Ett gallrat eller makulerat ärende i kopian blir en tombstone och publiceras som `DELETE`. Finns det
-  inte i kopian sparas det inte. Ett ärende utan parter publiceras som `UPDATE` med tom lista ([§3.1]).
+- **Radering:** Ett gallrat eller makulerat ärende blir en tombstone och publiceras som `DELETE`, oavsett typ och också
+  när det inte finns i kopian ([beslut 87]). En tombstone som redan finns ger ingen ny version. Ett ärende utan parter
+  publiceras som `UPDATE` med tom lista ([§3.1]).
 - **Loggning:** Varje körning skriver en rad på INFO med de rollkoder och ärendetyper den har hoppat över och hur många
   gånger. En ny eller ändrad kod larmar inte ([beslut 83]). Ett ärende med okänd status, eller som inte går att mappa,
   loggas på WARN med `arendeId` och hoppas över. Ingen loggrad innehåller nummer, namn eller partyId ([§2]).
-- **Grundladdning:** `POST /{municipalityId}/errand-events/sync?from=&to=` behandlar en period ur ByggR som jobbet
-  gör, asynkront, och svarar 202. Grundladdningen tar hela historiken ([§11.1]).
+- **Grundladdning:** `POST /{municipalityId}/errand-events/sync?from=&to=&activities=` behandlar en period ur ByggR som
+  jobbet gör, asynkront, och svarar 202. `activities` är valfri, med `true` som förval. Grundladdningen tar hela
+  historiken ([§11.1]).
   - Perioden kan vara hur lång som helst. Tjänsten delar upp den i fönster om en månad och loggar hur långt den har
     kommit. En avbruten körning startas om med `from` från loggen, och hashen gör det ofarligt att läsa om.
   - `to` är valfri, med jobbets undre gräns som förval. Finns ingen sparad gräns sparar synken först aktuell tid minus
@@ -357,9 +365,12 @@ ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur 
   - `POST /{municipalityId}/errand-events/republish` skriver outbox-rader för alla ärenden i kopian, också tombstones,
     och tillämpar vitlistorna på kopian. Ett ärende vars typ har tagits bort blir en tombstone, och en part vars roller
     inte längre står på listan tas bort.
-  - Läggs en roll eller typ till körs en sync över historiken, eftersom kopian saknar de intressenterna och ärendena.
-  - Sync, republish och jobbet delar ett ShedLock-lås. En sync eller republish medan låset hålls ger 409. Jobbet hoppar
-    över sina körningar medan en sync pågår. Dess undre gräns står still, så det hämtar ikapp efteråt.
+  - Läggs en roll eller typ till körs en sync över historiken med `activities=false`, eftersom kopian saknar de
+    intressenterna och ärendena. Ändringen kommer från konfigurationen och inte från ärendena, så synken skriver inga
+    aktiviteter ([beslut 89]).
+  - Sync, republish och jobbet delar ett ShedLock-lås. En sync eller republish medan låset hålls ger 409. Låset förlängs
+    med `KeepAliveLockProvider` så länge en sync eller republish pågår, som vid ombyggnaden av sökindexet ([§6.2]).
+    Jobbet hoppar över sina körningar medan en sync pågår. Dess undre gräns står still, så det hämtar ikapp efteråt.
   - Med RabbitMQ avslaget svarar sync och republish 503.
 - **Detaljer:** byggr-integrator har ingen endpoint för ett enskilt ärende, och kundvyn visar ByggR-ärenden utan
   detaljer ([beslut 88]).
@@ -405,4 +416,5 @@ ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur 
 [§3.2]: 03-meddelanden.md#32-topologi
 [§7.1]: 07-integrationer.md#71-uppslag-av-partyid
 [beslut 89]: 00-beslutslogg.md#beslut-89-byggr-integrators-sync-tar-fram-aktiviteter-som-det-schemalagda-jobbet
+[§6.2]: 06-rest-api.md#62-kundsökning-opensearch
 
