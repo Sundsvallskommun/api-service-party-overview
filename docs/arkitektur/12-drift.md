@@ -16,6 +16,7 @@ integration:
     CONTRACT: api-fabriken.party-overview.contract
     CASE_DATA: api-fabriken.party-overview.case-data
     CONTACT_SETTINGS: api-fabriken.party-overview.contact-settings
+    BYGGR: api-fabriken.party-overview.byggr
   registry-changes:
     queue:                       # ändringskön (§5.5). Utan värde finns varken lyssnaren eller dess larm.
   dead-letter-suffix: .dlq       # DLQ = kö + suffix, används av health-indikatorn
@@ -71,7 +72,7 @@ spring:
         consumers-per-queue: 1
   datasource:
     hikari:
-      maximum-pool-size: 20      # sex lyssnare, de schemalagda jobben och REST samtidigt (§3.7)
+      maximum-pool-size: 20      # sju lyssnare, de schemalagda jobben och REST samtidigt (§3.7)
   data:
     web:
       pageable:
@@ -115,8 +116,8 @@ resilience4j:
   tills de finns. Då markerar dept44-startern inte liveness som `BROKEN`, podden startas inte om, och REST-API:t
   fungerar. `missing-queues-fatal` sätts till `false` uttryckligen, så att ett annat förval i driftkonfigurationen inte
   gäller. En kö som saknas larmar i stället via `DeadLetterHealthIndicator` ([§12.1]).
-- Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Fem källor och
-  ändringskön ger sex lyssnare som kan hålla en databasanslutning var, så poolen är 20 i stället för dept44:s tio.
+- Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Sex källor och
+  ändringskön ger sju lyssnare som kan hålla en databasanslutning var, så poolen är 20 i stället för dept44:s tio.
 - Circuit breakern för Citizen och LegalEntity räknar inte `ClientProblem` (4xx) som fel. Annars skulle en serie 400
   från LegalEntity, som betyder att numret inte finns, öppna den, och varje uppslag skulle bli ett avbrott ([§7.1]).
   Instanserna heter som klienternas `CLIENT_ID`.
@@ -128,15 +129,16 @@ resilience4j:
   publicerar objekt med parter, partsroller via REST. Kön ska finnas innan raden driftsätts. Annars försöker lyssnaren
   igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden. En källa kan inte heta `LEGAL_ENTITY` eller
   `REST`, eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]).
-- Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT` och
-  `CASE_DATA` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
+- Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
+  `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
   `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund. Varje
   part loggas på WARN, och varje roll sparas som `UNCLASSIFIED`, så att `UnclassifiedRoleHealthIndicator` larmar
   ([§12.2]).
 - I SupportManagement är rollerna fritext per namespace, om inte namespacet har rollvalidering, och en tom roll godkänns
   alltid. `CONTACT_PERSON` finns inte i SM:s testdata. Vilka roller som är kundroller och kontaktroller i SM, och vilka
   som ska ignoreras, tas fram ur rollerna på produktionens stakeholders tillsammans med verksamheterna innan rollerna
-  sätts. Detsamma gäller Casedatas övriga roller i `SBK_MEX`. Det görs i T5 ([§13.2]).
+  sätts. Detsamma gäller Casedatas övriga roller i `SBK_MEX` och rollerna på byggr-integrators vitlista ([§11.7]). Det
+  görs i T5 ([§13.2]).
 - dept44:s PII-maskning är påslagen med alla kategorier, även `uuid`. Den maskar personnummer, telefonnummer, e-post och
   UUID:n i loggradernas meddelanden, payload-loggen inräknad, men inte i stacktraces. Därför får inga undantag ha
   personuppgifter i sina meddelanden ([§7.1]). Meddelande-id och request-id är också UUID:n och maskeras i
@@ -193,4 +195,5 @@ resilience4j:
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [§4.3]: 04-datamodell.md#43-tabellerna
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
+[§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
 

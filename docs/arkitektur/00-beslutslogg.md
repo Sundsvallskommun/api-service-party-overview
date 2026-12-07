@@ -243,7 +243,7 @@ per ärende publiceras inte alls ([beslut 51]).
 ## Beslut 20: Transaktionell outbox hos varje publicerare
 
 Varje publicerare har en transaktionell outbox och en relay som körs direkt efter commit och schemalagt med ShedLock.
-Grundladdningen går genom samma outbox.
+Grundladdningen går genom samma outbox. byggr-integrators relay körs bara schemalagt ([beslut 87]).
 
 **Valdes bort:** En gemensam outbox i dept44, eller att publicera efter commit utan outbox.
 
@@ -445,6 +445,7 @@ Partsrollerna sätts via REST vid driftsättning, för varje källa ([§12]):
 - party-assets: `OWNER` som kundroll ([§11.3])
 - SupportManagement: de roller som stakeholders har i produktionen, per namespace och också den tomma rollen, klassade
   tillsammans med verksamheterna (T5)
+- ByggR: rollerna på byggr-integrators vitlista, klassade tillsammans med bygglovsverksamheten (T5) ([§11.7])
 
 **Valdes bort:** Att lägga in startvärdena i en Flyway-migrering.
 
@@ -721,7 +722,8 @@ version, så den kan inte publiceras som en egen ändring.
 ## Beslut 56: party-overview anropar inte api-service-party
 
 partyId slås upp direkt mot Citizen och LegalEntity, och partytypen avgörs med de anrop som ändå görs mot dem
-([§7.1]). party-overview anropar inte api-service-party.
+([§7.1]). party-overview anropar inte api-service-party. Beslutet gäller party-overview, byggr-integrator slår upp
+partyId via api-service-party ([beslut 82]).
 
 **Valdes bort:** Att slå upp partyId och partytyp via api-service-party.
 
@@ -1032,6 +1034,7 @@ Ett namnbyte skulle ändra etiketten hos alla kunder i alla namespaces, och det 
 Publiceraren skriver en outbox-rad med version för varje radering, också i ett namespace utan opt-in och för en
 asset-typ som inte står på vitlistan ([§11.1]). Är objektet borta när relayn körs, och saknar alla väntande rader
 version, tar relayn bort raderna utan att publicera.
+byggr-integrator skriver raden utan version, eftersom tombstonen i dess kopia bär den ([beslut 87]).
 
 **Valdes bort:** Att bara publicera raderingar av objekt som ska synas.
 
@@ -1165,6 +1168,169 @@ routing key ([§3.1]). Publiceraren skickar ändå routing key enligt [§3.1].
 dead-lettera det igen. `cloudEvents:type` följer med meddelandet och kontrollerar publiceraren lika bra, så `x-death`
 vore en kontroll till av samma sak.
 
+## Beslut 81: byggr-integrator publicerar ByggR:s ärenden
+
+ByggR:s ärenden blir engagemang med källan `BYGGR` ([§11.7]). ByggR har inga händelser och kan inte publicera själv.
+byggr-integrator, som redan anropar ByggR, hämtar ändrade ärenden med `GetUpdatedArenden`, som förval var 15:e minut.
+Den sparar en egen kopia av varje ärende den publicerar och publicerar när kopians hash ändras. Kopian har partyId,
+partstyp, roller, namn, adresser och kontaktuppgifter för intressenterna, men aldrig personnummer eller
+organisationsnummer.
+
+**Valdes bort:**
+
+- Att bara skicka partyId, partstyp och roller för intressenterna.
+
+**Skäl:** Publicerarna skickar alla adresser som källan har ([beslut 57]), och kontaktpersoner och ombud saknar ofta nummer.
+Utan namn och kanaler blir de inga kontaktpersoner ([§5.3]).
+
+## Beslut 82: byggr-integrator slår upp partyId via api-service-party
+
+byggr-integrator slår upp intressenternas partyId i api-service-party innan den sparar ärendet och skickar aldrig
+legalId ([§11.7]). [beslut 56] gäller fortfarande party-overview.
+
+- Personer slås upp i ett anrop per batch från ByggR, med numren i kroppen. Ett nummer som saknas i svaret finns inte.
+- Företag, också enskilda firmor, slås upp ett i taget med numret i URL:en. 404 och 400 betyder att numret inte finns.
+- En intressent vars nummer inte finns skickas utan id. Varje annat fel från Party, t.ex. 401 eller 5xx, stoppar
+  körningen.
+
+**Valdes bort:**
+
+- Att skicka legalId och låta party-overview slå upp partyId ([beslut 16]).
+- Att slå upp partyId direkt i Citizen och LegalEntity, som party-overview gör.
+- Att slå upp en person som Party inte hittar en gång till som företag.
+
+**Skäl:** Med legalId skulle personnummer gå över kön, ligga kvar i dead letter-köerna och finnas i integratorns kopia,
+som skulle behöva dem för att kunna publicera om. Av skälen i [beslut 56] gäller bara ett för integratorn: med direkta
+anrop syns Citizens fel för ett enskilt nummer i batchsvaret, och hanteringen kan ändras om C3 visar att sådana fel är
+tillfälliga. Genom Party ser felet ut som att numret inte finns. Följden står i [§13.3], och visar C3 att Citizen ger
+tillfälliga fel per nummer tas beslutet upp igen. Integratorn har ingen integration till Citizen eller LegalEntity, så
+Party är en ny integration i stället för två. ByggR anger själv vilka intressenter som är företag (`arForetag`), så ett
+andra uppslag skulle bara skicka fler personnummer i URL:er. En 400 på uppslaget av ett företag kommer av numret och
+skulle annars stoppa varje körning i samma tidsfönster. Att en enskild firmas nummer, som är ägarens personnummer, syns
+i Party:s och gatewayens loggar är godtaget.
+
+## Beslut 83: byggr-integrator skickar bara intressenter med roller på en vitlista
+
+byggr-integrator skickar bara intressenter som har en roll på en vitlista i dess konfiguration, och bara med de
+rollerna ([§11.7]). ByggR:s rollkoder kommer från `GetRoller`:
+
+- **Startlistan:** `SOK` (sökande), `MSOK` (medsökande), `BH` (byggherre), `KPER` (kontaktperson) och `OMB` (ombud).
+- **Verksamheten avgör i T5:** ägare, nyttjare, betalare, föreningar och yrkesroller: `FAG`, `FAFÖ`, `BÄG`, `TOMIN`,
+  `AREN`, `BRU`, `VERK`, `BETA`, `SAMF`, `VÄGF`, `ORDB`, `ORDF`, `KOA`, `KAE`, `KAK`, `KAN`, `ENTR`, `FSÖK` och
+  `FDFAG`.
+- **Dataskyddsombudet avgör:** `ANM` (anmälare) ([§13.1]).
+- **Skickas aldrig:** grannar och sakägare (`GRAN`, `SAKVAN`), anonyma, egeninitierade och interna anmälare (`AANM`,
+  `ANEGI`, `ANMINT`), kommunens byggnadsinspektör, stadsarkitekt och mark (`BIR`, `ARK`, `FAGK`) och remissinstanser,
+  kungörelser och annonser (`REMIN`, `KUDI`, `ANNO`).
+
+Verksamhetens och dataskyddsombudets svar ändrar bara listan. Varje körning loggar på INFO vilka rollkoder och
+ärendetyper den har hoppat över och hur många gånger. En ny eller ändrad kod i ByggR larmar inte, vilket avviker från
+[beslut 15].
+
+**Valdes bort:**
+
+- Att skicka alla intressenter och låta party-overview klassa dem.
+- Att skicka alla utom en lista med roller som aldrig ska skickas.
+- Ett larm i integratorn för en kod som inte står på någon lista.
+
+**Skäl:** Varje intressent som skickas kostar ett uppslag i Party, och dess namn och adress hamnar i integratorns kopia
+och på kön. Grannar och sakägare kan vara många, och ärendet gäller någon annan. Med en vitlista kommer ingen ny roll
+med av misstag. Med en lista över roller som aldrig skickas skulle en ny roll skickas innan någon har tagit ställning
+till den. ByggR:s koder ändras nästan aldrig, så ett larm vore logik för något som inte händer. Saknas en kod läggs den
+till, och en sync över perioden fyller i det som missades ([§11.7]).
+
+## Beslut 84: byggr-integrator publicerar bara ärendetyper på en vitlista
+
+byggr-integrator publicerar bara ärenden vars `arendetyp` står på en vitlista i dess konfiguration ([§11.7]). Listan
+har typens kod och svenska namn, och namnet blir titel när ärendet saknar `beskrivning`. Startlistan är `BL`, `RL`,
+`MARK`, `FÖRF`, `ATTANM`, `ANM`, `TIDS` och `DI`. Ärendetypen `ANM` är Anmälan och har inget med rollen `ANM` att göra.
+
+- Ett ärende av en annan typ sparas inte och slås inte upp, utom när det redan finns i kopian. Då blir det en tombstone
+  och publiceras som `DELETE`.
+- Ett gallrat eller makulerat ärende i kopian publiceras som `DELETE` oavsett typ ([beslut 74]).
+
+**Valdes bort:** Att publicera alla ärendetyper.
+
+**Skäl:** Dataskyddsombudet har inte svarat om vilka ärendetyper som får synas för hela kommunen ([§13.1]). Med en
+vitlista ändrar svaret bara konfigurationen, som för party-assets asset-typer ([beslut 50]). Ett ärende som inte
+publiceras ska inte heller ge personuppgifter i kopian. Ett ärende i kopian som byter typ måste ändå få sin `DELETE`,
+annars ligger engagemanget kvar i party-overview.
+
+## Beslut 85: ByggR publicerar med namespacet SBK_BUILDING_PERMIT
+
+byggr-integrator sätter namespacet `SBK_BUILDING_PERMIT` från sin konfiguration på varje meddelande ([§11.7]).
+[beslut 23] gäller fortfarande bara contract och party-assets.
+
+**Valdes bort:** Att publicera utan namespace, som contract och party-assets.
+
+**Skäl:** Allt i ByggR hör till en verksamhet. Engagemangen, kontaktuppgifterna och kontaktpersonerna från ByggR syns
+utan filter och med verksamhetens namespace, men inte när en annan verksamhet filtrerar på sitt ([§5.1]). Namespace är
+ett filter och ingen behörighet.
+
+## Beslut 86: ByggR:s sourceModified är ärendets datum
+
+`sourceModified` är det senaste av ärendets `uppdateradDatum`, `slutDatum` och `ankomstDatum`, som midnatt svensk tid,
+t.ex. `2026-05-14T00:00:00+02:00` ([§11.7]). Ett datum i framtiden används som det är. Aktiviteternas `occurredAt` får
+samma värde, och datumet ingår i kopians hash.
+
+**Valdes bort:** Tiden då byggr-integrator upptäckte ändringen.
+
+**Skäl:** Samma data i ByggR ger samma värde i det schemalagda jobbet, i en sync och vid republish, så en felaktig regel
+rättas med en ny sync. Ett jobb som har stått still stämplar inte gamla ändringar som nya, och ByggR:s namn och
+adresser vinner då inte över nyare uppgifter från andra källor ([§5.2]). Flyttar ByggR datumet har ärendet ändrats,
+också när ändringen inte syns i meddelandet, och då flyttas ärendet upp i kundvyn. Ett datum i framtiden kan ha ett skäl
+i ByggR, och integratorn rättar inte källan. Priset är att ByggR bara anger dagen ([§13.3]).
+
+## Beslut 87: byggr-integrators outbox avviker från §11.1
+
+byggr-integrator har en outbox och en relay enligt [§11.1], med fem avvikelser ([§11.7]):
+
+- `version` är epoch-millisekunder när ändringen sparas, alltid högre än den sparade.
+- Integratorn skriver ärendet och outbox-raden i samma transaktion i sin servicekod.
+- Relayn körs bara schemalagt, varje minut ([beslut 20]).
+- Outboxen har ingen kolumn `version`. Ett ärende i kopian raderas aldrig. Är det gallrat eller makulerat, eller har
+  dess typ tagits bort från vitlistan, blir det en tombstone med sin version och utan parter. Relayn bygger `DELETE`
+  från tombstonen, och det uppfyller [beslut 74].
+- Meddelandet har ingen `performedBy`.
+
+**Valdes bort:**
+
+- JPA:s `@Version` som version.
+- En `BEFORE_COMMIT`-lyssnare som skriver outbox-raden.
+- En relay som också körs direkt efter commit.
+- En kolumn `version` i outboxen.
+- `performedBy` med typen `SYSTEM`.
+
+**Skäl:** Kopian kan byggas om med en sync från ByggR eller återställas från en backup. En räknare börjar då under den
+version som party-overview har, och party-overview ignorerar varje ändring som inaktuell ([§3.4]).
+Epoch-millisekunder är alltid högre. Lyssnaren i [§11.1] behövs för att Hibernates callbacks inte får skriva, och här
+skriver servicekoden själv. En ändring kan redan vara ett helt intervall gammal när integratorn hittar den, så en minut
+till spelar ingen roll. Tombstonen bär versionen, så outbox-raden behöver ingen. ByggR säger inte vem som ändrade
+ärendet, och `SYSTEM` vore fel när en handläggare gjorde det.
+
+## Beslut 88: ByggR-ärenden visas utan detaljer tills vidare
+
+byggr-integrator har ingen endpoint som ger detaljerna om ett ärende. Kundvyn visar för ByggR bara det som står i
+meddelandet: diarienummer, titel, typ, status och datum ([§1], [§11.7]).
+
+**Valdes bort:** En endpoint i byggr-integrator som hämtar ärendet ur ByggR med `arendeId`.
+
+**Skäl:** Endpointen är enkel att lägga till senare, och publiceringen behöver den inte.
+
+## Beslut 89: byggr-integrators sync tar fram aktiviteter som det schemalagda jobbet
+
+En sync behandlar ärendena som det schemalagda jobbet och tar fram aktiviteter på samma sätt ([§11.7]). Ett ärende som
+är nytt i kopian och vars `ankomstDatum` är äldre än 31 dagar får ingen aktivitet, så en grundladdning av historiken
+ger inga aktiviteter för gamla ärenden. Republish skriver outbox-rader utan aktiviteter.
+
+**Valdes bort:** En sync som skriver outbox-rader utan aktiviteter, som [§11.1] punkt 7 säger.
+
+**Skäl:** Synken och jobbet läser samma data ur ByggR, och aktiviteterna får ärendets eget datum ([beslut 86]), så en
+aktivitet från en sync har samma datum som om jobbet hade tagit fram den. Med en väg för båda kan en sync inte svälja en
+aktivitet som jobbet skulle ha tagit fram, och synkens period behöver ingen övre gräns. Ett gammalt ärende som dyker upp
+i kopian för första gången har ingen tidigare status att jämföra med, och en `UPDATED` för varje ärende i historiken
+vore brus i kundens historik.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -1227,4 +1393,15 @@ vore en kontroll till av samma sak.
 [§3.4]: 03-meddelanden.md#34-versionsmatrisen
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 [§2]: 02-principer.md
+[§1]: 01-oversikt.md
+[§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
+[beslut 16]: #beslut-16-personnummer-och-organisationsnummer-mappas-till-partyid
+[beslut 20]: #beslut-20-transaktionell-outbox-hos-varje-publicerare
+[beslut 23]: #beslut-23-contract-och-party-assets-publicerar-utan-namespace
+[beslut 56]: #beslut-56-party-overview-anropar-inte-api-service-party
+[beslut 57]: #beslut-57-en-kund-kan-ha-flera-adresser-och-en-kontaktperson-har-en
+[beslut 74]: #beslut-74-en-radering-publiceras-alltid
+[beslut 82]: #beslut-82-byggr-integrator-slår-upp-partyid-via-api-service-party
+[beslut 87]: #beslut-87-byggr-integrators-outbox-avviker-från-111
+[beslut 86]: #beslut-86-byggrs-sourcemodified-är-ärendets-datum
 

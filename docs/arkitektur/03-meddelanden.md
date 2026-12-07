@@ -161,13 +161,17 @@ finns i schemat. De regler som de genererade klasserna saknar, som att kommunkod
 
 ## 3.2 Topologi
 
-|    Publicerare    |             Exchange              |              Kö för party-overview               |   Källa (`source`)   |
-|-------------------|-----------------------------------|--------------------------------------------------|----------------------|
-| SupportManagement | `api-fabriken.support-management` | `api-fabriken.party-overview.support-management` | `SUPPORT_MANAGEMENT` |
-| party-assets      | `api-fabriken.party-assets`       | `api-fabriken.party-overview.party-assets`       | `PARTY_ASSETS`       |
-| contract          | `api-fabriken.contract`           | `api-fabriken.party-overview.contract`           | `CONTRACT`           |
-| Casedata          | `api-fabriken.case-data`          | `api-fabriken.party-overview.case-data`          | `CASE_DATA`          |
-| ContactSettings   | `api-fabriken.contact-settings`   | `api-fabriken.party-overview.contact-settings`   | `CONTACT_SETTINGS`   |
+|       Publicerare        |             Exchange              |              Kö för party-overview               |   Källa (`source`)   |
+|--------------------------|-----------------------------------|--------------------------------------------------|----------------------|
+| SupportManagement        | `api-fabriken.support-management` | `api-fabriken.party-overview.support-management` | `SUPPORT_MANAGEMENT` |
+| party-assets             | `api-fabriken.party-assets`       | `api-fabriken.party-overview.party-assets`       | `PARTY_ASSETS`       |
+| contract                 | `api-fabriken.contract`           | `api-fabriken.party-overview.contract`           | `CONTRACT`           |
+| Casedata                 | `api-fabriken.case-data`          | `api-fabriken.party-overview.case-data`          | `CASE_DATA`          |
+| ContactSettings          | `api-fabriken.contact-settings`   | `api-fabriken.party-overview.contact-settings`   | `CONTACT_SETTINGS`   |
+| byggr-integrator (ByggR) | `api-fabriken.byggr-integrator`   | `api-fabriken.party-overview.byggr`              | `BYGGR`              |
+
+Kön heter efter källan ([beslut 1]) och exchangen efter den publicerande tjänsten. För ByggR skiljer sig namnen,
+eftersom byggr-integrator publicerar källan `BYGGR` ([§11.7]).
 
 Varje kö deklareras som en quorum-kö i party-overviews driftkonfiguration med rabbitmq-topology-chartet ([§12]). Bara
 det som inte går att sätta med en policy är kö-argument ([beslut 66]):
@@ -452,4 +456,6 @@ konsument i en egen virtuell tråd ([§9], [§12]), så under ett omförsök st�
 [§13.3]: 13-risker-och-oppna-fragor.md#133-risker
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [beslut 80]: 00-beslutslogg.md#beslut-80-lyssnaren-kontrollerar-inte-routing-key
+[beslut 1]: 00-beslutslogg.md#beslut-1-namnet-party-overview-behålls
+[§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
 

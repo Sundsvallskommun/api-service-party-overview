@@ -13,18 +13,21 @@ Del av [arkitekturen för party-overview](README.md).
 | 5 | Kan LegalEntity ge varje SNI-kods sökväg, med kod och namn för varje nivå från avdelningen till koden (F3)? Ger LegalEntity koderna i SNI 2025, som gäller sedan december 2025?                                                                                                                       | Fråga LegalEntitys förvaltare, tillsammans med fråga 4. Tills dess har alla koder en tom sökväg ([§5.5]), och C18 kan inte avslutas. Trädet följer den version som LegalEntity ger ([beslut 72]).                                                                                                                                                                            |
 | 6 | Vilka uppgifter om kunderna ska gallras, och efter hur lång tid?                                                                                                                                                                                                                                      | Inga kunduppgifter gallras på ålder. Alla tabeller har `created`, och de vars rader ändras också `modified`, så att kandidaterna kan väljas ut när reglerna finns ([beslut 77]). Den tekniska loggen gallras efter sin lagringstid ([beslut 60]).                                                                                                                            |
 | 7 | Vad innehåller `identity.code`, `identity.type` och `relations[]` i LegalEntitys engagemangsanrop, `GET /{municipalityId}/engagements/organization/{organizationNumber}`? Funktionärerna hämtas därifrån, eftersom `officers` i svaret för företaget är fritext ([beslut 70]).                        | C3 verifierar det i testmiljön. Är `identity.code` inte funktionärens personnummer eller organisationsnummer tas [beslut 70] upp igen innan C3 görs klar ([§5.5]).                                                                                                                                                                                                           |
+| 8 | Får ByggR:s ärendetyper publiceras, och får en anmälare (`ANM`) synas som part? Engagemangen syns för hela kommunen ([§11.7]).                                                                                                                                                                        | Nej, inte i produktion förrän dataskyddsombudet har svarat. Startlistorna i [§11.7] gäller i testmiljön, och svaret ändrar bara byggr-integrators konfiguration ([beslut 83], [beslut 84]).                                                                                                                                                                                  |
 
 ## 13.2 Förutsättningar före driftsättning
 
-|                                                                                         Förutsättning                                                                                         |                                                                            Behövs för                                                                             |
-|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| party-overviews applikation i WSO2 är registrerad som behörig för `ShowClassified=true` i Metakatalogens tabell ([§5.4], T4).                                                                 | Meddelandeflödet (C11), noteringar och kontaktpersoner som skapar kunder (C8, C16) och den nattliga skyddskontrollen (C10). Utan behörigheten svarar Citizen 401. |
-| OAuth2-klienter och prenumerationer i WSO2 för Citizen och LegalEntity, med URL och sealed secrets per miljö ([§12], T4).                                                                     | Allt som anropar Citizen eller LegalEntity (C3 och de uppgifter som bygger på den)                                                                                |
-| En egen OpenSearch-container per miljö (T2).                                                                                                                                                  | Sökningen (C12, C13)                                                                                                                                              |
-| Köer och exchanges i driftkonfigurationen (T1).                                                                                                                                               | Meddelandeflödet (C11)                                                                                                                                            |
-| Ändringskön i driftkonfigurationen (T3).                                                                                                                                                      | Ändringskön (C14, C15)                                                                                                                                            |
-| Partsrollerna är satta via REST innan lyssnarna slås på ([§12]). SM:s roller och Casedatas övriga roller i `SBK_MEX` klassas utifrån produktionens data, tillsammans med verksamheterna (T5). | Meddelandeflödet (C11). Utan rollerna blir ingen part kund.                                                                                                       |
-| `max_allowed_packet` är minst 128 MB i party-overviews databas i varje miljö ([§12]).                                                                                                         | Noteringarnas bilagor (C20). Med förvalet, 16 MB, kan större filer inte sparas.                                                                                   |
+|                                                                                                                                      Förutsättning                                                                                                                                       |                                                                            Behövs för                                                                             |
+|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| party-overviews applikation i WSO2 är registrerad som behörig för `ShowClassified=true` i Metakatalogens tabell ([§5.4], T4).                                                                                                                                                            | Meddelandeflödet (C11), noteringar och kontaktpersoner som skapar kunder (C8, C16) och den nattliga skyddskontrollen (C10). Utan behörigheten svarar Citizen 401. |
+| OAuth2-klienter och prenumerationer i WSO2 för Citizen och LegalEntity, med URL och sealed secrets per miljö ([§12], T4).                                                                                                                                                                | Allt som anropar Citizen eller LegalEntity (C3 och de uppgifter som bygger på den)                                                                                |
+| En egen OpenSearch-container per miljö (T2).                                                                                                                                                                                                                                             | Sökningen (C12, C13)                                                                                                                                              |
+| Köer och exchanges i driftkonfigurationen (T1).                                                                                                                                                                                                                                          | Meddelandeflödet (C11)                                                                                                                                            |
+| Ändringskön i driftkonfigurationen (T3).                                                                                                                                                                                                                                                 | Ändringskön (C14, C15)                                                                                                                                            |
+| Partsrollerna är satta via REST innan lyssnarna slås på ([§12]). SM:s roller och Casedatas övriga roller i `SBK_MEX` klassas utifrån produktionens data, tillsammans med verksamheterna. ByggR:s roller på byggr-integrators vitlista klassas tillsammans med bygglovsverksamheten (T5). | Meddelandeflödet (C11). Utan rollerna blir ingen part kund.                                                                                                       |
+| Dataskyddsombudet har svarat om ByggR:s ärendetyper och rollen `ANM` ([§13.1], fråga 8).                                                                                                                                                                                                 | Publiceringen av ByggR i produktion (BY3, BY4)                                                                                                                    |
+| OAuth2-klient och prenumeration i WSO2 för api-service-party i byggr-integrator, med URL och sealed secrets per miljö. Party slår upp en enskild firmas personnummer med tolv siffror (T6).                                                                                              | Uppslaget av partyId i byggr-integrator (BY2)                                                                                                                     |
+| `max_allowed_packet` är minst 128 MB i party-overviews databas i varje miljö ([§12]).                                                                                                                                                                                                    | Noteringarnas bilagor (C20). Med förvalet, 16 MB, kan större filer inte sparas.                                                                                   |
 
 ## 13.3 Risker
 
@@ -356,6 +359,65 @@ Del av [arkitekturen för party-overview](README.md).
 
   **Hantering:** Kunden raderas via REST ([§6.1]). Publicerarna skickar partyId när de har det ([§3.1]).
 
+- Ger Citizen ett fel för ett enskilt nummer i batchsvaret, svarar api-service-party att numret inte finns
+  ([beslut 82]). byggr-integrator skickar då parten utan id, och party-overview tar bort kundens engagemang i ärendet,
+  och kunden om den inte har något annat kvar ([§3.6]). Engagemanget kommer tillbaka först när ärendet ändras i ByggR
+  igen, eftersom integratorn läser ärendet först då.
+
+  **Hantering:** C3 verifierar om Citizen ger tillfälliga fel per nummer eller 5xx på hela anropet. Ger den fel per
+  nummer tas [beslut 82] upp igen. En sync över ärendets period återställer parten ([§11.7]).
+
+- Ett fel från api-service-party stoppar byggr-integrators körningar tills felet är borta ([beslut 82]). Kommer
+  felet alltid för samma nummer publiceras inga ByggR-ärenden alls.
+
+  **Hantering:** Jobbets health blir `RESTRICTED`, så felet syns ([§11.7]). Uppslaget av en enskild firmas
+  personnummer med tolv siffror fungerar via api-service-party, och T6 verifierar det.
+
+- ByggR anger bara dagen för en ändring, så ett ByggR-ärendes `sourceModified` är midnatt ([beslut 86]). Inom samma dag
+  sorteras det under ärenden från andra källor, och ByggR:s namn och adresser förlorar mot en annan källas ändring samma
+  dag ([§5.2]). Har två ByggR-ärenden för samma person samma datum vinner det meddelande som tillämpas sist.
+
+  **Hantering:** Godtas ([beslut 86]). Felet gäller högst en dag.
+
+- Ett datum i framtiden i ByggR ger ett `sourceModified` i framtiden ([beslut 86]). Ärendet ligger då överst i
+  kundvyn, och ByggR:s namn och adresser vinner över andra källors tills datumet har passerats.
+
+  **Hantering:** Godtas ([beslut 86]).
+
+- byggr-integrator förutsätter att ByggR tar med ett ärende i `GetUpdatedArenden`, och flyttar dess `uppdateradDatum`,
+  vid varje ändring av ärendet, också av intressenterna ([§11.7]). Stämmer det inte blir parterna inaktuella tills
+  ärendet ändras igen.
+
+  **Hantering:** Godtas. En sync över perioden läser om ärendena.
+
+- Byggs byggr-integrators databas om försvinner tombstones. Ett ärende som har gallrats eller makulerats i ByggR finns
+  då inte i kopian och får aldrig någon `DELETE` ([beslut 87]).
+
+  **Hantering:** Databasen återställs från en backup i stället för att byggas om. Versionen är epoch-millisekunder, så
+  ändringar efter backupen tillämpas ändå.
+
+- byggr-integrators kopia innehåller namn, adresser, kontaktuppgifter och partyId för intressenterna ([beslut 81]).
+
+  **Hantering:** Kopian har aldrig personnummer eller organisationsnummer. En tombstone har inga parter, och ett ärende
+  blir en tombstone när det gallras eller makuleras eller när dess typ tas bort från vitlistan. En part vars roller
+  tas bort från vitlistan försvinner när republish körs ([§11.7]).
+
+- En ändring i ByggR syns i party-overview upp till 16 minuter senare med förvalet, och upp till 31 minuter med det
+  glesaste intervallet. Under en grundladdning syns den först när synken är klar, eftersom jobbet väntar ([§11.7]).
+
+  **Hantering:** Godtas. Intervallet står i konfigurationen.
+
+- En enskild firmas nummer är ägarens personnummer. Det står i URL:en mot api-service-party och syns i dess och
+  gatewayens loggar ([beslut 82]).
+
+  **Hantering:** Godtas, som för party-overviews anrop till LegalEntity ([beslut 32]). byggr-integrator undantar
+  anropen från sin egen payload-logg och kastar om IO-fel utan URL ([§11.7]).
+
+- En ny eller ändrad roll eller ärendetyp i ByggR märks bara i loggen ([beslut 83]). Byter ByggR t.ex. ut `SOK`
+  försvinner de sökande från varje ändrat ärende utan larm, och party-overview tar bort deras engagemang.
+
+  **Hantering:** Koden läggs till på vitlistan, och en sync över perioden fyller i det som missades ([beslut 83]).
+
 [§3.4]: 03-meddelanden.md#34-versionsmatrisen
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -405,4 +467,12 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.5]: 03-meddelanden.md#35-tillämpning
+[§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
+[§5.2]: 05-synlighet-och-kunddata.md#52-namn-och-adress
+[beslut 81]: 00-beslutslogg.md#beslut-81-byggr-integrator-publicerar-byggrs-ärenden
+[beslut 82]: 00-beslutslogg.md#beslut-82-byggr-integrator-slår-upp-partyid-via-api-service-party
+[beslut 83]: 00-beslutslogg.md#beslut-83-byggr-integrator-skickar-bara-intressenter-med-roller-på-en-vitlista
+[beslut 84]: 00-beslutslogg.md#beslut-84-byggr-integrator-publicerar-bara-ärendetyper-på-en-vitlista
+[beslut 86]: 00-beslutslogg.md#beslut-86-byggrs-sourcemodified-är-ärendets-datum
+[beslut 87]: 00-beslutslogg.md#beslut-87-byggr-integrators-outbox-avviker-från-111
 
