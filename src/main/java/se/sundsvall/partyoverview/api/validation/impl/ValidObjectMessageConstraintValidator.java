@@ -94,7 +94,7 @@ public class ValidObjectMessageConstraintValidator implements ConstraintValidato
 
 	/**
 	 * CUSTOMER: objectId may be left out, and there is exactly one party, the customer, also for DELETE. The party has a
-	 * partyType when it has an id.
+	 * partyType when it has an id. A party without ids passes, and the mapping ignores the message (C6).
 	 */
 	private static boolean customerRulesHold(final ObjectMessage message, final ConstraintValidatorContext context) {
 		final var parties = message.getParties();
@@ -157,8 +157,11 @@ public class ValidObjectMessageConstraintValidator implements ConstraintValidato
 		return UPDATE == message.getOperation();
 	}
 
+	/**
+	 * A blank legalId counts as no legalId, so a party whose legalId is empty is a party without ids.
+	 */
 	private static boolean hasId(final Party party) {
-		return nonNull(party.getPartyId()) || nonNull(party.getLegalId());
+		return nonNull(party.getPartyId()) || (nonNull(party.getLegalId()) && !party.getLegalId().isBlank());
 	}
 
 	private static boolean addViolation(final ConstraintValidatorContext context, final String field, final String message) {

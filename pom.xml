@@ -130,6 +130,7 @@
 							<configOptions>
 								<modelPackage>generated.se.sundsvall.partyoverview</modelPackage>
 								<jsonschema2pojo.includeAdditionalProperties>false</jsonschema2pojo.includeAdditionalProperties>
+								<jsonschema2pojo.includeToString>false</jsonschema2pojo.includeToString>
 								<jsonschema2pojo.initializeCollections>false</jsonschema2pojo.initializeCollections>
 								<jsonschema2pojo.includeJsr303Annotations>true</jsonschema2pojo.includeJsr303Annotations>
 								<jsonschema2pojo.useJakartaValidation>true</jsonschema2pojo.useJakartaValidation>

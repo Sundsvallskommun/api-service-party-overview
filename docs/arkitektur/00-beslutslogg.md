@@ -197,15 +197,19 @@ hälsoindikatorerna notifierar redan Slack via Spring Boot Admin ([§12.1]).
 Publicerarna skickar partyId när de har det. Det som ändå kommer som personnummer eller organisationsnummer mappar
 party-overview till partyId via Citizen och LegalEntity ([§7.1]). Sådana nummer lagras och loggas aldrig. En part vars
 nummer inte finns, eller har fel format, hoppas över, och resten av meddelandet tillämpas, även raderingen av
-engagemang för kunder som inte längre är parter ([§3.5]).
+engagemang för kunder som inte längre är parter ([§3.5]). Ett `CUSTOMER`-meddelande vars part saknar både partyId och
+ett legalId som går att mappa ignoreras på samma sätt, med WARN, och dead-letteras inte ([§3.7]).
 
 **Valdes bort:** Att bara party-overview mappar, eller att bara publicerarna gör det. Att hoppa över raderingen av
-engagemang när en part inte gick att mappa.
+engagemang när en part inte gick att mappa. Att dead-lettera ett `CUSTOMER`-meddelande vars part saknar id.
 
 **Skäl:** Personnummer ska färdas över köerna så sällan som möjligt, men kravtexten gäller fortfarande. Ett nummer som
 inte finns blir inte bättre av omförsök. Ett nummer som aldrig går att mappa skulle annars för alltid hindra att
 engagemang raderas för parter som har lämnat objektet. Tillfälliga fel görs om och når aldrig tillämpningen
-([§3.7]).
+([§3.7]). En part utan id i ett `CUSTOMER`-meddelande kommer av ett fel i en enskild post i källan, t.ex. ett nummer som
+publiceraren inte kan normalisera och därför skickar utan id ([§11.1]). Felet rättas i källan och blir inte bättre i en
+dead letter-kö. Ett fel i publicerarens kod, som ett fält av fel typ, dead-letteras fortfarande. En publicerare som av
+en bugg aldrig sätter id på sina `CUSTOMER`-meddelanden syns däremot bara som WARN.
 
 ## Beslut 17: En lyssnare och en mappning för alla källors köer
 
@@ -1062,19 +1066,22 @@ party-overview ([§3.1]). party-overview och publicerarna genererar sina modelle
 samma inställningar, och party-overview publicerar det på `/api-docs/asyncapi.yaml`. De regler som de genererade
 klasserna saknar läggs till med Hibernate Validators programmatiska mappning, och reglerna som beror på ett annat fält
 med `@ValidObjectMessage` ([§9]). Formatet har en egen version, `info.version` i dokumentet, skild från tjänstens
-version.
+version. Publicerarna exponerar inget eget AsyncAPI-dokument ([§11.1]).
 
 **Valdes bort:**
 
 - Records i party-overview, med bean validation på varje fält, som AsyncAPI-dokumentet byggs från.
 - Springwolf, som bygger dokumentet från lyssnarna.
 - Att formatet har tjänstens version.
+- Att varje publicerare exponerar ett eget AsyncAPI-dokument.
 
 **Skäl:** Med records måste dokumentet byggas för hand bredvid klasserna, och formatet fanns då på två ställen. Med ett
 dokument läser party-overview och publicerarna samma fil, och reglerna som records bar läggs på de genererade klasserna
 i stället. Springwolf 2.9.0 bygger på Jackson 2, dokumenterar inte stöd för lyssnare som registreras programmatiskt,
 som de i [§9], och gör kanaler av köer i stället för av routing keys. Med tjänstens version skulle en ändring i
-REST-API:t se ut som en ändring av formatet för publicerarna.
+REST-API:t se ut som en ändring av formatet för publicerarna. Konsumenten äger kontraktet. Ett dokument hos varje
+publicerare vore formatet på ett ställe till, och dokumentet beskriver party-overviews mottagande operationer, inte
+det publiceraren skickar.
 
 ## Beslut 77: Alla tabeller har tidsstämplar för gallring
 
@@ -1142,6 +1149,21 @@ samma gräns på 50 MB. Gränsen kräver att `max_allowed_packet` höjs och att 
 lista med filtyper kräver en kontroll av innehållet med ett nytt beroende, och en fil som bara lämnas ut som nedladdning
 visas inte direkt i webbläsaren. Två handläggare som lägger till var sin bilaga krockar inte med varandra eller med en
 ändring av texten, så en bilaga behöver ingen version.
+
+## Beslut 80: Lyssnaren kontrollerar inte routing key
+
+Lyssnaren kontrollerar att `cloudEvents:type` stämmer med `objectType` och `operation` i kroppen, men inte meddelandets
+routing key ([§3.1]). Publiceraren skickar ändå routing key enligt [§3.1].
+
+**Valdes bort:**
+
+- Att också kontrollera att routing key stämmer med kroppen.
+- Att läsa den ursprungliga routing key ur headern `x-death`.
+
+**Skäl:** Ett meddelande i en dead letter-kö flyttas tillbaka till källkön med RabbitMQ Management eller en shovel
+([§12.1]). Det publiceras då på default exchange med könamnet som routing key, och en kontroll av routing key skulle
+dead-lettera det igen. `cloudEvents:type` följer med meddelandet och kontrollerar publiceraren lika bra, så `x-death`
+vore en kontroll till av samma sak.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
