@@ -23,7 +23,7 @@ POC-koden skrotas och `V1_0__create_tables.sql` skrivs om från grunden.
 
 Källsystemen är master för engagemang och kunddata. party-overview lagrar envelope-data men aldrig meddelandets payload.
 
-**Valdes bort:** Att lagra hela payloaden, som POC:en gör.
+**Valdes bort:** Att lagra hela payloaden, som POC:en gjorde.
 
 **Skäl:** Tjänsten ska vara lättviktig, och en payload kan innehålla personuppgifter som inte behövs.
 
@@ -135,7 +135,7 @@ grundladdning skulle då väcka det till liv. Övriga tombstones innehåller ing
 Samtidighet hanteras med radlås på `source_object` och kunder (IODKU + `SELECT … FOR UPDATE`, kunderna i
 partyId-ordning) med READ COMMITTED, plus `x-single-active-consumer` på varje källas kö.
 
-**Valdes bort:** Att lita enbart på single-active-consumer, som POC:en gör.
+**Valdes bort:** Att lita enbart på single-active-consumer, som POC:en gjorde.
 
 **Skäl:** Flera köer och REST kan skriva till samma kund. Single-active-consumer behövs ändå för att objektets historik
 ska komma i rätt ordning.

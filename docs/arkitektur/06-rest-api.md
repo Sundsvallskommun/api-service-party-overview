@@ -34,6 +34,9 @@ etiketter, och som `performed_by` i historiken och den tekniska loggen ([§4.3])
 skrivs det till applikationsloggen ([§8.2]). `parse` tar bort alla blanksteg, så `Anna Berg; type=custom` sparas som
 `AnnaBerg`, och en okänd typ, också en med fel skiftläge, blir `CUSTOM`.
 
+Headern är en del av API:t. Varje ändrande endpoint tar emot den med `@RequestHeader` och ett exempel i `@Parameter`,
+så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolkade värdet med `SentBy` ([§9]).
+
 ## 6.1 Endpoints
 
 |                                     Metod och sökväg                                     |                                                                                                                                                                                         Beskrivning                                                                                                                                                                                          |                                                                                                                         Svar                                                                                                                         |
@@ -385,4 +388,5 @@ fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3])
 [§13.3]: 13-risker-och-oppna-fragor.md#133-risker
 [beslut 78]: 00-beslutslogg.md#beslut-78-en-noterings-deltagare-anges-med-typ-och-värde
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
+[§9]: 09-kodstruktur.md
 

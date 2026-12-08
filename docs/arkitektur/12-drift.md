@@ -128,7 +128,11 @@ resilience4j:
 - En ny källa kräver en rad under `integration.sources`, kön och dead letter-kön i driftkonfigurationen och, om den
   publicerar objekt med parter, partsroller via REST. Kön ska finnas innan raden driftsätts. Annars försöker lyssnaren
   igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden. En källa kan inte heta `LEGAL_ENTITY` eller
-  `REST`, eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]).
+  `REST`, oavsett skiftläge, eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]).
+  Kolumnen `contact.source` har serverns kollation, som normalt inte skiljer på stora och små bokstäver, så `rest` vore
+  samma källa som `REST`. Av samma skäl får två källor inte ha namn som bara skiljer sig i skiftläge. Två källor får
+  inte heller ha samma kö, eftersom källan slås upp från kön. Köer som bara skiljer sig i skiftläge är olika köer i
+  RabbitMQ, men de stoppas också, eftersom sådana namn bara förvirrar.
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
   `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
   `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund. Varje

@@ -13,7 +13,7 @@ publishing services, starts from it.
 - Read only the files the task needs. A reference such as §5.4 points to section 5.4 in the file whose name starts with
   `05-`, and "beslut 12" points to decision 12 in `docs/arkitektur/00-beslutslogg.md`.
 - The tasks, with their acceptance criteria, are in `docs/arkitektur/14-uppgifter.md`.
-- The code on `main` is a proof of concept that task C1 replaces. Do not build on it.
+- Each task builds on what earlier tasks merged to `main`, and §14 says what each task adds.
 - When a change alters something the documentation describes, update the documentation in the same change. The rules
   for that are in `docs/AGENTS.md`.
 

@@ -7,7 +7,7 @@ se.sundsvall.partyoverview
 ├─ api/                         CustomerResource, CustomerSearchResource, EngagementResource,
 │  │                            NoteResource, NoteAttachmentResource, ContactPersonResource, TechnicalLogResource,
 │  │                            PartyRoleResource, SearchIndexResource, WorkplaceResource, LabelResource,
-│  │                            CustomerLabelResource, AsyncApiResource
+│  │                            CustomerLabelResource, AsyncApiResource, SentBy (anroparen ur X-Sent-By, §6)
 │  ├─ validation/               MessageValidationConfiguration, ValidObjectMessage: reglerna som de genererade
 │  │                            meddelandeklasserna saknar (§3.1)
 │  └─ model/                    Customer, EnterpriseProfile, Workplace, Engagement, HistoryEntry, Note,
@@ -40,14 +40,16 @@ se.sundsvall.partyoverview
   `dept44-common-validators`, `hibernate-search-mapper-orm` och `hibernate-search-backend-elasticsearch`. För test:
   `dept44-starter-test`, `dept44-starter-jpa-test`, Testcontainers RabbitMQ och `opensearch-testcontainers`.
 - **Genererade modeller:**
-  - `citizen.yaml` och `legalentity.yaml` genereras med openapi-generator till
-    `generated.se.sundsvall.*`, som i POC:ens `pom.xml`.
+  - `citizen.yaml` och `legalentity.yaml` genereras med openapi-generator till `generated.se.sundsvall.*`, med
+    generatorn `spring` och `interfaceOnly`, `useSpringBoot4`, `useJackson3` och `dateLibrary` `java8`, men utan API:er,
+    stödfiler, bean validation, Swagger-annotationer och `openApiNullable`.
   - Meddelandemodellen genereras från `party-overview-messages.yaml` till `generated.se.sundsvall.partyoverview` med
     ZenWave SDK (`zenwave-sdk-maven-plugin` med `asyncapi-jsonschema2pojo`, 2.8.1), med samma inställningar som
     publicerarna ([§3.1]). `MessageValidationConfiguration` lägger till de regler som de genererade klasserna saknar.
     `MessageModelTest` kontrollerar att ett meddelande med alla fält går oförändrat genom klasserna, och att
     inställningarna i `pom.xml` är desamma som i README.
-- **Entiteter:** ingen Lombok, utan `create()`/`withX()` och `equals`/`hashCode`/`toString` som i POC:en.
+- **Entiteter:** ingen Lombok. Varje entitet har en statisk `create()`, en `withX()` per fält som returnerar `this` och
+  egna `equals`, `hashCode` och `toString`.
 - **Lyssnaren:** en klass, `MessageListener`, men en direct-container per kö ([beslut 17], [beslut 68]). Endpointerna
   registreras med `RabbitListenerConfigurer`, en per post i `integration.sources`, så att de ligger i Springs
   listener-register och får dept44-starterns loggning och request-id. Ingen `@ConditionalOnProperty` på lyssnaren,
@@ -67,6 +69,9 @@ se.sundsvall.partyoverview
   tolkning som startern. `@ConditionalOnBean(ConnectionFactory.class)` fungerar inte på en komponent som tjänsten själv
   skannar in, eftersom villkoret utvärderas innan auto-konfigurationens `ConnectionFactory` finns. Då skulle
   indikatorn aldrig skapas.
+- **Schemaläggningen:** `Application` har `@EnableScheduling`, så att Spring Boot skapar trådpoolen för schemalagda
+  jobb med storleken i `spring.task.scheduling.pool.size`. `dept44-starter-scheduler` slår på schemaläggningen först
+  efter att Spring Boot har bestämt att inte skapa poolen ([§12]).
 - **Kommentarer och javadoc** beskriver vad koden gör, inte hur den kom till. Kontrakt som anroparen behöver känna till,
   som transaktionsgränser och felvägar, står med.
 - **Inga TODO:s** och ingen bortkommenterad kod.
@@ -76,4 +81,5 @@ se.sundsvall.partyoverview
 [beslut 68]: 00-beslutslogg.md#beslut-68-lyssnarna-använder-direct-containern
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.7]: 03-meddelanden.md#37-felhantering
+[§12]: 12-drift.md
 

@@ -1,15 +1,19 @@
+dept44:
+  rabbitmq:
+    enabled: true
+  logback:
+    pii-masking:
+      enabled: true # All categories, including uuid, per dept44's PII policy
 integration:
-  party-assets:
-    queue: api-fabriken.party-overview.party-assets
+  sources: # Source to queue
+    SUPPORT_MANAGEMENT: api-fabriken.party-overview.support-management
+    PARTY_ASSETS: api-fabriken.party-overview.party-assets
+    CONTRACT: api-fabriken.party-overview.contract
+    CASE_DATA: api-fabriken.party-overview.case-data
+    BYGGR: api-fabriken.party-overview.byggr
 logging:
   level:
     root: 'INFO'
-management:
-  health:
-    rabbit:
-      # dept44-starter-rabbitmq leaves Spring Boot's indicator out while RabbitMQ is off. Plain spring-boot-starter-amqp
-      # does not, so until the starter replaces it the indicator is turned off here.
-      enabled: false
 openapi:
   name: ${spring.application.name}
   title: ${spring.application.name}
@@ -19,6 +23,8 @@ spring:
     name: api-partyoverview
   datasource:
     driver-class-name: org.mariadb.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20 # Seven listeners, the scheduled jobs and REST at the same time
   flyway:
     enabled: false
   jpa:
@@ -29,3 +35,7 @@ spring:
             database:
               action: none
     open-in-view: false
+  task:
+    scheduling:
+      pool:
+        size: 4 # One thread per scheduled job, so that the relay does not wait for the nightly check
