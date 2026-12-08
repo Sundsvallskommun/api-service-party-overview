@@ -85,9 +85,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 **Acceptans:**
 
 - Tjänsten startar med `dept44.rabbitmq.enabled=false` utan någon anslutning till RabbitMQ.
-- Tjänsten startar inte om `integration.sources` är tom, om en källa saknar kö eller om en källa heter `LEGAL_ENTITY`
-  eller `REST`, oavsett skiftläge. De namnen är reserverade för kontaktraderna ([§4.3]). Den startar inte heller om
-  två källor har namn som bara skiljer sig i skiftläge, eller samma kö, oavsett skiftläge.
+- Tjänsten startar inte om `integration.sources` är tom eller om en källa saknar kö. Den startar inte heller om en
+  källas namn har annat än versaler A till Z, siffror och understreck, inte börjar med en bokstav eller har mer än 64
+  tecken, eller om en källa sätts med en miljövariabel ([§12]). Den startar inte om en källa heter `LEGAL_ENTITY` eller
+  `REST`, som är reserverade för kontaktraderna ([§4.3]), eller om två källor har samma kö, oavsett skiftläge.
 - `management.health.rabbit.enabled` är borttagen ur `application.yml`.
 - dept44:s PII-maskning är påslagen med alla kategorier.
 - `spring.task.scheduling.pool.size` är minst antalet schemalagda jobb ([§12]). Ett test med två schemalagda metoder

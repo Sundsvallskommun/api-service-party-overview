@@ -3,6 +3,8 @@ package se.sundsvall.partyoverview.integration.rabbitmq;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -15,9 +17,10 @@ import org.springframework.validation.annotation.Validated;
  * Each entry maps a source name to party-overview's own queue for that source. The queue is bound to the exchange that
  * the source publishes to. The name is the value of the {@code cloudEvents:source} header of the messages on the queue.
  * <p>
- * {@code LEGAL_ENTITY} and {@code REST} are reserved for the contact rows, so they cannot name a source regardless of
- * case. The {@code source} column of the contact rows uses the server's collation, which normally ignores case, so two
- * source names cannot differ only in case.
+ * A name is upper case letters, digits and underscores, starts with a letter and has at most 64 characters, as the
+ * {@code source} columns. Spring Boot lower-cases map keys bound from environment variables, so a source set that way
+ * stops startup instead of never matching {@code cloudEvents:source}. {@code LEGAL_ENTITY} and {@code REST} are
+ * reserved for the contact rows, so they cannot name a source.
  * <p>
  * The source of a message is looked up from the queue it arrived on, so two sources cannot share a queue. Queue names
  * that differ only in case are refused too, since such names only cause confusion (RabbitMQ itself treats them as
@@ -27,7 +30,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties("integration")
-public record SourceProperties(@NotEmpty Map<String, @NotBlank String> sources) {
+public record SourceProperties(@NotEmpty Map<@Pattern(regexp = "[A-Z][A-Z0-9_]{0,63}") String, @NotBlank String> sources) {
 
 	private static final List<String> RESERVED_NAMES = List.of("LEGAL_ENTITY", "REST");
 
@@ -43,20 +46,11 @@ public record SourceProperties(@NotEmpty Map<String, @NotBlank String> sources) 
 
 	@AssertTrue(message = "LEGAL_ENTITY and REST are reserved for the contact rows and cannot name a source")
 	public boolean isWithoutReservedNames() {
-		return sources.keySet().stream()
-			.noneMatch(source -> RESERVED_NAMES.stream().anyMatch(source::equalsIgnoreCase));
+		return Collections.disjoint(sources.keySet(), RESERVED_NAMES);
 	}
 
-	@AssertTrue(message = "Source names must differ in more than case")
-	public boolean isWithoutNamesDifferingOnlyInCase() {
-		return sources.keySet().stream()
-			.map(source -> source.toLowerCase(Locale.ROOT))
-			.distinct()
-			.count() == sources.size();
-	}
-
-	@AssertTrue(message = "Queue names must differ in more than case")
-	public boolean isWithoutQueuesDifferingOnlyInCase() {
+	@AssertTrue(message = "Two sources cannot have the same queue, in any letter case")
+	public boolean isWithoutSharedQueues() {
 		return sources.values().stream()
 			.map(queue -> queue.toLowerCase(Locale.ROOT))
 			.distinct()

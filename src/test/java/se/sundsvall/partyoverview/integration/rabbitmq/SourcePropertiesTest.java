@@ -1,7 +1,5 @@
 package se.sundsvall.partyoverview.integration.rabbitmq;
 
-import jakarta.validation.ConstraintViolation;
-import jakarta.validation.Validation;
 import java.util.Map;
 import org.assertj.core.api.ObjectAssert;
 import org.junit.jupiter.api.Test;
@@ -13,12 +11,14 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.iterable;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.springframework.core.env.StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
 
 class SourcePropertiesTest {
 
@@ -69,9 +69,16 @@ class SourcePropertiesTest {
 				.containsExactly("sources[CONTRACT]", "NotBlank", queue));
 	}
 
+	@Test
+	void bindsANameOf64Characters() {
+		final var source = "A".repeat(64);
+		runner.withPropertyValues("integration.sources." + source + "=q1")
+			.run(context -> assertThat(context.getBean(SourceProperties.class).sources()).containsOnlyKeys(source));
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"LEGAL_ENTITY", "REST", "rest", "Legal_Entity"
+		"LEGAL_ENTITY", "REST"
 	})
 	void failsForAReservedName(final String source) {
 		runner.withPropertyValues("integration.sources.CONTRACT=q1", "integration.sources." + source + "=q2")
@@ -80,16 +87,35 @@ class SourcePropertiesTest {
 				.containsExactly("withoutReservedNames", "LEGAL_ENTITY and REST are reserved for the contact rows and cannot name a source"));
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"byggr", "rest", "Legal_Entity", "1A", "_A"
+	})
+	void failsForANameThatIsNotUpperCase(final String source) {
+		runner.withPropertyValues("integration.sources." + source + "=q1")
+			.run(context -> assertThatTheValidationError(context)
+				.extracting(FieldError::getField, FieldError::getCode)
+				.containsExactly("sources[" + source + "]", "Pattern"));
+	}
+
 	@Test
-	void failsForSourceNamesDifferingOnlyInCase() {
-		// Through dotted keys the binder gives CONTRACT and contract the same queue, so the queue check would fire too. The
-		// record is validated directly to pin the name check alone
-		try (var factory = Validation.buildDefaultValidatorFactory()) {
-			assertThat(factory.getValidator().validate(new SourceProperties(Map.of("CONTRACT", "q1", "contract", "q2"))))
-				.singleElement()
-				.extracting(violation -> violation.getPropertyPath().toString(), ConstraintViolation::getMessage)
-				.containsExactly("withoutNamesDifferingOnlyInCase", "Source names must differ in more than case");
-		}
+	void failsForANameOver64Characters() {
+		final var source = "A".repeat(65);
+		runner.withPropertyValues("integration.sources." + source + "=q1")
+			.run(context -> assertThatTheValidationError(context)
+				.extracting(FieldError::getField, FieldError::getCode)
+				.containsExactly("sources[" + source + "]", "Pattern"));
+	}
+
+	@Test
+	void failsForASourceFromAnEnvironmentVariable() {
+		// Spring Boot lower-cases map keys bound from environment variables
+		runner.withInitializer(context -> context.getEnvironment().getPropertySources()
+			.replace(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, new SystemEnvironmentPropertySource(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+				Map.of("INTEGRATION_SOURCES_BYGGR", "q1"))))
+			.run(context -> assertThatTheValidationError(context)
+				.extracting(FieldError::getField, FieldError::getCode)
+				.containsExactly("sources[byggr]", "Pattern"));
 	}
 
 	@ParameterizedTest
@@ -100,7 +126,7 @@ class SourcePropertiesTest {
 		runner.withPropertyValues("integration.sources.CONTRACT=q1", "integration.sources.CASE_DATA=" + queue)
 			.run(context -> assertThatTheValidationError(context)
 				.extracting(FieldError::getField, FieldError::getDefaultMessage)
-				.containsExactly("withoutQueuesDifferingOnlyInCase", "Queue names must differ in more than case"));
+				.containsExactly("withoutSharedQueues", "Two sources cannot have the same queue, in any letter case"));
 	}
 
 	private static ObjectAssert<FieldError> assertThatTheValidationError(final AssertableApplicationContext context) {

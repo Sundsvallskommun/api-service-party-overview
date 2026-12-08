@@ -197,10 +197,11 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.task.scheduling.pool.size`           | At least one thread per scheduled job                                                   |
 | `spring.datasource.hikari.maximum-pool-size` | Enough connections for every listener, the scheduled jobs and REST at the same time     |
 
-`integration.sources` maps each source to its queue. The service does not start if it is empty, if a source has no
-queue, or if a source is named `LEGAL_ENTITY` or `REST` in any letter case, since those names are used for contact rows.
-Nor does it start if two sources have names that differ only in letter case, or the same queue in any letter case.
-Set it in YAML. An environment variable cannot express a key with an underscore.
+`integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
+underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
+source has no queue or breaks the name rule, or if a source is named `LEGAL_ENTITY` or `REST`, since those names are
+used for contact rows. Nor does it start if two sources have the same queue in any letter case. Set it in YAML. Spring
+Boot lower-cases map keys that come from environment variables, so a source set that way stops startup.
 
 The other settings, and the reason for each value, are in [section 12][drift].
 
