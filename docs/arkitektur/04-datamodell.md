@@ -284,7 +284,7 @@ Index: `idx_enterprise_proceeding_customer_id`.
 | `municipality_id`        | varchar(8)   | nej    |                                                                                     |
 | `namespace`              | varchar(32)  | ja     | null betyder globalt                                                                |
 | `object_type`            | varchar(32)  | nej    | `ERRAND`, `ASSET` eller `CONTRACT`                                                  |
-| `source`                 | varchar(64)  | nej    | `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT` eller `CASE_DATA`                  |
+| `source`                 | varchar(64)  | nej    | `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`, `CASE_DATA` eller `BYGGR`         |
 | `object_id`              | varchar(255) | nej    | Objektets id i källsystemet. Ingen FK ([§4.2]).                                     |
 | `reference`, `category`  | varchar(255) | ja     |                                                                                     |
 | `title`                  | varchar(512) | ja     |                                                                                     |

@@ -3,11 +3,11 @@
 Del av [arkitekturen för party-overview](README.md).
 
 Varje uppgift går att slå ihop för sig. Acceptanskriterierna kan klistras in i en Jira-subtask. **C** är party-overview,
-**T** är infrastrukturen (RabbitMQ, OpenSearch och driftsättningens förutsättningar) och **SM**, **PA**, **CT**, **CD**
-och **CS** är publicerarna. Formatet (**F1**) ägs av beställaren, definieras i ett AsyncAPI-dokument i party-overview
-([§3.1]) och byggs som uppgiften F1. Ändringskön för företag och personer (**F2**) ägs av sin förvaltare, och
-SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. Det som återstår att ta reda på står i
-[§13.1].
+**T** är infrastrukturen (RabbitMQ, OpenSearch och driftsättningens förutsättningar) och **SM**, **PA**, **CT**, **CD**,
+**CS** och **BY** är publicerarna. **BY** är ByggR, som byggr-integrator publicerar. Formatet (**F1**) ägs av
+beställaren, definieras i ett AsyncAPI-dokument i party-overview ([§3.1]) och byggs som uppgiften F1. Ändringskön för
+företag och personer (**F2**) ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys
+förvaltare. Det som återstår att ta reda på står i [§13.1].
 
 **Gäller alla uppgifter (Definition of Done):**
 
@@ -56,6 +56,11 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 | 33   | C19 | Etiketter                                            | C2, C5, C7, C9, C12, C13 |
 | 34   | T5  | Klassning av partsrollerna                           | —                        |
 | 35   | C20 | Bilagor på noteringar                                | C2, C8                   |
+| 36   | BY1 | ByggR: verifiering i testmiljön                      | —                        |
+| 37   | T6  | Behörighet och klient för Party i byggr-integrator   | —                        |
+| 38   | BY2 | ByggR: hämtning, mappning och kopia                  | BY1, C3, T6              |
+| 39   | BY3 | ByggR: outbox, relay och publicering                 | BY2, T1, F1              |
+| 40   | BY4 | ByggR: grundladdning och vitlistor                   | BY2, BY3, T5             |
 
 ## C1 — Projektgrund
 
@@ -189,7 +194,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - Utan behörighet i Metakatalogen svarar Citizen 401 och inte ett filtrerat svar. Det verifieras i testmiljön ([§5.4]).
 - I testmiljön verifieras också:
   - att `guid/batch` ger `personId` även för personer med skyddade personuppgifter
-  - att Citizen svarar 5xx på hela `guid/batch`-anropet, och inte per element, när felet är tillfälligt ([§7.1])
+  - att Citizen svarar 5xx på hela `guid/batch`-anropet, och inte per element, när felet är tillfälligt ([§7.1]).
+    Resultatet gäller också byggr-integrators uppslag via api-service-party ([beslut 82])
   - vilken version av LegalEntity som har `…/{organizationNumber}/guid`
   - i vilket format LegalEntity ger en enskild firmas organisationsnummer, och vilket format `…/guid` tar emot för det
   - vilka värden Citizen har i `addressType`, och att folkbokföringsadressen har `POPULATION_REGISTRATION_ADDRESS`
@@ -802,6 +808,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
   `overflow: reject-publish`.
 - AMQP-användare: publicerarna får write på sin exchange, och party-overview får read på sina köer. Ingen får
   configure.
+- ByggR:s exchange heter efter tjänsten, `api-fabriken.byggr-integrator`, och kön efter källan,
+  `api-fabriken.party-overview.byggr` ([§3.2]).
 
 **Acceptans:**
 
@@ -1393,6 +1401,9 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
   kända roller står redan i beslutet.
 - SM:s roller är fritext i namespaces utan rollvalidering, så de tas fram ur rollerna på stakeholders i produktionen,
   per namespace, och inte bara ur metadatan ([§5.3]).
+- Tillsammans med bygglovsverksamheten: vilka av ByggR:s ägar-, nyttjar-, betalar- och yrkesroller som läggs till på
+  byggr-integrators vitlista, och klassningen av alla roller på listan för `BYGGR` ([§11.7]). Uppgiften väntar inte på
+  dataskyddsombudets svar om `ANM`.
 
 **Acceptans:**
 
@@ -1402,6 +1413,8 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
   utan namespace.
 - Listan har för varje källa den kropp som skickas till `PUT /{municipalityId}/party-roles/{source}` vid
   driftsättningen ([§6.1]).
+- Listan har varje roll på byggr-integrators vitlista med sin klassning för `BYGGR`, godkänd av
+  bygglovsverksamheten.
 
 ## C20 — Bilagor på noteringar
 
@@ -1486,6 +1499,144 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 - Varje exempel i dokumentet är giltigt mot sitt schema. Datum och tidpunkter är strängar.
 - `/api-docs/asyncapi.yaml` ger dokumentet. Med `openapi.enabled=false` finns ingen `AsyncApiResource`.
 
+## BY1 — ByggR: verifiering i testmiljön
+
+**Bygg:** svar på följande i ByggR:s testmiljö ([§11.7]):
+
+- Vilka fält finns kvar på ett gallrat och på ett makulerat ärende? Har de alltid `arendeId` och status?
+- Står kanalens adress eller nummer i `beskrivning` i `intressentKommunikationLista`? Finns det fler värden i `komtyp`
+  än `ARB`, `Epost`, `HEM`, `MOB` och `BIL`?
+- Vilka fält har `fakturaAdress`, och vad står i `besokAdress`?
+- Kan en intressent med `arForetag` ha ett personnummer med tio siffror?
+
+**Acceptans:**
+
+- Varje fråga har ett svar i uppgiften, med det anrop eller ärende som visar det. Svaren innehåller inga
+  personuppgifter.
+- Ett svar som ändrar något i [§11.7], t.ex. mappningen av `komtyp` eller av adresserna, är infört där.
+
+## T6 — Behörighet och klient för Party i byggr-integrator
+
+**Bygg:** för test och produktion, enligt [§11.7] och [§13.2]:
+
+- En OAuth2-klient och en prenumeration i WSO2 för api-service-party, och dess URL och inloggning som sealed secrets i
+  byggr-integrators driftkonfiguration.
+
+**Acceptans:**
+
+- Ett anrop till `POST /{municipalityId}/PRIVATE/partyIds` med byggr-integrators klient ger 200 i test, och svaret har
+  de skickade tolvsiffriga numren som nycklar. Anropet görs direkt mot WSO2, utan byggr-integrator.
+- Ett anrop till `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId` med klienten ger 200 i test, både för ett
+  organisationsnummer och för en enskild firmas personnummer med tolv siffror. Ger det andra fallet inte 200 tas
+  [beslut 82] upp igen innan BY2 byggs ([§13.3]).
+- Ett organisationsnummer med rätt format och kontrollsiffra som LegalEntity inte känner till, t.ex. `5561234567`, ger
+  404 från Party i test.
+- Svaret på `POST /{municipalityId}/PRIVATE/partyIds` har ett partyId för en testperson med skyddade personuppgifter.
+  Saknas det tas [beslut 82] upp igen innan BY2 byggs.
+- Klientens id och hemlighet finns för test och produktion bara som sealed secrets.
+
+## BY2 — ByggR: hämtning, mappning och kopia
+
+**Bygg:** enligt [§11.7]:
+
+- Det schemalagda jobbet med ShedLock, den undre gränsen och sidningen i `GetUpdatedArenden`.
+- Mappningen av ett ärende och dess intressenter, med kommunens `municipalityId` och organisationsnummer och
+  vitlistorna för roller och ärendetyper i konfigurationen.
+- Integrationen mot api-service-party, med Feign, undantagen från dept44:s payload-logg och med IO-fel utan URL.
+- Kopian med hash, version och tombstones ([beslut 87]).
+
+**Acceptans:**
+
+- Utan sparad undre gräns sparar jobbet aktuell tid minus två minuter och läser ingen historik.
+- Ett tomt fönster ger ett anrop och sparar den övre gränsen minus två minuter som undre gräns.
+- Flera batchar läses i ordning. Efter varje batch med ärenden är `BatchEnd` nästa undre gräns, och den sparas.
+- Ett svar utan batch, eller ett `BatchEnd` som inte flyttar sig, stoppar körningen utan att flytta den undre gränsen,
+  och jobbets health är `RESTRICTED` tills nästa lyckade körning.
+- Taket för anrop och tidsgränsen stoppar körningen, och nästa körning fortsätter från den sparade gränsen.
+  Tidsgränsen är kortare än intervallet, och cron är som förval var 15:e minut.
+- Jobbet finns inte när `dept44.rabbitmq.enabled` är av.
+- Ett pågående eller avslutat ärende av en typ som inte står på vitlistan sparas inte, och dess intressenter slås inte
+  upp. Ett ärende i kopian som har fått en sådan typ blir en tombstone utan parter.
+- Ett gallrat eller makulerat ärende i kopian blir en tombstone utan parter och med högre version, oavsett typ, också
+  när ärendet bara har `arendeId`. Ett gallrat eller makulerat ärende som inte finns i kopian sparas som en tombstone,
+  och en tombstone som redan finns ger ingen ny version.
+- En intressent sparas bara med sina roller på vitlistan, i bokstavsordning, och en intressent utan någon sådan roll
+  sparas inte.
+- En intressent med kommunens organisationsnummer sparas inte.
+- Ett nummer som inte följer formatet i [§3.1], t.ex. ett personnummer med tio siffror, slås inte upp, och parten
+  sparas utan id. Det gäller också en enskild firmas personnummer med tio siffror.
+- Personerna i en batch från ByggR slås upp i ett anrop till `POST /{municipalityId}/PRIVATE/partyIds`. Ett nummer som
+  saknas i svaret ger en part utan id. Ett felsvar, också 400, stoppar körningen utan att flytta den undre gränsen.
+- 404 och 400 på `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId` ger en part utan id. 401 och 5xx stoppar
+  körningen utan att flytta den undre gränsen, och jobbets health är `RESTRICTED` tills nästa lyckade körning.
+- Anropen till Party finns inte i payload-loggen. En timeout på uppslaget av ett företag, eller en 404 eller 5xx från
+  Party med numret i svarets detail, lämnar numret i varken en loggrad eller en stacktrace. Ingen loggrad innehåller ett
+  nummer, ett namn eller ett partyId, och PII-maskningen är påslagen.
+- Ingen tabell innehåller ett personnummer eller organisationsnummer. Testet söker efter testdatans nummer i varje
+  tabell.
+- `sourceModified` är det senaste av `uppdateradDatum`, `slutDatum` och `ankomstDatum` som midnatt Europe/Stockholm,
+  också när datumet ligger i framtiden.
+- Samma ärende läst två gånger ger ingen ny version, inte heller med intressenterna, adresserna eller kanalerna i en
+  annan ordning. Ett nytt `uppdateradDatum` ger en ny version, också när inget annat har ändrats.
+- Versionen är högre än den sparade också när klockan har gått bakåt.
+- Titeln är `beskrivning`, trimmad och kortad till 512 tecken, och typens namn när `beskrivning` är tom.
+- `komtyp` mappas enligt [§11.7] utan hänsyn till skiftläge, ett annat värde sparas inte, och en kanal som inte är
+  aktiv sparas inte.
+- Varje körning loggar på INFO de rollkoder och ärendetyper den har hoppat över, med antal. Ett ärende med okänd status,
+  eller som inte går att mappa, loggas på WARN med `arendeId` och hoppas över.
+
+## BY3 — ByggR: outbox, relay och publicering
+
+**Bygg:** enligt [§11.1] och [§11.7], med avvikelserna i [beslut 87]:
+
+- `dept44-starter-rabbitmq` och exchangen `api-fabriken.byggr-integrator`.
+- Outboxen, som skrivs i samma transaktion som kopian, med aktiviteten från jobbet eller en sync.
+- Relayn, schemalagd varje minut med ShedLock, och health-indikatorn för den äldsta raden.
+- Meddelandeklasserna, som genereras från en kopia av `party-overview-messages.yaml` med inställningarna i
+  party-overviews README ([§11.1]).
+
+**Acceptans:**
+
+- En sparad ändring ger en outbox-rad i samma transaktion. En ändring som rullas tillbaka ger ingen rad.
+- Relayn publicerar `UPDATE` med kopians aktuella tillstånd och alla väntande aktiviteter, med routing key
+  `errand.update`. En tombstone publiceras som `DELETE` med tombstonens version och routing key `errand.delete`.
+- Meddelandet har fälten i [§11.7], namespace `SBK_BUILDING_PERMIT` och `cloudEvents:source` `BYGGR`, och saknar
+  `validFrom`, `validTo` och `performedBy`. Headrarna följer [§3.1].
+- En statusändring ger `STATUS_CHANGED`. Ett nytt ärende vars `ankomstDatum` är högst 31 dagar gammalt ger `CREATED`,
+  och ett äldre ger ingen aktivitet. Andra ändringar ger `UPDATED`. `occurredAt` är meddelandets `sourceModified`.
+- Ett ärende utan parter publiceras som `UPDATE` med tom lista.
+- Relayn låser ärendets rad som första sats, med READ COMMITTED, innan den läser raderna och tillståndet ([§11.1]).
+- Relayn körs varje minut och inte direkt efter commit.
+- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Health-indikatorn blir `DOWN` när
+  den äldsta väntande raden är äldre än gränsen i konfigurationen.
+- Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.byggr`.
+
+## BY4 — ByggR: grundladdning och vitlistor
+
+**Bygg:** sync och republish enligt [§11.7].
+
+**Acceptans:**
+
+- En sync över en period längre än en månad läser den i fönster om en månad och loggar hur långt den har kommit.
+- Utan `to` läser en sync fram till jobbets undre gräns. Utan sparad undre gräns sparar en sync först aktuell tid
+  minus två minuter som jobbets undre gräns, och jobbet fortsätter sedan därifrån.
+- En sync tar fram aktiviteter som jobbet. En grundladdning av historiken ger inga aktiviteter för ärenden som är äldre
+  än 31 dagar, och ett ärende som redan är publicerat med samma hash ger ingen rad.
+- En sync eller republish medan låset hålls ger 409. Jobbet hoppar över sina körningar under en sync och hämtar sedan
+  ikapp, utan att något ärende som ändrades under synken missas.
+- En sync med `activities=false` efter att en roll har lagts till på vitlistan sparar ärendena med de nya parterna och
+  skriver outbox-rader utan aktiviteter.
+- En sync som pågår längre än låsets `lock-at-most-for` behåller låset, och jobbet kör inte förrän synken är klar.
+- Sync och republish svarar 404 för ett annat `municipalityId` än det i konfigurationen, och 503 med RabbitMQ
+  avslaget.
+- Republish skriver en outbox-rad för varje ärende i kopian, och en tombstone publiceras som `DELETE`.
+- Republish efter att en typ har tagits bort från vitlistan publicerar typens ärenden som `DELETE`. Efter att en roll
+  har tagits bort publiceras ärendena utan de parter som bara hade den rollen.
+- En sync efter att en typ har lagts till på vitlistan publicerar typens ärenden.
+- Rollvitlistan i byggr-integrators konfiguration har rollerna från T5.
+- En grundladdning med hela historiken är gjord i testmiljön. Antalet ärenden per typ i kopian, utom tombstones, stämmer
+  med antalet i ByggR:s testmiljö för samma period, utom gallrade och makulerade ärenden och de som har loggats på WARN.
+
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.2]: 03-meddelanden.md#32-topologi
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
@@ -1549,4 +1700,7 @@ SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. D
 [beslut 62]: 00-beslutslogg.md#beslut-62-meddelandeformaten-följer-cloudevents
 [beslut 76]: 00-beslutslogg.md#beslut-76-meddelandeformatet-definieras-i-ett-asyncapi-dokument
 [beslut 80]: 00-beslutslogg.md#beslut-80-lyssnaren-kontrollerar-inte-routing-key
+[§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
+[beslut 87]: 00-beslutslogg.md#beslut-87-byggr-integrators-outbox-avviker-från-111
+[beslut 82]: 00-beslutslogg.md#beslut-82-byggr-integrator-slår-upp-partyid-via-api-service-party
 
