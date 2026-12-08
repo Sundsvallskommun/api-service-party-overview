@@ -56,14 +56,18 @@ class SentByTest {
 	})
 	void rejectsAMissingOrUnreadableHeader(final String header) {
 		setHeader(header);
-		assertThatThrownBy(SentBy::get).isInstanceOfSatisfying(ThrowableProblem.class,
-			problem -> assertThat(problem.getStatus()).isEqualTo(BAD_REQUEST));
+		assertThatThrownBy(SentBy::get).isInstanceOfSatisfying(ThrowableProblem.class, problem -> {
+			assertThat(problem.getStatus()).isEqualTo(BAD_REQUEST);
+			assertThat(problem.getDetail()).isEqualTo("X-Sent-By is missing or cannot be parsed, expected e.g. 'joe01doe; type=adAccount'");
+		});
 	}
 
 	@Test
 	void rejectsAValueOf256Characters() {
 		setHeader("a".repeat(256) + "; type=adAccount");
-		assertThatThrownBy(SentBy::get).isInstanceOfSatisfying(ThrowableProblem.class,
-			problem -> assertThat(problem.getStatus()).isEqualTo(BAD_REQUEST));
+		assertThatThrownBy(SentBy::get).isInstanceOfSatisfying(ThrowableProblem.class, problem -> {
+			assertThat(problem.getStatus()).isEqualTo(BAD_REQUEST);
+			assertThat(problem.getDetail()).isEqualTo("X-Sent-By is longer than 255 characters");
+		});
 	}
 }

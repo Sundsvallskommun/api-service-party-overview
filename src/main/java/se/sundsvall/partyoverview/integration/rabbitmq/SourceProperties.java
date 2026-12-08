@@ -3,6 +3,7 @@ package se.sundsvall.partyoverview.integration.rabbitmq;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -28,23 +29,26 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("integration")
 public record SourceProperties(@NotEmpty Map<String, @NotBlank String> sources) {
 
-	private static final String LEGAL_ENTITY = "LEGAL_ENTITY";
-	private static final String REST = "REST";
+	private static final List<String> RESERVED_NAMES = List.of("LEGAL_ENTITY", "REST");
+
+	/**
+	 * Binds a missing {@code integration.sources} as an empty map, which {@code @NotEmpty} rejects, so the checks below
+	 * never see {@code null}.
+	 */
+	public SourceProperties {
+		if (sources == null) {
+			sources = Map.of();
+		}
+	}
 
 	@AssertTrue(message = "LEGAL_ENTITY and REST are reserved for the contact rows and cannot name a source")
 	public boolean isWithoutReservedNames() {
-		if (sources == null) {
-			return true;
-		}
 		return sources.keySet().stream()
-			.noneMatch(source -> LEGAL_ENTITY.equalsIgnoreCase(source) || REST.equalsIgnoreCase(source));
+			.noneMatch(source -> RESERVED_NAMES.stream().anyMatch(source::equalsIgnoreCase));
 	}
 
 	@AssertTrue(message = "Source names must differ in more than case")
 	public boolean isWithoutNamesDifferingOnlyInCase() {
-		if (sources == null) {
-			return true;
-		}
 		return sources.keySet().stream()
 			.map(source -> source.toLowerCase(Locale.ROOT))
 			.distinct()
@@ -53,9 +57,6 @@ public record SourceProperties(@NotEmpty Map<String, @NotBlank String> sources) 
 
 	@AssertTrue(message = "Queue names must differ in more than case")
 	public boolean isWithoutQueuesDifferingOnlyInCase() {
-		if (sources == null) {
-			return true;
-		}
 		return sources.values().stream()
 			.map(queue -> queue.toLowerCase(Locale.ROOT))
 			.distinct()
