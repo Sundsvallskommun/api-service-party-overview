@@ -92,18 +92,20 @@ både kunden och etiketten ([beslut 73]).
   - `request_id`: `x-request-id`
 - Tidsstämplar är `datetime(6)` i UTC: `@TimeZoneStorage(NORMALIZE)` normaliserar till `hibernate.jdbc.time_zone`, som
   är `UTC` ([beslut 91]). `hibernate.timezone.default_storage` är också `NORMALIZE`, så att en `OffsetDateTime` som
-  parameter i en native sats lagras som i entiteterna ([§12]).
+  parameter i en native sats lagras som i entiteterna ([§12]). Tjänsten sätter därför varje tidsstämpel i Java, också i
+  en native sats, där den binds som parameter. SQL:s `now()` och `current_timestamp` används aldrig, eftersom de ger
+  tiden i sessionens tidszon, som är databasserverns. Undantaget är `shedlock`, där ShedLock använder databasens klocka
+  och bara jämför sina egna tider.
 - Varje tabell har `created`, så att kandidater för gallring kan väljas ut ([beslut 77]). Undantagen är
   kanaltabellerna och `note_participant`, vars rader raderas med sin förälder, och `shedlock` och Flyways
   `flyway_schema_history`. `created` är not null.
-  - Tabellerna vars rader ändras har också `modified`: `customer`, `customer_asserted_protection`,
-    `enterprise_profile`,
+  - Tabellerna vars rader ändras har också `modified`: `customer`, `customer_asserted_protection`, `enterprise_profile`,
     `sni_classification`, `engagement`, `contact`, `registry_person`, `contact_setting`, `note` och `source_object`.
     `modified` är null tills raden ändras första gången. Övriga tabellers rader skrivs en gång, eller ersätts som
     helhet, och har bara `created`.
   - De sätts i `@PrePersist`/`@PreUpdate` och trunkeras till millisekunder.
-  - Native satser, som IODKU, och bulk-uppdateringar kör inte de metoderna. De sätter själva `created` när de skapar
-    en rad och `modified` när de ändrar värden i en befintlig rad, med tiden från Java som parameter.
+  - Native satser och bulk-uppdateringar kör inte de metoderna. De sätter själva `created` när de skapar en rad och
+    `modified` när de ändrar värden i en befintlig rad, med tiden från Java som parameter.
   - Tidsstämplarna gäller raden själv. Kundens `modified` säger inte när kundens engagemang eller noteringar ändrades
     senast.
 - Varje FK under `customer` har `on delete cascade`. I entiteterna motsvaras det av `@ManyToOne(fetch = LAZY)`,
@@ -334,7 +336,7 @@ rollerna ersätts med en bulk-delete när engagemangsraden skrivs ([§4.2]).
 | `type`                              | varchar(64)               | nej  |                                                   |
 | `description`                       | varchar(1024)             | ja   |                                                   |
 | `performed_by_type`, `performed_by` | varchar(32), varchar(255) | ja   |                                                   |
-| `occurred`                          | datetime(6)               | nej  |                                                   |
+| `occurred`                          | datetime(6)               | nej  | Aktivitetens `occurredAt` ([§3.1])                |
 | `created`                           | datetime(6)               | nej  |                                                   |
 
 Index: `idx_engagement_history_engagement_id_occurred`.
@@ -384,7 +386,7 @@ och en kanal som förekommer flera gånger sparas en gång. `value` jämförs bi
 
 **`registry_person`**: folkbokföringens status för de personer som `customer.registry_party_id` och
 `contact.registry_party_id` pekar på, en rad per person ([§5.3], [§5.4], [beslut 52], [beslut 90]). Tabellen har
-ingen FK, eftersom statusen gäller personen i alla kommuner. Raden skapas med IODKU.
+ingen FK, eftersom statusen gäller personen i alla kommuner. En rad som saknas skapas med `saveAndFlush` ([beslut 92]).
 
 |        Kolumn         |     Typ     |  Null  |                                                                                            Anmärkning                                                                                            |
 |-----------------------|-------------|--------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -643,4 +645,5 @@ Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Rela
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 91]: 00-beslutslogg.md#beslut-91-tidsstämplar-lagras-i-utc
+[beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 

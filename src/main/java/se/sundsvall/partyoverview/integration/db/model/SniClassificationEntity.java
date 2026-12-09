@@ -29,7 +29,7 @@ import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
 @Entity
 @Table(name = "sni_classification",
 	indexes = @Index(name = "idx_sni_classification_parent_code", columnList = "parent_code"))
-public class SniClassificationEntity {
+public class SniClassificationEntity extends AbstractAssignedIdEntity<String> {
 
 	@Id
 	@Column(name = "code", length = 16)
@@ -66,6 +66,11 @@ public class SniClassificationEntity {
 	@PreUpdate
 	void onUpdate() {
 		modified = now(systemDefault()).truncatedTo(MILLIS);
+	}
+
+	@Override
+	public String getId() {
+		return code;
 	}
 
 	public String getCode() {

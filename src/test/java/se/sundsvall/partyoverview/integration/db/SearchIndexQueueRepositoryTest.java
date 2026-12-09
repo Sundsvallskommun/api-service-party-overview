@@ -1,26 +1,48 @@
 package se.sundsvall.partyoverview.integration.db;
 
 import jakarta.persistence.EntityManager;
-import java.time.OffsetDateTime;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import se.sundsvall.partyoverview.integration.db.model.SearchIndexQueueEntity;
 
-import static java.time.ZoneOffset.ofHours;
+import static java.time.OffsetDateTime.now;
 import static java.time.temporal.ChronoUnit.MILLIS;
+import static java.time.temporal.ChronoUnit.SECONDS;
 import static java.util.UUID.randomUUID;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
+import static org.hibernate.exception.ConstraintViolationException.ConstraintKind.UNIQUE;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
+import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
+import static se.sundsvall.partyoverview.integration.db.LockProbe.isLocked;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = NONE)
 @ActiveProfiles("junit")
 class SearchIndexQueueRepositoryTest {
 
+	private static final String TABLE = "search_index_queue";
+	private static final String KEY = "customer_id";
+
 	@Autowired
 	private SearchIndexQueueRepository searchIndexQueueRepository;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	@Autowired
 	private EntityManager entityManager;
@@ -28,27 +50,28 @@ class SearchIndexQueueRepositoryTest {
 	@Test
 	void markAddsCustomer() {
 		final var customerId = randomUUID().toString();
-		final var created = OffsetDateTime.now(ofHours(3)).truncatedTo(MILLIS);
 
-		searchIndexQueueRepository.mark(customerId, true, created);
+		searchIndexQueueRepository.mark(customerId, true);
 		entityManager.clear();
 
 		final var stored = searchIndexQueueRepository.findById(customerId).orElseThrow();
 		assertThat(stored.getVersion()).isZero();
 		assertThat(stored.getAttempts()).isZero();
 		assertThat(stored.isPrioritized()).isTrue();
-		assertThat(stored.getCreated()).isAtSameInstantAs(created);
+		assertThat(stored.getCreated()).isCloseTo(now(), within(2, SECONDS)).isEqualTo(stored.getCreated().truncatedTo(MILLIS));
 	}
 
 	@Test
 	void markOfMarkedCustomerRaisesVersionAndResetsAttempts() {
 		final var customerId = randomUUID().toString();
-		final var created = OffsetDateTime.now().truncatedTo(MILLIS);
-		searchIndexQueueRepository.mark(customerId, false, created);
-		entityManager.createNativeQuery("update search_index_queue set attempts = 3 where customer_id = ?1").setParameter(1, customerId).executeUpdate();
+		searchIndexQueueRepository.mark(customerId, false);
+		final var marked = searchIndexQueueRepository.findById(customerId).orElseThrow().withAttempts(3);
+		final var created = marked.getCreated();
+		entityManager.flush();
 
-		searchIndexQueueRepository.mark(customerId, false, created.plusMinutes(5));
-		searchIndexQueueRepository.mark(customerId, false, created.plusMinutes(10));
+		searchIndexQueueRepository.mark(customerId, false);
+		searchIndexQueueRepository.mark(customerId, false);
+		entityManager.flush();
 		entityManager.clear();
 
 		final var stored = searchIndexQueueRepository.findById(customerId).orElseThrow();
@@ -62,15 +85,84 @@ class SearchIndexQueueRepositoryTest {
 	void prioritizedMarkIsKept() {
 		final var prioritizedFirst = randomUUID().toString();
 		final var prioritizedLast = randomUUID().toString();
-		final var created = OffsetDateTime.now().truncatedTo(MILLIS);
 
-		searchIndexQueueRepository.mark(prioritizedFirst, true, created);
-		searchIndexQueueRepository.mark(prioritizedFirst, false, created);
-		searchIndexQueueRepository.mark(prioritizedLast, false, created);
-		searchIndexQueueRepository.mark(prioritizedLast, true, created);
+		searchIndexQueueRepository.mark(prioritizedFirst, true);
+		searchIndexQueueRepository.mark(prioritizedFirst, false);
+		searchIndexQueueRepository.mark(prioritizedLast, false);
+		searchIndexQueueRepository.mark(prioritizedLast, true);
+		entityManager.flush();
 		entityManager.clear();
 
 		assertThat(searchIndexQueueRepository.findById(prioritizedFirst).orElseThrow().isPrioritized()).isTrue();
 		assertThat(searchIndexQueueRepository.findById(prioritizedLast).orElseThrow().isPrioritized()).isTrue();
+	}
+
+	@Test
+	void creatingRowOfMarkedCustomerGivesDuplicateKeyAndKeepsMark() {
+		final var customerId = randomUUID().toString();
+		searchIndexQueueRepository.mark(customerId, true);
+		searchIndexQueueRepository.mark(customerId, false);
+		entityManager.flush();
+		entityManager.clear();
+		final var duplicate = SearchIndexQueueEntity.create().withCustomerId(customerId);
+
+		assertThatThrownBy(() -> searchIndexQueueRepository.saveAndFlush(duplicate))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.cause().isInstanceOfSatisfying(ConstraintViolationException.class, violation -> assertThat(violation.getKind()).isEqualTo(UNIQUE));
+		entityManager.clear();
+		final var stored = searchIndexQueueRepository.findById(customerId).orElseThrow();
+		assertThat(stored.getVersion()).isOne();
+		assertThat(stored.isPrioritized()).isTrue();
+	}
+
+	@Test
+	void savingCreatedOrReadRowAgainUpdatesIt() {
+		final var customerId = randomUUID().toString();
+		final var created = searchIndexQueueRepository.saveAndFlush(SearchIndexQueueEntity.create().withCustomerId(customerId));
+		entityManager.detach(created);
+		created.setAttempts(1);
+		searchIndexQueueRepository.saveAndFlush(created);
+		entityManager.clear();
+		final var read = searchIndexQueueRepository.findById(customerId).orElseThrow();
+		entityManager.detach(read);
+		read.setAttempts(2);
+		searchIndexQueueRepository.saveAndFlush(read);
+		entityManager.clear();
+
+		assertThat(searchIndexQueueRepository.findById(customerId)).get().extracting(SearchIndexQueueEntity::getAttempts).isEqualTo(2);
+	}
+
+	@Test
+	@Transactional(propagation = NOT_SUPPORTED)
+	void markLocksRowUntilTransactionEnds() {
+		final var customerId = randomUUID().toString();
+		final var template = new TransactionTemplate(transactionManager);
+
+		try {
+			template.executeWithoutResult(_ -> {
+				searchIndexQueueRepository.mark(customerId, false);
+
+				assertThat(isLocked(jdbcTemplate, TABLE, KEY, customerId)).isTrue();
+			});
+			assertThat(isLocked(jdbcTemplate, TABLE, KEY, customerId)).isFalse();
+
+			template.executeWithoutResult(_ -> {
+				searchIndexQueueRepository.mark(customerId, false);
+
+				assertThat(isLocked(jdbcTemplate, TABLE, KEY, customerId)).isTrue();
+			});
+			assertThat(isLocked(jdbcTemplate, TABLE, KEY, customerId)).isFalse();
+		} finally {
+			jdbcTemplate.update("delete from search_index_queue where customer_id = ?", customerId);
+		}
+	}
+
+	@Test
+	@Transactional(propagation = NOT_SUPPORTED)
+	void markRequiresTransaction() {
+		final var customerId = randomUUID().toString();
+
+		assertThatThrownBy(() -> searchIndexQueueRepository.mark(customerId, false)).isInstanceOf(IllegalTransactionStateException.class);
+		assertThat(searchIndexQueueRepository.findById(customerId)).isEmpty();
 	}
 }

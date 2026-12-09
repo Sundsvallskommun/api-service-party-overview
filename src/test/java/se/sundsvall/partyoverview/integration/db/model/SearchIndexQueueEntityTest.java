@@ -6,10 +6,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanConstructor;
-import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanEquals;
-import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanHashCode;
-import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanToString;
-import static com.google.code.beanmatchers.BeanMatchers.hasValidGettersAndSetters;
+import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanEqualsExcluding;
+import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanHashCodeExcluding;
+import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanToStringExcluding;
+import static com.google.code.beanmatchers.BeanMatchers.hasValidGettersAndSettersExcluding;
 import static com.google.code.beanmatchers.BeanMatchers.registerValueGenerator;
 import static java.time.OffsetDateTime.now;
 import static java.time.temporal.ChronoUnit.MILLIS;
@@ -30,10 +30,10 @@ class SearchIndexQueueEntityTest {
 	void testBean() {
 		assertThat(SearchIndexQueueEntity.class, allOf(
 			hasValidBeanConstructor(),
-			hasValidGettersAndSetters(),
-			hasValidBeanHashCode(),
-			hasValidBeanEquals(),
-			hasValidBeanToString()));
+			hasValidGettersAndSettersExcluding("id", "new"),
+			hasValidBeanHashCodeExcluding("id", "new"),
+			hasValidBeanEqualsExcluding("id", "new"),
+			hasValidBeanToStringExcluding("id", "new")));
 	}
 
 	@Test
@@ -61,7 +61,15 @@ class SearchIndexQueueEntityTest {
 
 	@Test
 	void testNoDirtOnCreatedBean() {
-		assertThat(SearchIndexQueueEntity.create()).hasAllNullFieldsOrPropertiesExcept("version", "attempts", "prioritized");
+		assertThat(SearchIndexQueueEntity.create()).hasAllNullFieldsOrPropertiesExcept("version", "attempts", "prioritized", "stored");
+	}
+
+	@Test
+	void idIsCustomerId() {
+		final var entity = SearchIndexQueueEntity.create().withCustomerId("1148c2cf-b87b-43c9-9a69-e566854819ac");
+
+		assertThat(entity.getId()).isEqualTo(entity.getCustomerId());
+		assertThat(entity.isNew()).isTrue();
 	}
 
 	@Test

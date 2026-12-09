@@ -2,11 +2,13 @@ package se.sundsvall.partyoverview.integration.db;
 
 import java.sql.SQLException;
 import java.util.concurrent.CompletableFuture;
+import org.awaitility.core.ConditionTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.core.NestedExceptionUtils.getMostSpecificCause;
 
 /**
@@ -23,12 +25,25 @@ final class LockProbe {
 	 *
 	 * @param  jdbcTemplate the template, used outside any transaction
 	 * @param  table        the table
-	 * @param  id           the row's id
+	 * @param  id           the value of the row's column {@code id}
 	 * @return              true if another transaction holds the lock, false if the attempt got it
 	 */
 	static boolean isLocked(final JdbcTemplate jdbcTemplate, final String table, final String id) {
+		return isLocked(jdbcTemplate, table, "id", id);
+	}
+
+	/**
+	 * Tries to lock a row from another thread and connection, without waiting.
+	 *
+	 * @param  jdbcTemplate the template, used outside any transaction
+	 * @param  table        the table
+	 * @param  keyColumn    the row's primary key column
+	 * @param  key          the row's primary key
+	 * @return              true if another transaction holds the lock, false if the attempt got it
+	 */
+	static boolean isLocked(final JdbcTemplate jdbcTemplate, final String table, final String keyColumn, final String key) {
 		final var thrown = CompletableFuture.supplyAsync(() -> catchThrowable(
-			() -> jdbcTemplate.queryForList("select id from " + table + " where id = ? for update nowait", id)))
+			() -> jdbcTemplate.queryForList("select " + keyColumn + " from " + table + " where " + keyColumn + " = ? for update nowait", key)))
 			.join();
 		if (thrown == null) {
 			return false;
@@ -40,28 +55,25 @@ final class LockProbe {
 	}
 
 	/**
-	 * Waits until another connection runs a statement that starts with the prefix, as a statement does while it waits for
-	 * a lock.
+	 * Waits until another connection runs a statement that matches the pattern, as a statement does while it waits for a
+	 * lock.
 	 *
 	 * @param  jdbcTemplate the template
-	 * @param  prefix       the start of the statement
+	 * @param  pattern      the statement as a {@code LIKE} pattern
 	 * @return              true if the statement was seen within ten seconds
 	 */
-	static boolean awaitStatement(final JdbcTemplate jdbcTemplate, final String prefix) {
-		final var deadline = System.nanoTime() + SECONDS.toNanos(10);
-		while (System.nanoTime() < deadline) {
-			final var running = jdbcTemplate.queryForObject(
-				"select count(*) from information_schema.processlist where id <> connection_id() and info like ?", Integer.class, prefix + "%");
-			if (running != null && running > 0) {
-				return true;
-			}
-			try {
-				MILLISECONDS.sleep(20);
-			} catch (final InterruptedException e) {
-				Thread.currentThread().interrupt();
-				return false;
-			}
+	static boolean awaitStatement(final JdbcTemplate jdbcTemplate, final String pattern) {
+		try {
+			await().pollInSameThread().atMost(10, SECONDS).pollInterval(20, MILLISECONDS).until(() -> isRunning(jdbcTemplate, pattern));
+			return true;
+		} catch (final ConditionTimeoutException _) {
+			return false;
 		}
-		return false;
+	}
+
+	private static boolean isRunning(final JdbcTemplate jdbcTemplate, final String pattern) {
+		final var running = jdbcTemplate.queryForObject(
+			"select count(*) from information_schema.processlist where id <> connection_id() and info like ?", Integer.class, pattern);
+		return running != null && running > 0;
 	}
 }

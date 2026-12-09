@@ -90,7 +90,9 @@ Del av [arkitekturen för party-overview](README.md).
 
   **Hantering:** Med ändringskön är fönstret några minuter, och utan den högst ett dygn, eftersom kontrollen tar med
   alla privatkunder, enskilda firmor och kontaktpersoner varje natt ([§5.4], [§5.5]). Ingen publicerare skickar i dag
-  `protection`, så skyddet kommer bara från folkbokföringen ([§11.1]).
+  `protection`, så skyddet kommer bara från folkbokföringen ([§11.1]). En kund som skapas medan personens rad skrivs kan
+  få den gamla nivån till nästa natt, också med ändringskön, eftersom bara de kunder som redan finns låses. Kontrollen
+  räknar om nivån för alla kunder som pekar på personen ([§5.4]).
 
 - När opt-in stängs av för ett namespace i SM eller Casedata, eller en asset-typ tas bort från party-assets vitlista,
   ligger engagemangen kvar i party-overview.

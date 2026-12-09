@@ -213,7 +213,7 @@ MessageListener (alla köer)                          ingen transaktion
                                                              ─ saknas eller fel format → parten hoppas över
                                                                (WARN utan PII)
        4. slå ihop parter med samma partyId och klassa dem som kunder och kontaktpersoner (§5.3).
-          Roller som saknas sparas som UNCLASSIFIED, i en egen transaktion.
+          Roller som saknas sparas som UNCLASSIFIED, i en egen transaktion med DeadlockRetry.
           för nya ENTERPRISE-kunder, och ENTERPRISE-kontaktpersoner som inte finns som kunder:
           organisationsnumret från meddelandet eller LegalEntity, och ägarens partyId om det är en
           enskild firma (§5.4)                               ─ svarar inte → UNKNOWN, för en
@@ -226,14 +226,15 @@ MessageListener (alla köer)                          ingen transaktion
           funktionärer, vars person saknas i registry_person eller har UNKNOWN: personen själv, eller
           ägaren till en enskild firma (CitizenIntegration, batch, ShowClassified=true, §5.3, §5.4)
                                                              ─ svarar inte eller 5xx → UNKNOWN
-       6. MessageWriter.apply(change)                         @Transactional(READ_COMMITTED), egen bean
-            a. lås källobjektet (source_object: IODKU, sedan SELECT … FOR UPDATE)
+       6. MessageWriter.apply(change)                         med DeadlockRetry (READ COMMITTED, §3.6)
+            a. lås källobjektet (source_object: SELECT … FOR UPDATE, och saveAndFlush om raden saknas)
             b. avgör enligt versionsmatrisen (§3.4)           ─ inaktuellt → bara teknisk logg
             c. lås alla berörda kunder i partyId-ordning, före alla kontroller: meddelandets kundparter
-               (IODKU och FOR UPDATE), och kunderna med engagemang i objektet, kontaktpersonerna som
-               finns som kunder och kunderna som pekar på personerna med svar från steg 5 (bara FOR UPDATE)
+               (FOR UPDATE, och saveAndFlush om kunden saknas), och kunderna med engagemang i objektet,
+               kontaktpersonerna som finns som kunder och kunderna som pekar på personerna med svar från
+               steg 5 (bara FOR UPDATE)
             d. tillämpa UPDATE eller DELETE (§3.5). Svaren från steg 5 skrivs i registry_person med
-               ordningsvakten (IODKU, §5.4), och en saknad rad skapas med UNKNOWN. Kontaktraderna
+               ordningsvakten (§5.4), och en saknad rad skapas med UNKNOWN. Kontaktraderna
                sparas, och kundernas skyddsnivå räknas om (§5.4). Nya företagskunder får sin profil (§5.5).
             e. skriv teknisk logg för varje berörd kund och markera kunden för sökindexering
                (search_index_queue, §6.2)
@@ -263,7 +264,10 @@ MessageListener (alla köer)                          ingen transaktion
   nya engagemanget med sig i kaskaden.
 - `MessageListener` tar källan ur headern `AmqpHeaders.CONSUMER_QUEUE` och slår upp den i konfigurationen
   `integration.sources` ([§12]).
-- Native insert kör inte `@PrePersist`, så IODKU-satserna sätter själva `id` och tidsstämplarna ([§4.2]).
+- En rad som saknas, som källobjektet, en kund eller personens rad i `registry_person`, skapas med `saveAndFlush` direkt
+  efter `FOR UPDATE`, så att den låses i samma ordning som de andra raderna. Har ett annat meddelande skapat samma rad
+  samtidigt görs transaktionen om av `DeadlockRetry`, som då hittar raden ([beslut 92]). `MessageWriter` är en egen
+  bean, som `MessageService` anropar genom `DeadlockRetry`.
 
 ## 3.4 Versionsmatrisen
 
@@ -392,14 +396,21 @@ för att kundens sista engagemang gör det.
 - En kund som bara har `CUSTOMER`-data raderas aldrig automatiskt, bara av ett `CUSTOMER DELETE` eller via REST.
 - En radering via REST låser först kundens rader i `source_object` för `CUSTOMER` och sedan kunden, i samma ordning som
   meddelandeflödet ([§3.3]).
-- När en notering eller en kontaktperson skapas via REST låses kunden först med IODKU och `FOR UPDATE`. När en notering
-  eller kontaktperson ändras eller raderas, när en notering får eller förlorar en bilaga och när kunden får eller
-  förlorar en etikett, låses kunden bara med `FOR UPDATE`, och saknas kunden blir svaret 404, så att en raderad kund
-  inte skapas på nytt. Transaktionen körs med READ COMMITTED, som i [§3.3]. Annars kan ett meddelande hinna ge kunden
-  ett engagemang som kontrollen inte ser, eller radera kunden medan en ny notering väntar på sin FK-kontroll.
-- REST-anropen som skriver och den nattliga kontrollens transaktioner görs om vid deadlock eller lock timeout
-  (`PessimisticLockingFailureException`), så att de körs högst tre gånger. Omförsöket görs utanför transaktionen, så
-  att hela transaktionen körs om. Startern gör om meddelanden ([§3.7]).
+- När en notering eller en kontaktperson skapas via REST låses kunden först med `FOR UPDATE`, och saknas den skapas den
+  med `saveAndFlush` ([beslut 92]). När en notering eller kontaktperson ändras eller raderas, när en notering får eller
+  förlorar en bilaga och när kunden får eller förlorar en etikett, låses kunden bara med `FOR UPDATE`, och saknas kunden
+  blir svaret 404, så att en raderad kund inte skapas på nytt. Transaktionen körs med READ COMMITTED, som i [§3.3].
+  Annars kan ett meddelande hinna ge kunden ett engagemang som kontrollen inte ser, eller radera kunden medan en ny
+  notering väntar på sin FK-kontroll.
+- Varje transaktion som låser kunder eller kan skapa en rad som en annan transaktion skapar samtidigt körs med
+  `DeadlockRetry`: REST-anropen som skriver, den nattliga kontrollen, ändringskön och meddelandeflödets transaktioner.
+  `DeadlockRetry` gör om transaktionen vid deadlock och lock timeout (`PessimisticLockingFailureException`) och vid en
+  dubblerad nyckel från en rad som en annan transaktion skapade samtidigt ([beslut 92]), så att den körs högst tre
+  gånger. Omförsöket görs utanför transaktionen, så att hela transaktionen körs om. Faller alla tre försöken kastas det
+  sista felet. Är det en deadlock eller lock timeout gör startern om meddelandet ([§3.7]). Är det en dubblerad nyckel
+  efter ett låsfel i ett tidigare försök kastas den som `ConcurrencyFailureException`, som startern gör om på samma
+  sätt. En dubblerad nyckel i alla tre försöken är en bugg, eftersom nästa försök hittar en rad som en annan transaktion
+  har skapat, och kastas som den är.
 
 ## 3.7 Felhantering
 
@@ -418,8 +429,9 @@ dept44-starter-rabbitmq klassar felen (`TransientFailures`):
 | Citizen eller LegalEntity svarar inte, svarar 5xx, 429 eller 408, eller har öppen circuit breaker när funktionärerna hämtas eller deras nummer slås upp för en ny företagskund | Inget fel. Kunden skapas utan företagsprofil, och den nattliga kontrollen hämtar den ([§5.5]).                                                                                                    |
 | Citizen svarar 401                                                                                                                                                             | Dead letter direkt (`ClientProblem`), så att larmet går. Behörigheten i Metakatalogen saknas ([§7.2]).                                                                                            |
 | Databasen svarar inte                                                                                                                                                          | Avbrott: omförsök, sedan tillbaka till kön, räknas mot `delivery-limit`                                                                                                                           |
-| Deadlock eller lock timeout (`TransientDataAccessException`)                                                                                                                   | Omförsök                                                                                                                                                                                          |
-| `DataIntegrityViolationException`                                                                                                                                              | Dead letter direkt. Ska inte kunna inträffa tack vare IODKU, så det är en bugg om det händer.                                                                                                     |
+| Deadlock eller lock timeout (`TransientDataAccessException`)                                                                                                                   | Omförsök, först i `DeadlockRetry` ([§3.6]) och sedan av startern                                                                                                                                  |
+| Dubblerad nyckel från en rad som en annan transaktion skapade samtidigt                                                                                                        | Omförsök i `DeadlockRetry`, som då hittar raden ([beslut 92]). Kommer den i sista försöket efter ett låsfel gör startern om meddelandet ([§3.6])                                                  |
+| Annan `DataIntegrityViolationException`, eller en dubblerad nyckel i alla tre försöken                                                                                         | Dead letter direkt. Det är en bugg.                                                                                                                                                               |
 
 Ett meddelande som misslyckas rullas tillbaka helt och syns inte i den tekniska loggen. Det syns i starterns WARN-rad
 och i dead letter-kön.
@@ -464,4 +476,5 @@ konsument i en egen virtuell tråd ([§9], [§12]), så under ett omförsök st�
 [beslut 1]: 00-beslutslogg.md#beslut-1-namnet-party-overview-behålls
 [§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
+[beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 

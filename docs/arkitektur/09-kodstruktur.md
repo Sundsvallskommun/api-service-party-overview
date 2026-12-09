@@ -15,7 +15,7 @@ se.sundsvall.partyoverview
 ├─ service/                     CustomerService, EngagementService, NoteService, NoteAttachmentService (med
 │  │                            minnesbudgeten för filer), ContactPersonService, TechnicalLogService,
 │  │                            PartyRoleService, LabelService (katalogen och kundens etiketter)
-│  ├─ message/                  MessageService (ingen tx), MessageWriter (@Transactional)
+│  ├─ message/                  MessageService (ingen tx), MessageWriter (tx via DeadlockRetry)
 │  ├─ protection/               ProtectionService (räknar om kundens skyddsnivå och skriver personer i registry_person)
 │  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileMapper (mappar svaret),
 │  │                            EnterpriseSniCodes (räknar fram företagets SNI-koder ur arbetsställenas),
@@ -26,7 +26,7 @@ se.sundsvall.partyoverview
 │  └─ model/                    ObjectChange, PartyChange, Activity
 ├─ integration/
 │  ├─ db/                       repositories, DeadlockRetry (§3.6), UnclassifiedRoleHealthIndicator (§12.2)
-│  │  ├─ model/                 entiteter, AbstractHistoryEntity, inbäddade typer, enums
+│  │  ├─ model/                 entiteter, AbstractHistoryEntity, AbstractAssignedIdEntity, inbäddade typer, enums
 │  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
 │  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (källa → kö),
 │  │                            DeadLetterHealthIndicator
@@ -51,6 +51,16 @@ se.sundsvall.partyoverview
 - **Entiteter:** ingen Lombok. Varje entitet har en statisk `create()`, en `withX()` per fält som returnerar `this` och
   egna `equals`, `hashCode` och `toString`. En referens till en annan entitet jämförs och skrivs ut med sitt id, så att
   den inte laddas, och entitetens egna `@ElementCollection` är inte med, eftersom de är lata.
+- **Repositories:** Spring Data-metoder. En rad som en annan transaktion kan skapa samtidigt läses först, med
+  `FOR UPDATE` om den ska låsas, och skapas med `saveAndFlush`, aldrig `save`, så att den skrivs och låses direkt.
+  Transaktionen körs med `DeadlockRetry`, som gör om den vid en dubblerad nyckel ([beslut 92]). Spring översätter
+  Hibernates dubblerade nyckel till `DataIntegrityViolationException` med en `ConstraintViolationException` av typen
+  `UNIQUE` som orsak, och det är den `DeadlockRetry` känner igen. En entitet vars id sätts av anroparen, som
+  `SearchIndexQueueEntity` och `SniClassificationEntity`, ärver `AbstractAssignedIdEntity`, som implementerar
+  `Persistable`, så att en ny rad sparas med `persist`. Annars gör Spring Data `merge`, som läser raden som en annan
+  transaktion just har skapat och försöker skriva över den. Det ger inget dubblerat nyckelfel, så `DeadlockRetry` gör
+  inte om transaktionen. Ett test kontrollerar att varje sådan entitet ärver klassen. Undantaget är en entitet med
+  `@MapsId`, vars id kommer från en förälder som anroparen redan har låst.
 - **Lyssnaren:** en klass, `MessageListener`, men en direct-container per kö ([beslut 17], [beslut 68]). Endpointerna
   registreras med `RabbitListenerConfigurer`, en per post i `integration.sources`, så att de ligger i Springs
   listener-register och får dept44-starterns loggning och request-id. Ingen `@ConditionalOnProperty` på lyssnaren,
@@ -83,4 +93,5 @@ se.sundsvall.partyoverview
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.7]: 03-meddelanden.md#37-felhantering
 [§12]: 12-drift.md
+[beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 

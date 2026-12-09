@@ -6,10 +6,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanConstructor;
-import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanEquals;
-import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanHashCode;
+import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanEqualsExcluding;
+import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanHashCodeExcluding;
 import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanToStringExcluding;
-import static com.google.code.beanmatchers.BeanMatchers.hasValidGettersAndSetters;
+import static com.google.code.beanmatchers.BeanMatchers.hasValidGettersAndSettersExcluding;
 import static com.google.code.beanmatchers.BeanMatchers.registerValueGenerator;
 import static java.time.OffsetDateTime.now;
 import static java.time.temporal.ChronoUnit.MILLIS;
@@ -32,10 +32,18 @@ class SniClassificationEntityTest {
 	void testBean() {
 		assertThat(SniClassificationEntity.class, allOf(
 			hasValidBeanConstructor(),
-			hasValidGettersAndSetters(),
-			hasValidBeanHashCode(),
-			hasValidBeanEquals(),
-			hasValidBeanToStringExcluding("parent")));
+			hasValidGettersAndSettersExcluding("id", "new"),
+			hasValidBeanHashCodeExcluding("id", "new"),
+			hasValidBeanEqualsExcluding("id", "new"),
+			hasValidBeanToStringExcluding("parent", "id", "new")));
+	}
+
+	@Test
+	void idIsCode() {
+		final var entity = SniClassificationEntity.create().withCode("56300");
+
+		assertThat(entity.getId()).isEqualTo("56300");
+		assertThat(entity.isNew()).isTrue();
 	}
 
 	@Test
@@ -67,7 +75,7 @@ class SniClassificationEntityTest {
 
 	@Test
 	void testNoDirtOnCreatedBean() {
-		assertThat(SniClassificationEntity.create()).hasAllNullFieldsOrProperties();
+		assertThat(SniClassificationEntity.create()).hasAllNullFieldsOrPropertiesExcept("stored");
 	}
 
 	@Test

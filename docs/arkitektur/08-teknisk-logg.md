@@ -40,6 +40,12 @@ notering eller kund ger ingen egen rad.
 Ändringar i `registry_person` loggas inte, eftersom raden inte hör till någon kund. En kunds egen nivå loggas som
 `PROTECTION_CHANGED`, också när den ändras för att personens rad har ändrats ([§5.4]).
 
+En kund som meddelandet eller anropet inte gäller, men vars nivå ändras för att personens rad har ändrats, får
+`PROTECTION_CHANGED` med kanalen och `message_id` eller `request_id`, men utan källa, objekttyp, objekt-id, operation,
+version och `performed_by`. Det gäller t.ex. personens kund i en annan kommun, eller en enskild firma vars ägare är part
+i ett ärende. Annars skulle kundens tekniska logg visa en annan kunds ärende, källa och handläggare, också för en annan
+kommun genom API:et för den tekniska loggen ([beslut 90]).
+
 Vid `UPDATE` skrivs `STALE_MESSAGE_IGNORED` för meddelandets kundparter. En `DELETE` för `ERRAND`, `ASSET` och
 `CONTRACT` saknar parter, så där skrivs det för de kunder som har engagemang i objektet. Ett `CUSTOMER DELETE` har
 kunden som enda part. Ett inaktuellt `CONTACT_SETTING`-meddelande ger `STALE_MESSAGE_IGNORED` för kunden, om personen är
@@ -94,4 +100,5 @@ Inget annat gallras efter en lagringstid:
 [§6.1]: 06-rest-api.md#61-endpoints
 [beslut 29]: 00-beslutslogg.md#beslut-29-den-tekniska-loggen-raderas-inte-automatiskt-vid-gdpr-radering
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
+[beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 

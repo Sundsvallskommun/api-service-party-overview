@@ -23,7 +23,7 @@ import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
 @Entity
 @Table(name = "search_index_queue",
 	indexes = @Index(name = "idx_search_index_queue_prioritized_created", columnList = "prioritized, created"))
-public class SearchIndexQueueEntity {
+public class SearchIndexQueueEntity extends AbstractAssignedIdEntity<String> {
 
 	@Id
 	@Column(name = "customer_id", length = 36)
@@ -50,6 +50,11 @@ public class SearchIndexQueueEntity {
 	@PrePersist
 	void onCreate() {
 		created = now(systemDefault()).truncatedTo(MILLIS);
+	}
+
+	@Override
+	public String getId() {
+		return customerId;
 	}
 
 	public String getCustomerId() {

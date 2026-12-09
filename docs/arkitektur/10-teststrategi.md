@@ -13,14 +13,16 @@ FK-kaskaderna, markeringen för omindexering och att Flyway och entiteterna ger 
 
 - **Entitetstester**: `@PrePersist`/`@PreUpdate`, `equals`/`hashCode`/`toString`.
 - **`SchemaVerificationTest`**: `schema.sql` stämmer med entiteterna, inklusive `on delete cascade`.
-- **Repository-tester** (`@DataJpaTest`, junit-profil): Att IODKU är idempotent, `FOR UPDATE`, synlighetsfrågorna,
-  sortering och paginering, raderingen av "kunder som inte längre är parter", radering av teknisk logg med `LIMIT`,
-  urvalet till den nattliga skyddskontrollen och till rensningen av kunder utan innehåll, och den rekursiva frågan för
-  SNI-kodernas sökvägar ([§5.5]). Etiketternas unika nyckel: `VIP` och `vip` krockar, också globalt, medan `Hög` och
-  `Hog`, och samma namn i olika namespaces, inte gör det. Förslagen med `%` och `_` i texten ([§5.7]). Ett
-  samtidighetstest där två trådar skapar samma kund (`NOT_SUPPORTED`, `TransactionTemplate` och latch) och resultatet
-  blir en kund utan undantag, ett där två trådar skriver samma nya SNI-noder och resultatet blir en rad per nod utan
-  undantag, och ett där två trådar skapar samma etikett och båda får samma id.
+- **Repository-tester** (`@DataJpaTest`, junit-profil): Att en ny rad är låst till transaktionens slut, `FOR UPDATE`,
+  synlighetsfrågorna, sortering och paginering, raderingen av "kunder som inte längre är parter", radering av teknisk
+  logg med `LIMIT`, urvalet till den nattliga skyddskontrollen och till rensningen av kunder utan innehåll, och den
+  rekursiva frågan för SNI-kodernas sökvägar ([§5.5]). Etiketternas unika nyckel: `VIP` och `vip` krockar, också
+  globalt, medan `Hög` och `Hog`, och samma namn i olika namespaces, inte gör det. Förslagen med `%` och `_` i texten
+  ([§5.7]). Samtidighetstester där två transaktioner skapar samma kund (`NOT_SUPPORTED`, `TransactionTemplate`, latch
+  och barriär): läser den andra efter att den första har skapat kunden väntar den och hittar kunden, och har båda läst
+  först får den andra en dubblerad nyckel, som `DeadlockRetry` gör om ([beslut 92]). Resultatet blir en kund. Ett där
+  två trådar skriver samma nya SNI-noder med `DeadlockRetry` och resultatet blir en rad per nod utan undantag, och ett
+  där två trådar skapar samma etikett och båda får samma id.
 - **Servicetester** (Mockito): Skyddsnivån: tabelldrivet över alla kombinationer av de tre källorna, Citizens flaggor
   och `UNKNOWN` ([§5.4]), att namn, adresser, kontaktuppgifter och profil sparas och står kvar när kunden blir skyddad,
   att en kontaktpersons nivå räknas fram från källans `protection`, kunden, `registry_person` och den fasta nivån
@@ -94,4 +96,5 @@ i PR:en mot driftkonfigurationen.
 [§6.1]: 06-rest-api.md#61-endpoints
 [§12]: 12-drift.md
 [§4.4]: 04-datamodell.md#44-flyway
+[beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 

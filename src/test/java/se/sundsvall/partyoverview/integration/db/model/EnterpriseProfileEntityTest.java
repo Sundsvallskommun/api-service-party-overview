@@ -94,30 +94,35 @@ class EnterpriseProfileEntityTest {
 			.withModified(modified);
 
 		assertThat(entity).hasNoNullFieldsOrProperties();
-		assertThat(entity.getCustomerId()).isEqualTo(customerId);
-		assertThat(entity.getCustomer()).isEqualTo(customer);
-		assertThat(entity.getLegalFormCode()).isEqualTo(legalFormCode);
-		assertThat(entity.getLegalFormName()).isEqualTo(legalFormName);
-		assertThat(entity.getCompanyForm()).isEqualTo(companyForm);
-		assertThat(entity.getRegisteredOfficeMunicipalityCode()).isEqualTo(registeredOfficeMunicipalityCode);
-		assertThat(entity.getRegisteredOfficeMunicipalityName()).isEqualTo(registeredOfficeMunicipalityName);
-		assertThat(entity.getRegistered()).isEqualTo(registered);
-		assertThat(entity.getDeregistered()).isEqualTo(deregistered);
-		assertThat(entity.getDeregistrationReasonCode()).isEqualTo(deregistrationReasonCode);
-		assertThat(entity.getDeregistrationReasonName()).isEqualTo(deregistrationReasonName);
-		assertThat(entity.getEmployeeSizeCode()).isEqualTo(employeeSizeCode);
-		assertThat(entity.getEmployeeSizeName()).isEqualTo(employeeSizeName);
-		assertThat(entity.getRevenueSizeCode()).isEqualTo(revenueSizeCode);
-		assertThat(entity.getRevenueSizeName()).isEqualTo(revenueSizeName);
-		assertThat(entity.getRevenueYear()).isEqualTo(revenueYear);
-		assertThat(entity.getWorkplaceCount()).isEqualTo(workplaceCount);
-		assertThat(entity.getBusinessDescription()).isEqualTo(businessDescription);
-		assertThat(entity.getEmail()).isEqualTo(email);
-		assertThat(entity.getPhoneNumber()).isEqualTo(phoneNumber);
-		assertThat(entity.getFetched()).isEqualTo(fetched);
-		assertThat(entity.getContentHash()).isEqualTo(contentHash);
-		assertThat(entity.getCreated()).isEqualTo(created);
-		assertThat(entity.getModified()).isEqualTo(modified);
+		assertThat(entity).extracting(
+			EnterpriseProfileEntity::getCustomerId,
+			EnterpriseProfileEntity::getCustomer,
+			EnterpriseProfileEntity::getLegalFormCode,
+			EnterpriseProfileEntity::getLegalFormName,
+			EnterpriseProfileEntity::getCompanyForm,
+			EnterpriseProfileEntity::getRegisteredOfficeMunicipalityCode,
+			EnterpriseProfileEntity::getRegisteredOfficeMunicipalityName,
+			EnterpriseProfileEntity::getRegistered,
+			EnterpriseProfileEntity::getDeregistered,
+			EnterpriseProfileEntity::getDeregistrationReasonCode,
+			EnterpriseProfileEntity::getDeregistrationReasonName,
+			EnterpriseProfileEntity::getEmployeeSizeCode,
+			EnterpriseProfileEntity::getEmployeeSizeName,
+			EnterpriseProfileEntity::getRevenueSizeCode,
+			EnterpriseProfileEntity::getRevenueSizeName,
+			EnterpriseProfileEntity::getRevenueYear,
+			EnterpriseProfileEntity::getWorkplaceCount,
+			EnterpriseProfileEntity::getBusinessDescription,
+			EnterpriseProfileEntity::getEmail,
+			EnterpriseProfileEntity::getPhoneNumber,
+			EnterpriseProfileEntity::getFetched,
+			EnterpriseProfileEntity::getContentHash,
+			EnterpriseProfileEntity::getCreated,
+			EnterpriseProfileEntity::getModified)
+			.containsExactly(customerId, customer, legalFormCode, legalFormName, companyForm, registeredOfficeMunicipalityCode,
+				registeredOfficeMunicipalityName, registered, deregistered, deregistrationReasonCode, deregistrationReasonName,
+				employeeSizeCode, employeeSizeName, revenueSizeCode, revenueSizeName, revenueYear, workplaceCount,
+				businessDescription, email, phoneNumber, fetched, contentHash, created, modified);
 		assertThat(entity.toString()).contains("customer='" + customer.getId() + "'");
 	}
 

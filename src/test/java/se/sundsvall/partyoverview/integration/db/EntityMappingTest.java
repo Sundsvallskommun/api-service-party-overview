@@ -1,19 +1,25 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import jakarta.persistence.EntityManager;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import javax.sql.rowset.serial.SerialBlob;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.test.context.ActiveProfiles;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.AddressType;
@@ -54,6 +60,7 @@ import static java.util.UUID.randomUUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hibernate.exception.ConstraintViolationException.ConstraintKind.UNIQUE;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.POSTAL_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.VISITING_ADDRESS;
@@ -84,6 +91,9 @@ class EntityMappingTest {
 
 	@Autowired
 	private TestEntityManager entityManager;
+
+	@Autowired
+	private EntityManager jpaEntityManager;
 
 	@Test
 	void customerAndItsRowsAreWrittenAndRead() throws SQLException {
@@ -211,26 +221,38 @@ class EntityMappingTest {
 		assertThat(entityManager.find(SearchIndexQueueEntity.class, queued.getCustomerId())).isEqualTo(queued);
 	}
 
-	@Test
-	void persistSetsCreatedAndUpdateSetsModified() {
-		final var customer = entityManager.persistFlushFind(customer());
-		final var contact = entityManager.persistFlushFind(ContactEntity.create().withCustomer(customer).withSource(SOURCE).withContactType(CONTACT_PERSON));
-		final var created = customer.getCreated();
-		assertThat(created).isNotNull();
-		assertThat(customer.getModified()).isNull();
-		assertThat(contact.getVersion()).isZero();
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("modifiableEntities")
+	void persistSetsCreatedAndUpdateSetsModified(final Modifiable<?> modifiable) {
+		assertPersistSetsCreatedAndUpdateSetsModified(modifiable);
+	}
 
-		customer.setName("Nytt namn");
+	@Test
+	void updateRaisesVersion() {
+		final var customer = entityManager.persist(customer());
+		final var contact = entityManager.persistFlushFind(ContactEntity.create().withCustomer(customer).withSource(SOURCE).withContactType(CONTACT_PERSON));
+		final var note = entityManager.persistFlushFind(NoteEntity.create().withCustomer(customer).withBody("Anteckning").withCreatedBy(USER));
+		assertThat(contact.getVersion()).isZero();
+		assertThat(note.getVersion()).isZero();
+
 		contact.setName("Nytt namn");
+		note.setBody("Ny text");
 		entityManager.flush();
 		entityManager.clear();
 
-		final var storedCustomer = entityManager.find(CustomerEntity.class, customer.getId());
-		assertThat(storedCustomer.getCreated()).isEqualTo(created);
-		assertThat(storedCustomer.getModified()).isAfterOrEqualTo(created);
-		final var storedContact = entityManager.find(ContactEntity.class, contact.getId());
-		assertThat(storedContact.getModified()).isNotNull();
-		assertThat(storedContact.getVersion()).isOne();
+		assertThat(entityManager.find(ContactEntity.class, contact.getId()).getVersion()).isOne();
+		assertThat(entityManager.find(NoteEntity.class, note.getId()).getVersion()).isOne();
+	}
+
+	@Test
+	void creatingSniNodeThatExistsGivesDuplicateKey() {
+		entityManager.persistAndFlush(SniClassificationEntity.create().withCode("I").withLevel(SECTION).withName("Hotell"));
+		entityManager.clear();
+		final var repository = new SimpleJpaRepository<SniClassificationEntity, String>(SniClassificationEntity.class, jpaEntityManager);
+		final var duplicate = SniClassificationEntity.create().withCode("I").withLevel(SECTION);
+
+		assertThatThrownBy(() -> repository.saveAndFlush(duplicate))
+			.isInstanceOfSatisfying(ConstraintViolationException.class, violation -> assertThat(violation.getKind()).isEqualTo(UNIQUE));
 	}
 
 	@Test
@@ -308,6 +330,70 @@ class EntityMappingTest {
 		assertThat(entityManager.find(EngagementRoleEntity.class, upperCase.getId())).isEqualTo(upperCase);
 	}
 
+	private <T> void assertPersistSetsCreatedAndUpdateSetsModified(final Modifiable<T> modifiable) {
+		final var entity = entityManager.persistFlushFind(modifiable.create().apply(entityManager));
+		final var created = modifiable.created().apply(entity);
+		assertThat(created).isNotNull();
+		assertThat(modifiable.modified().apply(entity)).isNull();
+
+		modifiable.change().accept(entity);
+		entityManager.flush();
+		entityManager.clear();
+
+		final var stored = entityManager.find(modifiable.type(), entityManager.getId(entity));
+		assertThat(modifiable.created().apply(stored)).isEqualTo(created);
+		assertThat(modifiable.modified().apply(stored)).isAfterOrEqualTo(created);
+	}
+
+	private static Stream<Modifiable<?>> modifiableEntities() {
+		final var now = OffsetDateTime.now().truncatedTo(MILLIS);
+		return Stream.of(
+			new Modifiable<>(CustomerEntity.class, _ -> customer(), customer -> customer.setName("Nytt namn"),
+				CustomerEntity::getCreated, CustomerEntity::getModified),
+			new Modifiable<>(ContactEntity.class,
+				em -> ContactEntity.create().withCustomer(em.persist(customer())).withSource(SOURCE).withContactType(CONTACT_PERSON),
+				contact -> contact.setName("Nytt namn"), ContactEntity::getCreated, ContactEntity::getModified),
+			new Modifiable<>(NoteEntity.class, em -> NoteEntity.create().withCustomer(em.persist(customer())).withBody("Anteckning").withCreatedBy(USER),
+				note -> note.setBody("Ny text"), NoteEntity::getCreated, NoteEntity::getModified),
+			new Modifiable<>(EngagementEntity.class, em -> EngagementEntity.create()
+				.withCustomer(em.persist(customer()))
+				.withMunicipalityId(MUNICIPALITY_ID)
+				.withObjectType(ERRAND)
+				.withSource(SOURCE)
+				.withObjectId("errand-1")
+				.withSourceModified(now),
+				engagement -> engagement.setTitle("Ny titel"), EngagementEntity::getCreated, EngagementEntity::getModified),
+			new Modifiable<>(SourceObjectEntity.class, _ -> SourceObjectEntity.create()
+				.withMunicipalityId(MUNICIPALITY_ID)
+				.withObjectType(CONTRACT)
+				.withSource(SOURCE)
+				.withObjectId("contract-1")
+				.withVersion(1L),
+				sourceObject -> sourceObject.setVersion(2L), SourceObjectEntity::getCreated, SourceObjectEntity::getModified),
+			new Modifiable<>(RegistryPersonEntity.class, _ -> RegistryPersonEntity.create()
+				.withPartyId(randomUUID().toString())
+				.withMunicipalityId(MUNICIPALITY_ID)
+				.withProtection(ProtectionLevel.NONE)
+				.withChecked(now),
+				person -> person.setProtection(SECRECY_MARKING), RegistryPersonEntity::getCreated, RegistryPersonEntity::getModified),
+			new Modifiable<>(ContactSettingEntity.class, _ -> ContactSettingEntity.create()
+				.withMunicipalityId(MUNICIPALITY_ID)
+				.withPartyId(randomUUID().toString())
+				.withSettingId(randomUUID().toString())
+				.withSourceModified(now),
+				setting -> setting.setSettingId(randomUUID().toString()), ContactSettingEntity::getCreated, ContactSettingEntity::getModified),
+			new Modifiable<>(EnterpriseProfileEntity.class,
+				em -> EnterpriseProfileEntity.create().withCustomer(em.persist(customer())).withFetched(now).withContentHash("a".repeat(64)),
+				profile -> profile.setLegalFormName("Övriga aktiebolag"), EnterpriseProfileEntity::getCreated, EnterpriseProfileEntity::getModified),
+			new Modifiable<>(SniClassificationEntity.class, _ -> SniClassificationEntity.create().withCode("I").withLevel(SECTION).withName("Hotell"),
+				classification -> classification.setName("Hotell- och restaurangverksamhet"), SniClassificationEntity::getCreated,
+				SniClassificationEntity::getModified),
+			new Modifiable<>(CustomerAssertedProtectionEntity.class,
+				em -> CustomerAssertedProtectionEntity.create().withCustomer(em.persist(customer())).withSource(SOURCE).withProtection(SECRECY_MARKING),
+				protection -> protection.setProtection(PROTECTED_REGISTRATION), CustomerAssertedProtectionEntity::getCreated,
+				CustomerAssertedProtectionEntity::getModified));
+	}
+
 	private static CustomerEntity customer() {
 		return CustomerEntity.create()
 			.withMunicipalityId(MUNICIPALITY_ID)
@@ -338,5 +424,17 @@ class EntityMappingTest {
 			.withNamespace(namespace)
 			.withRole(role)
 			.withClassification(RoleClassification.CONTACT_PERSON);
+	}
+
+	/**
+	 * An entity with {@code created} and {@code modified}, how to create it with the rows it needs, and how to change it.
+	 */
+	private record Modifiable<T>(Class<T> type, Function<TestEntityManager, T> create, Consumer<T> change,
+		Function<T, OffsetDateTime> created, Function<T, OffsetDateTime> modified) {
+
+		@Override
+		public String toString() {
+			return type.getSimpleName();
+		}
 	}
 }

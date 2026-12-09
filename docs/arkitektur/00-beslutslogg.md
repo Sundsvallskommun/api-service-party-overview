@@ -132,8 +132,9 @@ grundladdning skulle då väcka det till liv. Övriga tombstones innehåller ing
 
 ## Beslut 13: Radlås och single-active-consumer
 
-Samtidighet hanteras med radlås på `source_object` och kunder (IODKU + `SELECT … FOR UPDATE`, kunderna i
-partyId-ordning) med READ COMMITTED, plus `x-single-active-consumer` på varje källas kö.
+Samtidighet hanteras med radlås på `source_object` och kunder (`SELECT … FOR UPDATE`, kunderna i partyId-ordning, och
+en rad som saknas skapas med `saveAndFlush`, [beslut 92]) med READ COMMITTED, plus `x-single-active-consumer` på varje
+källas kö.
 
 **Valdes bort:** Att lita enbart på single-active-consumer, som POC:en gjorde.
 
@@ -311,11 +312,11 @@ kund som har skapats under tiden efter commit ([§5.6], [§13.3]).
 - SM:s asynkrona lyssnare med nattlig reindexering, eller opensearch-java utan Hibernate Search.
 - Att bygga om indexet bakom ett alias, så att sökningen fungerar under en reindexering.
 
-**Skäl:** Lyssnarna ser varken IODKU, bulk-delete eller databasens kaskad. Asynkron indexering utan kö kan tappa
-ändringar. Kön ger leveransgaranti och slår ihop ändringar per kund, vilket behövs vid grundladdning. En reindexering
-sker sällan och tar några minuter, så det är godtagbart att sökningen är tom under tiden. En kontaktinställning för en
-person som inte är kund tillämpas utan kundlås, och en kund som skapas samtidigt kan ha indexerats innan inställningen
-committades. Markeringen efter commit fångar det utan att låsa en kund som inte finns.
+**Skäl:** Lyssnarna ser varken bulk-delete eller databasens kaskad. Asynkron indexering utan kö kan tappa ändringar. Kön
+ger leveransgaranti och slår ihop ändringar per kund, vilket behövs vid grundladdning. En reindexering sker sällan och
+tar några minuter, så det är godtagbart att sökningen är tom under tiden. En kontaktinställning för en person som inte
+är kund tillämpas utan kundlås, och en kund som skapas samtidigt kan ha indexerats innan inställningen committades.
+Markeringen efter commit fångar det utan att låsa en kund som inte finns.
 
 ## Beslut 25a: Ingen databastrigger för raderingar i sökindexet
 
@@ -1353,24 +1354,33 @@ Folkbokföringens status för en person, med nivån, Citizens värden och tiden 
 `registry_person`, en rad per person. Kunden pekar på personen med `registry_party_id`, som kontaktraderna gör
 ([beslut 52]). Kundens `protection_level` räknas fram ur personens rad och kundens övriga källor och lagras på kunden
 ([§5.4]). Den som skriver personens rad låser först de kunder som pekar på personen, i partyId-ordning, och räknar om
-deras nivå i samma transaktion. Ett företag där det inte gick att avgöra om det är en enskild firma, eller vem som äger
-den, har `registry_party_unknown` och får `UNKNOWN` från folkbokföringen. När ett meddelande skapar en kund anropas
-Citizen bara om personen saknas i `registry_person` eller har `UNKNOWN`, som för en kontaktperson ([§3.3]).
+deras nivå i samma transaktion. En kund som skapas medan raden skrivs kan få den gamla nivån, och den nattliga
+kontrollen räknar om nivån för alla kunder som pekar på personen, också när svaret inte ändrar raden. En kund vars nivå
+ändras för att personens rad har ändrats, men som meddelandet eller anropet inte gäller, loggas utan meddelandets eller
+anropets källa, objekt och `performed_by` ([§8.1]). Ett företag där det inte gick att avgöra om det är en enskild firma,
+eller vem som äger den, har `registry_party_unknown` och får `UNKNOWN` från folkbokföringen. När ett meddelande skapar
+en kund anropas Citizen bara om personen saknas i `registry_person` eller har `UNKNOWN`, som för en kontaktperson
+([§3.3]).
 
 **Valdes bort:**
 
 - Statusen i egna kolumner på kundraden, och i `registry_person` bara för kontaktpersoner.
 - Att räkna fram kundens nivå när kunden läses, som för en kontaktperson.
 - Att alltid anropa Citizen när ett meddelande skapar en kund.
+- Att läsa kunderna som pekar på personen en gång till efter personens rad, så att också en kund som skapas samtidigt
+  räknas om.
 
 **Skäl:** Med statusen på två ställen skulle varje svar från Citizen skrivas två gånger, med två ordningsvakter, och den
 nattliga kontrollen skulle gå igenom båda. En person som är kund i flera kommuner skulle ha statusen en gång per kommun,
 och läsningen av en kontaktperson skulle behöva särskilda regler för när kundraden och personens rad skiljer sig åt. Med
 en rad per person skrivs varje svar en gång. Kundens nivå används i sökindexet och i listor, och en ändrad nivå loggas
 och leder till omindexering, så den lagras på kunden. Låsningen håller den aktuell när personens rad ändras. Kunderna
-låses före personens rad, som i meddelandeflödet, så att samma ordning gäller överallt. Personens rad hålls aktuell av
-den nattliga kontrollen och ändringskön, så en ny kund får samma status som personens övriga kunder och kontaktrader,
-utan ett eget anrop.
+låses före personens rad, som i meddelandeflödet, så att samma ordning gäller överallt. En andra läsning av kunderna
+efter personens rad skulle låsa i omvänd ordning och ge deadlocks med meddelandeflödet. En kund som skapas samtidigt är
+sällsynt, och den nattliga kontrollen rättar den inom ett dygn, samma fönster som för ett ändrat skydd utan ändringskön
+([§13.3]). Personens rad hålls aktuell av den nattliga kontrollen och ändringskön, så en ny kund får samma status som
+personens övriga kunder och kontaktrader, utan ett eget anrop. Meddelandets eller anropets källa, objekt och handläggare
+gäller dess egna kunder och loggas inte för andra kunder, som kan finnas i en annan kommun.
 
 ## Beslut 91: Tidsstämplar lagras i UTC
 
@@ -1387,6 +1397,28 @@ entiteterna och i parametrarna till native satser ([§4.2]). Datum (`date`) påv
 timmen läses tillbaka som sommartid, en timme för tidigt. Det kan ge fel ordning där den senaste tiden vinner, som
 personens kontroll, profilens hämtning och engagemangens `source_modified`. UTC har ingen sådan timme. En inställning
 gäller alla tidsstämplar, också i native satser, medan en annotering måste finnas på varje nytt fält.
+
+## Beslut 92: Rader skapas med Spring Data, och en samtidig dubblett görs om
+
+En rad som flera transaktioner kan skapa samtidigt, som en kund, ett källobjekt, personens rad i `registry_person`, en
+etikett, en SNI-nod eller en markering i `search_index_queue`, läses först och skapas med `saveAndFlush` om den saknas.
+En rad som ska låsas läses med `SELECT … FOR UPDATE`. Repositories har bara Spring Data-metoder för det, utan SQL. En
+entitet vars id sätts av anroparen ärver `AbstractAssignedIdEntity`, så att Spring Data skapar raden med `persist` och
+inte med `merge` ([§9]). `saveAndFlush` skriver raden direkt, så att den låses i samma ordning som de andra raderna. En
+låsande läsning av en rad som en annan transaktion just har skapat väntar tills den transaktionen är klar och hittar
+sedan raden. Har båda transaktionerna läst innan någon av dem skapade raden får den andra en dubblerad nyckel. Varje
+transaktion som kan skapa en sådan rad körs därför med `DeadlockRetry`, som gör om den, och i nästa försök hittar den
+raden ([§3.6]).
+
+**Valdes bort:**
+
+- `INSERT … ON DUPLICATE KEY UPDATE` som native sats, som skapar och låser raden i ett steg, utan omförsök.
+- Hibernates `insert … on conflict do nothing` i HQL, som MariaDB-dialekten skriver om till samma sats.
+
+**Skäl:** Repositories utan SQL är lättare att läsa och ändra, och Hibernate sätter id och tidsstämplar som för andra
+rader. En dubblerad nyckel kräver att två transaktioner läser samma saknade rad innan någon av dem har skapat den. Den
+är därför sällsynt och kostar då ett omförsök. Med `save` i stället för `saveAndFlush` skulle raden skrivas först vid
+commit och låsas efter de andra raderna, i fel ordning.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
@@ -1463,5 +1495,6 @@ gäller alla tidsstämplar, också i native satser, medan en annotering måste f
 [beslut 86]: #beslut-86-byggrs-sourcemodified-är-ärendets-datum
 [beslut 83]: #beslut-83-byggr-integrator-skickar-bara-intressenter-med-roller-på-en-vitlista
 [beslut 90]: #beslut-90-folkbokföringens-status-lagras-en-gång-per-person
+[beslut 92]: #beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
 
