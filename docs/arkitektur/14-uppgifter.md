@@ -16,6 +16,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Javadoc och kommentarer beskriver vad koden gör.
 - Inga TODO:s.
 - README är uppdaterad när konfiguration eller drift påverkas.
+- De inställningar i [§12] som uppgiften använder ligger i `application.yml`. C1 lägger bara in de inställningar som
+  gäller hela tjänsten.
+- Varje endpoint i party-overview som ändrar något deklarerar `X-Sent-By` som obligatorisk header, så att den står i
+  `openapi.yaml` ([§6]).
 
 | Steg | Id  |                       Uppgift                        |         Beror på         |
 |------|-----|------------------------------------------------------|--------------------------|
@@ -70,8 +74,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   `PartyOverviewIT`).
 - I `pom.xml`: byt `spring-boot-starter-amqp` mot `dept44-starter-rabbitmq`, och lägg till `dept44-starter-feign` och
   `dept44-starter-scheduler`. `dept44-service-parent` 8.2.0 och `dept44-common-validators` finns redan.
-- Lägg in `application.yml` och profilerna enligt [§12], utom källan `CONTACT_SETTINGS`, som C17 lägger till, och
-  `SourceProperties` (`integration.sources`, `@Validated`), som C4 och C11 använder.
+- Lägg in de inställningar i [§12] som gäller hela tjänsten i `application.yml`: `dept44.rabbitmq.enabled`,
+  PII-maskningen, `integration.sources` utom källan `CONTACT_SETTINGS`, som C17 lägger till, och storleken på
+  trådpoolen för schemalagda jobb och på databaspoolen. Övriga inställningar läggs in av den uppgift som använder dem.
+- `SourceProperties` (`integration.sources`, `@Validated`), som C4 och C11 använder.
 - `SentBy`, som hämtar anroparen ur dept44:s `Identifier` och ger 400 enligt [§6] när `X-Sent-By` saknas, inte går att
   tolka eller har ett värde över 255 tecken. C4, C8, C9, C12, C16, C19 och C20 använder den.
 - README skrivs om efter detta dokument.
@@ -79,8 +85,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 **Acceptans:**
 
 - Tjänsten startar med `dept44.rabbitmq.enabled=false` utan någon anslutning till RabbitMQ.
-- Tjänsten startar inte om `integration.sources` är tom, om en källa saknar kö eller om en källa heter `LEGAL_ENTITY`
-  eller `REST`, som är reserverade för kontaktraderna ([§4.3]).
+- Tjänsten startar inte om `integration.sources` är tom eller om en källa saknar kö. Den startar inte heller om en
+  källas namn har annat än versaler A till Z, siffror och understreck, inte börjar med en bokstav eller har mer än 64
+  tecken, eller om en källa sätts med en miljövariabel ([§12]). Den startar inte om en källa heter `LEGAL_ENTITY` eller
+  `REST`, som är reserverade för kontaktraderna ([§4.3]), eller om två källor har samma kö, oavsett skiftläge.
 - `management.health.rabbit.enabled` är borttagen ur `application.yml`.
 - dept44:s PII-maskning är påslagen med alla kategorier.
 - `spring.task.scheduling.pool.size` är minst antalet schemalagda jobb ([§12]). Ett test med två schemalagda metoder
@@ -832,6 +840,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - En strikt `MessageConverter` per endpoint, utan typomvandling och med egna deserialiserare för `OffsetDateTime` och
   `UUID` ([§9]).
 - `DeadLetterHealthIndicator` enligt [§12.1].
+- `spring.rabbitmq.listener` (`type: direct`, `direct.missing-queues-fatal: false` och `direct.consumers-per-queue: 1`)
+  och `integration.dead-letter-suffix` i `application.yml`, enligt [§12].
 - `MessageIT` enligt [§10], utom fallen med ändringskön och ContactSettings, som C14 och C17 lägger till.
 
 **Acceptans:**

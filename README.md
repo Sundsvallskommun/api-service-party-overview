@@ -1,52 +1,21 @@
 # PartyOverview
 
-_Collects what the source systems report about a party (a person or an organization) and serves it as one overview._
+_Keeps a light view of the municipality's customers and their engagements._
 
-The service is not the master of any data. Source systems publish events on RabbitMQ about their own objects, in their
-own model, and this service translates and stores what arrives. It never calls a source system.
+The service stores references and envelope data about customers, persons and organizations, and their engagements in the
+municipality: errands, assets, contracts and notes. For details about an object, a caller asks the source system. Data
+comes in over RabbitMQ and is read over REST. The source systems are the master of the errands, assets, contracts and
+customer data, and the service never calls a source system to fetch them. The service owns only the notes, the contact
+persons added over REST, the labels and the classification of party roles.
 
-So far it handles assets from party-assets.
+The service calls Citizen and LegalEntity. They give it the partyId for a personal or organization number, a person's
+protection status and a company's profile. When a REST call creates a customer, they also give the party type, name
+and address.
 
-## How it works
+## Architecture
 
-1. A source system publishes an event on its own exchange, e.g. `api-fabriken.party-assets`.
-2. The service consumes it from a queue of its own for that source, e.g. `api-fabriken.party-overview.party-assets`.
-3. The source's translator turns the event into an `ObjectChange`, the service's own model. From there on every source
-   is handled alike.
-4. Every change is kept in the `event` table, as the history of the object it describes.
-5. The newest version of each object is kept in a table of its own (`asset` so far), linked to its parties.
-6. `GET /{municipalityId}/parties/{partyId}/overview` reads the newest versions.
-
-## Sources
-
-This section describes how the service reads party-assets' own event format today. Every source moves to the message
-contract below, and its rules replace the ones here. Until then the rules here hold for party-assets only.
-
-Each source has a package of its own under `integration/source`, with a listener and a translator. The translator also
-holds what the source does not know itself, such as which committee (nämnd) a namespace belongs to or which role means
-applicant. The rest of the service knows nothing about the sources.
-
-The service keeps a copy of each source's event format in `src/main/resources/integrations` and generates its models
-from it, as for any other integration. The copy holds the fields the service reads. Other fields are ignored.
-
-|    Source    |          Exchange           |              Event format               |
-|--------------|-----------------------------|-----------------------------------------|
-| party-assets | `api-fabriken.party-assets` | `integrations/party-assets-events.yaml` |
-
-A source publishes in its own model, but the service relies on a few things from every source:
-
-- An event carries the whole object, not the change. The service has nowhere to fetch the rest.
-- The AMQP message id is a UUID and identifies the event. A redelivered event is recognized by it and skipped.
-- A version grows with every change of an object. Events may arrive out of order: an older version is kept as history
-  but does not replace a newer one. The same version does replace the stored object, so that publishing again corrects
-  it.
-- A deletion is published, and it is final: the source never reuses the id of the object. The service removes the object
-  and all of its history, keeps a tombstone without any personal data, and ignores every later event for the object.
-- The parties an object concerns are given by partyId, since the service makes no lookups of its own.
-- The source can publish everything it has again on request. That is how the service is loaded the first time, and how
-  it recovers if a translator has had a bug. Each event published again needs a new message id, or the service takes it
-  for a redelivery and skips it. Only the newest version is corrected that way. The history of older versions stays as
-  it was translated, unless the source can publish those versions again too.
+The design is in [docs/arkitektur/](docs/arkitektur/README.md), written in Swedish. `README.md` there is the index, and
+the tasks with their acceptance criteria are in [14-uppgifter.md](docs/arkitektur/14-uppgifter.md).
 
 ## Message contract
 
@@ -70,8 +39,6 @@ party-overview checks more than the generated classes do. The municipality code 
 `MessageValidationConfiguration` adds these rules, and `@ValidObjectMessage` checks the blank `objectId` and the rules
 that depend on another field, which are listed under "Publishing in the contract". The ids of a `CUSTOMER` party are
 the exception: a message without them is ignored, not rejected.
-
-The party-assets listener above still reads party-assets' own format. It moves to this contract later.
 
 ### Publishing in the contract
 
@@ -161,13 +128,14 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
   - exactly one party, with `partyId`, for a `CONTACT_SETTING` `UPDATE`
   - `partyType` when a party has a `partyId` or a `legalId` that is not blank, except in `CONTACT_SETTING`
 
-|      Source       |             Exchange              | `cloudEvents:source` |
-|-------------------|-----------------------------------|----------------------|
-| SupportManagement | `api-fabriken.support-management` | `SUPPORT_MANAGEMENT` |
-| party-assets      | `api-fabriken.party-assets`       | `PARTY_ASSETS`       |
-| contract          | `api-fabriken.contract`           | `CONTRACT`           |
-| Casedata          | `api-fabriken.case-data`          | `CASE_DATA`          |
-| ContactSettings   | `api-fabriken.contact-settings`   | `CONTACT_SETTINGS`   |
+|          Source          |             Exchange              | `cloudEvents:source` |
+|--------------------------|-----------------------------------|----------------------|
+| SupportManagement        | `api-fabriken.support-management` | `SUPPORT_MANAGEMENT` |
+| party-assets             | `api-fabriken.party-assets`       | `PARTY_ASSETS`       |
+| contract                 | `api-fabriken.contract`           | `CONTRACT`           |
+| Casedata                 | `api-fabriken.case-data`          | `CASE_DATA`          |
+| ContactSettings          | `api-fabriken.contact-settings`   | `CONTACT_SETTINGS`   |
+| byggr-integrator (ByggR) | `api-fabriken.byggr-integrator`   | `BYGGR`              |
 
 The source declares its exchange as a topic exchange in its own deployment configuration. Its AMQP user can write to
 the exchange but not configure it, so the source's code declares nothing.
@@ -218,32 +186,30 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 
 ## Configuration
 
-|                    Property                     |                 Description                 |
-|-------------------------------------------------|---------------------------------------------|
-| `dept44.rabbitmq.enabled`                       | `true` starts the listeners. Off by default |
-| `integration.party-assets.queue`                | The queue for party-assets' events          |
-| `spring.rabbitmq.host`, `port`, `virtual-host`  | The broker                                  |
-| `spring.rabbitmq.username`, `password`          | The service's AMQP user                     |
-| `spring.datasource.url`, `username`, `password` | The database                                |
-| `spring.flyway.enabled`                         | `true` to run the migrations at startup     |
+|                   Property                   |                                       Description                                       |
+|----------------------------------------------|-----------------------------------------------------------------------------------------|
+| `dept44.rabbitmq.enabled`                    | On in `application.yml`. `false` gives neither listeners nor a connection to the broker |
+| `integration.sources.<SOURCE>`               | The queue of each source. See below                                                     |
+| `spring.rabbitmq.*`                          | The broker and the service's AMQP user                                                  |
+| `spring.datasource.*`                        | The database                                                                            |
+| `spring.flyway.enabled`                      | Off in `application.yml`. `true` runs the migrations at startup                         |
+| `dept44.logback.pii-masking.enabled`         | On, with every category, as in [section 2][principer]                                   |
+| `spring.task.scheduling.pool.size`           | At least one thread per scheduled job                                                   |
+| `spring.datasource.hikari.maximum-pool-size` | Enough connections for every listener, the scheduled jobs and REST at the same time     |
 
-The service never declares exchanges, queues or bindings. They are declared in the service's own deployment
-configuration with the rabbitmq-topology Helm chart, together with the AMQP user, which has no configure permission.
+`integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
+underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
+source has no queue or breaks the name rule, or if a source is named `LEGAL_ENTITY` or `REST`, since those names are
+used for contact rows. Nor does it start if two sources have the same queue in any letter case. Set it in YAML. Spring
+Boot lower-cases map keys that come from environment variables, so a source set that way stops startup.
 
-Each source's queue is bound to the source's exchange, has a dead letter queue of its own, and must be declared with
-`x-single-active-consumer: true`. The service takes no locks when it stores an event, so with two replicas consuming at
-once an older version of an object could overwrite a newer one. The argument cannot be added to a quorum queue
-afterwards, so it has to be there when the queue is first created.
+The other settings, and the reason for each value, are in [section 12][drift].
 
-### RabbitMQ starter
+## RabbitMQ topology
 
-`dept44-starter-rabbitmq` is released with dept44 8.2.0, but the party-assets listener still runs on
-`spring-boot-starter-amqp`. That means it has no retries or dead-lettering of its own and cannot read JSON messages.
-The listener moves to the starter together with the message contract:
-
-1. Replace `spring-boot-starter-amqp` with `dept44-starter-rabbitmq` in `pom.xml`.
-2. Remove `@ConditionalOnProperty` from the listeners under `integration/source`.
-3. Remove `management.health.rabbit.enabled` from `application.yml`.
+The service declares no exchanges, queues or bindings, and its AMQP user cannot configure any. Each source's queue is a
+quorum queue declared with `x-single-active-consumer: true` in the service's deployment configuration, and the rest is
+set by one policy per queue. The queues, the policy and the reasons are in [section 3.2][topologi].
 
 ## API documentation
 
@@ -266,3 +232,8 @@ This project is licensed under the [MIT License](LICENSE).
 [![Bugs](https://sonarcloud.io/api/project_badges/measure?project=Sundsvallskommun_api-service-party-overview&metric=bugs)](https://sonarcloud.io/summary/overall?id=Sundsvallskommun_api-service-party-overview)
 
 Copyright (c) 2026 Sundsvalls kommun
+
+[principer]: docs/arkitektur/02-principer.md
+[drift]: docs/arkitektur/12-drift.md
+[topologi]: docs/arkitektur/03-meddelanden.md#32-topologi
+

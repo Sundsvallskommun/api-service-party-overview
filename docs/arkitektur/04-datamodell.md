@@ -360,7 +360,7 @@ Raderna från källorna och från LegalEntity ersätts som helhet och uppdateras
 skapas och ändras bara via REST. De raderas via REST, med kunden, och när personen raderas med `CUSTOMER DELETE` eller
 via REST ([§3.6], [beslut 65]). Frågorna som ersätter rader väljer dem på `engagement_id` eller på källan, så de når
 aldrig raderna med `source = REST`. `LEGAL_ENTITY` och `REST` kan därför inte vara namn på en källa i
-`integration.sources` ([§12]).
+`integration.sources`, oavsett skiftläge ([§12]).
 
 Kontaktpersonens skyddsnivå lagras inte på raden. Den räknas fram när raden läses ([§5.3]).
 
@@ -581,8 +581,7 @@ Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Rela
 
 ## 4.4 Flyway
 
-- Allt hamnar i en ny `V1_0__create_tables.sql` som ersätter POC:ns. Kommande ändringar blir
-  `V1_<n>__<beskrivning>.sql`.
+- Allt står i `V1_0__create_tables.sql`. Kommande ändringar blir `V1_<n>__<beskrivning>.sql`.
 - FK skrivs med `on delete cascade` i Flyway och med `@OnDelete` i entiteterna.
   `src/test/resources/db/schema/schema.sql` genereras från entiteterna.
 - IT-profilen kör Flyway och `schema-generation: validate`. Validate kontrollerar kolumner men inte index eller FK.

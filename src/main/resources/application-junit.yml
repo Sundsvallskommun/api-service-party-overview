@@ -1,3 +1,6 @@
+dept44:
+  rabbitmq:
+    enabled: false
 spring:
   datasource:
     driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
