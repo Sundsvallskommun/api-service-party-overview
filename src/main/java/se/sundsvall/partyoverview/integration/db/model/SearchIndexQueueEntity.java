@@ -54,7 +54,7 @@ public class SearchIndexQueueEntity extends AbstractAssignedIdEntity<String> {
 
 	@Override
 	public String getId() {
-		return customerId;
+		return getCustomerId();
 	}
 
 	public String getCustomerId() {

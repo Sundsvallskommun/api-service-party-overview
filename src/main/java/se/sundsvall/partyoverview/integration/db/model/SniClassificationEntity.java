@@ -70,7 +70,7 @@ public class SniClassificationEntity extends AbstractAssignedIdEntity<String> {
 
 	@Override
 	public String getId() {
-		return code;
+		return getCode();
 	}
 
 	public String getCode() {
