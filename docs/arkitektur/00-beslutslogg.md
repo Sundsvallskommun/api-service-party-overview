@@ -383,16 +383,17 @@ att förlita sig på party-overviews tolkning.
 
 ## Beslut 28: Skyddsstatus från Citizen vid skapandet och varje natt
 
-Folkbokföringens skyddsstatus hämtas från Citizen (`ShowClassified=true`) när en privatkund eller enskild firma skapas,
-och varje natt för dem och för kunder med okänd status. Natten tar med varje sådan kund vars senaste kontroll är äldre
-än körningens start ([§5.4]). Ett företag som LegalEntity har svarat 404 för väntar enligt [beslut 64]. Personerna i
-`registry_person` kontrolleras också varje natt ([§5.4]).
+Folkbokföringens skyddsstatus hämtas från Citizen (`ShowClassified=true`) när en privatkund eller enskild firma skapas
+och personen saknas i `registry_person` eller har `UNKNOWN`, och varje natt för personerna i `registry_person`
+([beslut 90]). Natten tar med varje person vars senaste kontroll är äldre än körningens start, och gör om uppslaget av
+ägaren för de företag där det inte gick att avgöra om de är enskilda firmor eller vem som äger dem ([§5.4]). Ett företag
+som LegalEntity har svarat 404 för väntar enligt [beslut 64].
 
-**Valdes bort:** Att bara kontrollera vid skapandet, eller att bara lita på meddelandena. Att välja kunder vars senaste
-kontroll är äldre än en fast ålder, t.ex. ett dygn.
+**Valdes bort:** Att bara kontrollera vid skapandet, eller att bara lita på meddelandena. Att välja personer vars
+senaste kontroll är äldre än en fast ålder, t.ex. ett dygn.
 
 **Skäl:** Skyddet kan tillkomma eller upphöra när som helst, och vägledningen kräver att uppgifterna hålls uppdaterade.
-En fast ålder skulle missa kunder som skapades eller kontrollerades under dagen före körningen.
+En fast ålder skulle missa personer vars rad skapades eller kontrollerades under dagen före körningen.
 
 ## Beslut 29: Den tekniska loggen raderas inte automatiskt vid GDPR-radering
 
@@ -528,7 +529,7 @@ kort.
 ## Beslut 41: Tolkningen av Citizens skyddsflaggor
 
 `classified = "J"` i Citizen tolkas som sekretessmarkering, och `protectedNR = "J"` som skyddad folkbokföring.
-Värdena sparas också som Citizen gav dem, i `registry_classified` och `registry_protected_nr` ([§5.4]).
+Värdena sparas också som Citizen gav dem, i `classified` och `protected_nr` i `registry_person` ([§5.4]).
 
 **Valdes bort:** Den omvända tolkningen, som api-service-caremanagement har i sin javadoc. Att bara spara den tolkade
 nivån.
@@ -661,10 +662,9 @@ visar engagemang för hela kommunen och kan inte återskapa den kontrollen.
 
 En kontaktperson sparas oavsett skydd och har en egen skyddsnivå med Citizens värden ([§5.3]). Kontaktraden sparar
 partyId, källans `protection` och `registry_party_id`, som är personen själv eller, för en enskild firma, ägaren.
-Folkbokföringens status lagras en gång per person i `registry_person`, med samma ordningsvakt som för kunden, och hålls
+Folkbokföringens status lagras en gång per person i `registry_person`, också för kunderna ([beslut 90]), och hålls
 aktuell av meddelandeflödet, den nattliga kontrollen och ändringskön. Nivån räknas fram när raden läses: den högsta
-av källans `protection`, kundens nivå om kontaktpersonen är kund i kommunen, och personens status, där `UNKNOWN` inte
-räknas för en kund. Raderna från
+av källans `protection`, kundens nivå om kontaktpersonen är kund i kommunen, och personens status. Raderna från
 källornas objekt tas bort när personen raderas, också automatiskt. Anger källan fortfarande personen som kontaktperson
 kommer raden tillbaka nästa gång objektet ändras i källan. Funktionärernas rader tas bara bort när personen raderas med
 `CUSTOMER DELETE` eller via REST ([beslut 70]).
@@ -684,15 +684,14 @@ företag eller en annan person. Uppgifterna får sparas, men nivån ska synas oc
 på raden skulle varken ett nytt skydd eller en radering enligt GDPR nå personens kontaktrader, och utan ägaren skulle
 ägarens skydd inte nå en enskild firmas rader. Med statusen kopierad till varje rad skulle ett äldre svar från Citizen
 kunna skriva över ett nyare på alla personens rader, och en ny nivå skulle skriva om och låsa tusentals rader för en
-person som är kontaktperson på många ärenden. Med en rad per person räcker en skrivning, och ordningsvakten fungerar som
-för kunden. Uppgifter sparas inte längre än de behövs, och källan anger personen igen när objektet ändras. Personens rad
-kan ha ett nyare svar från Citizen än kundraden, eftersom meddelandeflödet skriver den direkt, så den högsta nivån
-gäller.
+person som är kontaktperson på många ärenden. Med en rad per person räcker en skrivning, och ordningsvakten gäller för
+raden. Uppgifter sparas inte längre än de behövs, och källan anger personen igen när objektet ändras. Kundens nivå
+räknas med, eftersom den också har källornas skydd för personen, så den högsta nivån gäller.
 
 ## Beslut 53: Skyddet från `CUSTOMER`-meddelanden lagras per källa
 
-Varje källas skydd från ett `CUSTOMER`-meddelande lagras i en egen rad i `asserted_protection`, och den högsta gäller
-([§4.3]).
+Varje källas skydd från ett `CUSTOMER`-meddelande lagras i en egen rad i `customer_asserted_protection`, och den
+högsta gäller ([§4.3]).
 
 **Valdes bort:** En kolumn på kunden, som det senaste meddelandet skriver över.
 
@@ -1348,6 +1347,47 @@ något har hänt i ärendet, och en `UPDATED` med ärendets gamla datum vore sam
 ändringen kommer från konfigurationen. Med en regel om datumet skulle en andra ändring samma dag inte ge någon
 aktivitet.
 
+## Beslut 90: Folkbokföringens status lagras en gång per person
+
+Folkbokföringens status för en person, med nivån, Citizens värden och tiden för kontrollen, lagras bara i
+`registry_person`, en rad per person. Kunden pekar på personen med `registry_party_id`, som kontaktraderna gör
+([beslut 52]). Kundens `protection_level` räknas fram ur personens rad och kundens övriga källor och lagras på kunden
+([§5.4]). Den som skriver personens rad låser först de kunder som pekar på personen, i partyId-ordning, och räknar om
+deras nivå i samma transaktion. Ett företag där det inte gick att avgöra om det är en enskild firma, eller vem som äger
+den, har `registry_party_unknown` och får `UNKNOWN` från folkbokföringen. När ett meddelande skapar en kund anropas
+Citizen bara om personen saknas i `registry_person` eller har `UNKNOWN`, som för en kontaktperson ([§3.3]).
+
+**Valdes bort:**
+
+- Statusen i egna kolumner på kundraden, och i `registry_person` bara för kontaktpersoner.
+- Att räkna fram kundens nivå när kunden läses, som för en kontaktperson.
+- Att alltid anropa Citizen när ett meddelande skapar en kund.
+
+**Skäl:** Med statusen på två ställen skulle varje svar från Citizen skrivas två gånger, med två ordningsvakter, och den
+nattliga kontrollen skulle gå igenom båda. En person som är kund i flera kommuner skulle ha statusen en gång per kommun,
+och läsningen av en kontaktperson skulle behöva särskilda regler för när kundraden och personens rad skiljer sig åt. Med
+en rad per person skrivs varje svar en gång. Kundens nivå används i sökindexet och i listor, och en ändrad nivå loggas
+och leder till omindexering, så den lagras på kunden. Låsningen håller den aktuell när personens rad ändras. Kunderna
+låses före personens rad, som i meddelandeflödet, så att samma ordning gäller överallt. Personens rad hålls aktuell av
+den nattliga kontrollen och ändringskön, så en ny kund får samma status som personens övriga kunder och kontaktrader,
+utan ett eget anrop.
+
+## Beslut 91: Tidsstämplar lagras i UTC
+
+Tidsstämplarna är `datetime(6)` och lagras i UTC, med `hibernate.jdbc.time_zone: UTC`. Entiteternas
+`@TimeZoneStorage(NORMALIZE)` och `hibernate.timezone.default_storage: NORMALIZE` normaliserar till den zonen, både i
+entiteterna och i parametrarna till native satser ([§4.2]). Datum (`date`) påverkas inte.
+
+**Valdes bort:**
+
+- Lokal tid i JVM:ens zon, som i SupportManagement.
+- `@TimeZoneStorage(NORMALIZE_UTC)` på varje fält.
+
+**Skäl:** Driften kör i Europe/Stockholm. När sommartiden slutar upprepas timmen 02:00–02:59, och en lokal tid i den
+timmen läses tillbaka som sommartid, en timme för tidigt. Det kan ge fel ordning där den senaste tiden vinner, som
+personens kontroll, profilens hämtning och engagemangens `source_modified`. UTC har ingen sådan timme. En inställning
+gäller alla tidsstämplar, också i native satser, medan en annotering måste finnas på varje nytt fält.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -1422,4 +1462,6 @@ aktivitet.
 [beslut 87]: #beslut-87-byggr-integrators-outbox-avviker-från-111
 [beslut 86]: #beslut-86-byggrs-sourcemodified-är-ärendets-datum
 [beslut 83]: #beslut-83-byggr-integrator-skickar-bara-intressenter-med-roller-på-en-vitlista
+[beslut 90]: #beslut-90-folkbokföringens-status-lagras-en-gång-per-person
+[§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
 

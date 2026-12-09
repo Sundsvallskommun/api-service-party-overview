@@ -38,7 +38,7 @@ raderas med kunden ger ingen egen rad, eftersom `CUSTOMER_DELETED` täcker den, 
 notering eller kund ger ingen egen rad.
 
 Ändringar i `registry_person` loggas inte, eftersom raden inte hör till någon kund. En kunds egen nivå loggas som
-`PROTECTION_CHANGED`.
+`PROTECTION_CHANGED`, också när den ändras för att personens rad har ändrats ([§5.4]).
 
 Vid `UPDATE` skrivs `STALE_MESSAGE_IGNORED` för meddelandets kundparter. En `DELETE` för `ERRAND`, `ASSET` och
 `CONTRACT` saknar parter, så där skrivs det för de kunder som har engagemang i objektet. Ett `CUSTOMER DELETE` har
@@ -74,7 +74,8 @@ Inget annat gallras efter en lagringstid:
   objekt, som också raderas när parten raderas, även automatiskt. Funktionärernas rader och kontaktpersonerna från
   REST raderas bara när parten raderas med `CUSTOMER DELETE` eller via REST ([§5.3]).
 - En kund som inte har något kvar raderas av den nattliga kontrollen ([§3.6], [§5.4]).
-- En persons rad i `registry_person` raderas av den nattliga kontrollen när ingen kontaktrad pekar på den ([§5.4]).
+- En persons rad i `registry_person` raderas av den nattliga kontrollen när varken någon kund eller någon kontaktrad
+  pekar på den ([§5.4]).
 - En persons rad i `contact_setting` följer ContactSettings och raderas när inställningen tas bort där, eller när
   personen raderas med `CUSTOMER DELETE` eller via REST ([§5.6]).
 - Tombstones i `source_object` sparas för alltid ([beslut 12]). Rader för `CUSTOMER`, som innehåller partyId, blir

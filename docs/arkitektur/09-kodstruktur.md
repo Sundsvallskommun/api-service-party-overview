@@ -25,8 +25,8 @@ se.sundsvall.partyoverview
 │  ├─ mapper/
 │  └─ model/                    ObjectChange, PartyChange, Activity
 ├─ integration/
-│  ├─ db/                       repositories, UnclassifiedRoleHealthIndicator (§12.2)
-│  │  ├─ model/                 entiteter, AbstractHistoryEntity, enums
+│  ├─ db/                       repositories, DeadlockRetry (§3.6), UnclassifiedRoleHealthIndicator (§12.2)
+│  │  ├─ model/                 entiteter, AbstractHistoryEntity, inbäddade typer, enums
 │  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
 │  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (källa → kö),
 │  │                            DeadLetterHealthIndicator
@@ -49,7 +49,8 @@ se.sundsvall.partyoverview
     `MessageModelTest` kontrollerar att ett meddelande med alla fält går oförändrat genom klasserna, och att
     inställningarna i `pom.xml` är desamma som i README.
 - **Entiteter:** ingen Lombok. Varje entitet har en statisk `create()`, en `withX()` per fält som returnerar `this` och
-  egna `equals`, `hashCode` och `toString`.
+  egna `equals`, `hashCode` och `toString`. En referens till en annan entitet jämförs och skrivs ut med sitt id, så att
+  den inte laddas, och entitetens egna `@ElementCollection` är inte med, eftersom de är lata.
 - **Lyssnaren:** en klass, `MessageListener`, men en direct-container per kö ([beslut 17], [beslut 68]). Endpointerna
   registreras med `RabbitListenerConfigurer`, en per post i `integration.sources`, så att de ligger i Springs
   listener-register och får dept44-starterns loggning och request-id. Ingen `@ConditionalOnProperty` på lyssnaren,

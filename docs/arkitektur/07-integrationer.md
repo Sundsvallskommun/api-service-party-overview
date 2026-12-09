@@ -89,11 +89,13 @@ När en notering, eller en kontaktperson som läggs till via REST, skapar en kun
 3. Känner varken Citizen eller LegalEntity partyId:t blir svaret 404. Svarar Citizen eller LegalEntity inte, eller med
    5xx, blir svaret 503. I båda fallen skapas ingen notering. Ett tillfälligt fel blir aldrig 404.
 
-4. Anropen görs utanför transaktionen. Kunden skapas sedan med IODKU och låses ([§3.6]). Om ett meddelande hann skapa
-   kunden under tiden behålls dess uppgifter, men skyddsnivån räknas om. Om kunden fanns men hann raderas under tiden
-   skapas den med `UNKNOWN`, eftersom Citizen aldrig tillfrågades om skyddet. Ett företag får då inget
-   `registry_party_id`, och den nattliga kontrollen gör uppslaget ([§5.4]). En privatkund får då namn och
-   folkbokföringsadress av den nattliga kontrollen.
+4. Anropen görs utanför transaktionen. Kunden skapas sedan med IODKU och låses ([§3.6]), tillsammans med de andra
+   kunder som pekar på samma person i `registry_person`, i partyId-ordning. Svaret från Citizen skrivs i personens rad
+   med ordningsvakten, och kundernas nivå räknas om ([§5.4]). Om ett meddelande hann skapa kunden under tiden behålls
+   dess uppgifter, men skyddsnivån räknas om. Om kunden fanns men hann raderas under tiden skapas den utan svar från
+   Citizen. En privatkund får då personens rad, som skapas med `UNKNOWN` om den saknas, och namn och
+   folkbokföringsadress av den nattliga kontrollen. Ett företag får `registry_party_unknown`, och den nattliga
+   kontrollen gör uppslaget ([§5.4]).
 
 Fel från Citizen hanteras olika beroende på var anropet görs:
 

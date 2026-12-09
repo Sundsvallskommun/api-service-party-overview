@@ -222,19 +222,19 @@ MessageListener (alla köer)                          ingen transaktion
           eftersom svaret också ger företagsprofilen (§5.5)  ─ svarar inte → ingen profil
           funktionärerna med engagemangsanropet, och deras
           nummer → partyId (§5.5)                            ─ svarar inte → ingen profil
-       5. folkbokföringens skyddsstatus för nya kunder med registry_party_id, och för kontaktpersoner och
-          funktionärer vars registry_party_id saknas i registry_person eller har UNKNOWN: personen själv, eller
+       5. folkbokföringens skyddsstatus för varje registry_party_id, hos nya kunder, kontaktpersoner och
+          funktionärer, vars person saknas i registry_person eller har UNKNOWN: personen själv, eller
           ägaren till en enskild firma (CitizenIntegration, batch, ShowClassified=true, §5.3, §5.4)
                                                              ─ svarar inte eller 5xx → UNKNOWN
        6. MessageWriter.apply(change)                         @Transactional(READ_COMMITTED), egen bean
             a. lås källobjektet (source_object: IODKU, sedan SELECT … FOR UPDATE)
             b. avgör enligt versionsmatrisen (§3.4)           ─ inaktuellt → bara teknisk logg
             c. lås alla berörda kunder i partyId-ordning, före alla kontroller: meddelandets kundparter
-               (IODKU och FOR UPDATE), och kunderna med engagemang i objektet och kontaktpersonerna som
-               finns som kunder (bara FOR UPDATE)
-            d. tillämpa UPDATE eller DELETE (§3.5) och räkna om kundernas skyddsnivå (§5.4).
-               Kontaktraderna sparas, och svaren från steg 5 skrivs i registry_person med
-               ordningsvakten (IODKU, §5.3). Nya företagskunder får sin profil (§5.5).
+               (IODKU och FOR UPDATE), och kunderna med engagemang i objektet, kontaktpersonerna som
+               finns som kunder och kunderna som pekar på personerna med svar från steg 5 (bara FOR UPDATE)
+            d. tillämpa UPDATE eller DELETE (§3.5). Svaren från steg 5 skrivs i registry_person med
+               ordningsvakten (IODKU, §5.4), och en saknad rad skapas med UNKNOWN. Kontaktraderna
+               sparas, och kundernas skyddsnivå räknas om (§5.4). Nya företagskunder får sin profil (§5.5).
             e. skriv teknisk logg för varje berörd kund och markera kunden för sökindexering
                (search_index_queue, §6.2)
             f. radera de kunder som ska raderas automatiskt (§3.6)
@@ -250,11 +250,13 @@ MessageListener (alla köer)                          ingen transaktion
   meddelandet tillämpas, även steg 5 i [§3.5], enligt [beslut 16]. Ett tillfälligt fel görs om ([§3.7]) och når aldrig
   tillämpningen.
 - Kontaktradernas skyddsnivå skrivs inte. Den räknas fram när raden läses ([§5.3]). Varje `registry_party_id` på en
-  kontaktrad får en rad i `registry_person`, och saknas ett svar från steg 5 skapas den med `UNKNOWN`. Låset på en
-  kontaktperson som finns som kund gör att raden inte skrivs medan personens kontaktrader raderas ([§3.6]).
-- En `ENTERPRISE`-kontaktperson som finns som kund i kommunen, med känd status, slås inte upp i steg 4. Raden får
-  kundens `registry_party_id`, eller `fallback_protection = NONE` när kunden är ett företag som inte är en enskild
-  firma ([§5.3]). Har kunden okänd status slås kontaktpersonen upp som om den inte var kund.
+  kund eller en kontaktrad får en rad i `registry_person`, och saknas ett svar från steg 5 skapas den med `UNKNOWN`.
+  De kunder som pekar på en person vars rad får ett svar låses i steg c, också i andra kommuner, så att deras nivå
+  räknas om ([§5.4], [beslut 90]). Låset på en kontaktperson som finns som kund gör att raden inte skrivs medan
+  personens kontaktrader raderas ([§3.6]).
+- En `ENTERPRISE`-kontaktperson som finns som kund i kommunen, utan `registry_party_unknown`, slås inte upp i steg 4.
+  Raden får kundens `registry_party_id`, eller `fallback_protection = NONE` när kunden är ett företag som inte är en
+  enskild firma ([§5.3]). Har kunden `registry_party_unknown` slås kontaktpersonen upp som om den inte var kund.
 - `MessageWriter` körs med READ COMMITTED, som SM:s `ProcessEventRelay`. Med MariaDB:s förval REPEATABLE READ läser en
   vanlig fråga ögonblicksbilden från transaktionens första läsning. En kontroll efter en låsväntan skulle då missa det
   som en annan transaktion hann skriva, t.ex. ett nytt engagemang på en kund som annars raderas automatiskt och tar det
@@ -291,9 +293,10 @@ MessageListener (alla köer)                          ingen transaktion
 **UPDATE för `ERRAND`, `ASSET` och `CONTRACT`**
 
 1. För varje kundpart ([§5.3]):
-   - Skapa kunden om den saknas (`CUSTOMER_CREATED`). En ny privatkund får folkbokföringens skyddsstatus från steg 5 i
-     [§3.3].
-2. Gör upsert av engagemangsraden per kund, nycklad på `(municipality_id, object_type, source, object_id, customer_id)`:
+   - Skapa kunden om den saknas (`CUSTOMER_CREATED`). En ny privatkund eller enskild firma får folkbokföringens nivå
+     från personens rad i `registry_person`, som steg 5 i [§3.3] hämtar från Citizen när raden saknas eller har
+     `UNKNOWN`.
+2. Gör upsert av engagemangsraden per kund, nycklad på `(municipality_id, object_type, object_id, source, customer_id)`:
    - envelope-fälten, roller, namespace och `party_protection` (partens `protection`)
    - `ENGAGEMENT_CREATED` om raden är ny, annars `ENGAGEMENT_UPDATED`
 3. Räkna om kundens skyddsnivå ([§5.4]), och uppdatera namn och adresser enligt "nyast vinner" ([§5.2]). Radens
@@ -305,7 +308,8 @@ MessageListener (alla köer)                          ingen transaktion
 6. Sätt `source_object.version = v` och `deleted = false`.
 7. Radera de kunder från steg 5 som ska raderas automatiskt ([§3.6]).
 
-En kund som förekommer flera gånger i `parties` blir en enda rad, och rollerna slås ihop.
+En kund som förekommer flera gånger i `parties` blir en enda rad, och rollerna slås ihop. Rollerna trimmas och jämförs
+skiftlägeskänsligt, som `engagement_role.role` gör ([§4.2]), så `Applicant` och `APPLICANT` blir två rader.
 
 **DELETE för `ERRAND`, `ASSET` och `CONTRACT`**
 
@@ -318,8 +322,8 @@ automatiskt ([§3.6]).
 - Parten är alltid kunden och klassas inte på roller som i [§5.3]. Den behöver partyId eller ett legalId som går att
   mappa, annars ignoreras meddelandet, och WARN loggas med källan och `message-id`, men utan legalId ([§3.7]).
 - Skapa kunden om den saknas.
-- Sätt källans rad i `asserted_protection` till partens `protection`, eller ta bort raden om `protection` saknas, och
-  räkna om skyddsnivån ([§5.4]). En annan källas skydd påverkas inte.
+- Sätt källans rad i `customer_asserted_protection` till partens `protection`, eller ta bort raden om `protection`
+  saknas, och räkna om skyddsnivån ([§5.4]). En annan källas skydd påverkas inte.
 - Uppdatera namn och adresser enligt "nyast vinner" ([§5.2]).
 - Ersätt kundens kontaktuppgifter från den här källan (rader med `engagement_id is null` och samma `source`). De får
   meddelandets namespace, och saknas det blir de globala.
@@ -380,7 +384,8 @@ för att kundens sista engagemang gör det.
 - En radering av en person raderar inte de enskilda firmor som personen äger. En firma är en egen part med eget
   partyId, även om dess uppgifter är uppgifter om ägaren ([§5.5]). Omfattar en begäran enligt GDPR firman raderas den
   för sig, efter ett uppslag med ägarens personnummer och `ENTERPRISE` ([§6.1]). README beskriver det.
-- Den nattliga kontrollen raderar personens rad i `registry_person` när ingen kontaktrad pekar på den längre ([§5.4]).
+- Den nattliga kontrollen raderar personens rad i `registry_person` när varken någon kund eller någon kontaktrad pekar
+  på den längre ([§5.4]).
 - Med kunden raderas också raderna i `source_object` för `CUSTOMER` med kundens partyId, eftersom de innehåller
   partyId. Ett senare, äldre `CUSTOMER UPDATE` kan då skapa kunden igen.
 - Ett senare meddelande som nämner kunden skapar den på nytt. Det är avsiktligt, eftersom källsystemet är master.
@@ -392,9 +397,9 @@ för att kundens sista engagemang gör det.
   förlorar en etikett, låses kunden bara med `FOR UPDATE`, och saknas kunden blir svaret 404, så att en raderad kund
   inte skapas på nytt. Transaktionen körs med READ COMMITTED, som i [§3.3]. Annars kan ett meddelande hinna ge kunden
   ett engagemang som kontrollen inte ser, eller radera kunden medan en ny notering väntar på sin FK-kontroll.
-- REST-anropen som skriver och den nattliga kontrollens transaktioner görs om, högst tre gånger, vid deadlock eller lock
-  timeout (`PessimisticLockingFailureException`). Omförsöket görs utanför transaktionen, så att hela transaktionen körs
-  om. Startern gör om meddelanden ([§3.7]).
+- REST-anropen som skriver och den nattliga kontrollens transaktioner görs om vid deadlock eller lock timeout
+  (`PessimisticLockingFailureException`), så att de körs högst tre gånger. Omförsöket görs utanför transaktionen, så
+  att hela transaktionen körs om. Startern gör om meddelanden ([§3.7]).
 
 ## 3.7 Felhantering
 
@@ -407,8 +412,8 @@ dept44-starter-rabbitmq klassar felen (`TransientFailures`):
 | Ett `CUSTOMER`-meddelande vars part saknar både partyId och ett legalId som går att mappa                                                                                      | Meddelandet ignoreras, eftersom felet finns i källans data ([beslut 16]). WARN loggas med källa och `message-id`, men utan legalId.                                                               |
 | 5xx från Citizen eller LegalEntity när partyId slås upp (`ServerProblem`)                                                                                                      | Omförsök i cirka 8 minuter, sedan dead letter. Utan partyId kan parten inte tillämpas.                                                                                                            |
 | Citizen eller LegalEntity svarar inte, svarar 429 eller 408, eller har öppen circuit breaker när partyId slås upp                                                              | Avbrott: omförsök, sedan tillbaka till kön. Integrationen gör om svaret till ett avbrott, eftersom startern annars dead-letterar en 4xx direkt.                                                   |
-| Citizen svarar inte, svarar 5xx, 429 eller 408, eller har öppen circuit breaker när skyddsstatusen hämtas                                                                      | Inget fel. Nya kunder och kontaktpersoner får skyddsstatusen `UNKNOWN`, och meddelandet tillämpas ([§5.4]).                                                                                       |
-| LegalEntity eller Citizen svarar inte, svarar 5xx, 429 eller 408, eller har öppen circuit breaker när en ny företagskunds organisationsnummer eller ägare hämtas               | Inget fel. Kunden får `UNKNOWN` utan `registry_party_id`, och den nattliga kontrollen gör om uppslaget ([§5.4]).                                                                                  |
+| Citizen svarar inte, svarar 5xx, 429 eller 408, eller har öppen circuit breaker när skyddsstatusen hämtas                                                                      | Inget fel. En person som saknas i `registry_person` får en rad med `UNKNOWN`, och meddelandet tillämpas ([§5.4]).                                                                                 |
+| LegalEntity eller Citizen svarar inte, svarar 5xx, 429 eller 408, eller har öppen circuit breaker när en ny företagskunds organisationsnummer eller ägare hämtas               | Inget fel. Kunden får `registry_party_unknown` och därmed `UNKNOWN`, och den nattliga kontrollen gör om uppslaget ([§5.4]).                                                                       |
 | LegalEntity svarar inte, svarar 5xx, 429 eller 408, eller har öppen circuit breaker när profilen hämtas för en ny företagskund vars organisationsnummer finns i meddelandet    | Inget fel. Kunden skapas utan företagsprofil, och den nattliga kontrollen hämtar den ([§5.5]).                                                                                                    |
 | Citizen eller LegalEntity svarar inte, svarar 5xx, 429 eller 408, eller har öppen circuit breaker när funktionärerna hämtas eller deras nummer slås upp för en ny företagskund | Inget fel. Kunden skapas utan företagsprofil, och den nattliga kontrollen hämtar den ([§5.5]).                                                                                                    |
 | Citizen svarar 401                                                                                                                                                             | Dead letter direkt (`ClientProblem`), så att larmet går. Behörigheten i Metakatalogen saknas ([§7.2]).                                                                                            |
@@ -458,4 +463,5 @@ konsument i en egen virtuell tråd ([§9], [§12]), så under ett omförsök st�
 [beslut 80]: 00-beslutslogg.md#beslut-80-lyssnaren-kontrollerar-inte-routing-key
 [beslut 1]: 00-beslutslogg.md#beslut-1-namnet-party-overview-behålls
 [§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
+[beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 

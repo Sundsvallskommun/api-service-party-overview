@@ -12,13 +12,15 @@ erDiagram
     customer ||--o{ note : "äger"
     customer ||--o{ customer_label : "har"
     label ||--o{ customer_label : "används i"
-    customer ||--o{ asserted_protection : "har"
+    customer ||--o{ customer_asserted_protection : "har"
     customer ||--o| enterprise_profile : "har"
     enterprise_profile ||--o{ enterprise_workplace : "har"
     enterprise_workplace ||--o{ enterprise_workplace_address : "har"
     enterprise_workplace ||--o{ enterprise_workplace_sni_code : "har"
     enterprise_workplace_sni_code }o..o| sni_classification : "slås upp i"
     sni_classification |o--o{ sni_classification : "är förälder till"
+    customer }o..o| registry_person : "slås upp i"
+    contact }o..o| registry_person : "slås upp i"
     enterprise_profile ||--o{ enterprise_proceeding : "har"
     engagement ||--o{ engagement_history : "har"
     engagement ||--o{ engagement_role : "har"
@@ -57,7 +59,8 @@ erDiagram
 ```
 
 `source_object`, `technical_log`, `party_role`, `registry_person`, `contact_setting`, `search_index_queue` och
-`shedlock` står fristående, utan FK. `sni_classification` har bara en FK till sig själv, och arbetsställenas SNI-koder
+`shedlock` står fristående, utan FK. Kunder och kontaktrader slås upp i `registry_person` med `registry_party_id`, utan
+FK ([beslut 90]). `sni_classification` har bara en FK till sig själv, och arbetsställenas SNI-koder
 slås upp i den med koden, utan FK ([beslut 72]). `label` hör inte till någon kund, och `customer_label` har en FK till
 både kunden och etiketten ([beslut 73]).
 
@@ -87,11 +90,14 @@ både kunden och etiketten ([beslut 73]).
     till sitt meddelande. dept44-starter-rabbitmq loggar id:t för varje meddelande, både hos publiceraren och i
     party-overview, men PII-maskningen maskerar det i loggraderna, eftersom det är ett UUID ([beslut 47], [§12]).
   - `request_id`: `x-request-id`
-- Tidsstämplar är `datetime(6)` med `@TimeZoneStorage(NORMALIZE)`.
+- Tidsstämplar är `datetime(6)` i UTC: `@TimeZoneStorage(NORMALIZE)` normaliserar till `hibernate.jdbc.time_zone`, som
+  är `UTC` ([beslut 91]). `hibernate.timezone.default_storage` är också `NORMALIZE`, så att en `OffsetDateTime` som
+  parameter i en native sats lagras som i entiteterna ([§12]).
 - Varje tabell har `created`, så att kandidater för gallring kan väljas ut ([beslut 77]). Undantagen är
   kanaltabellerna och `note_participant`, vars rader raderas med sin förälder, och `shedlock` och Flyways
   `flyway_schema_history`. `created` är not null.
-  - Tabellerna vars rader ändras har också `modified`: `customer`, `asserted_protection`, `enterprise_profile`,
+  - Tabellerna vars rader ändras har också `modified`: `customer`, `customer_asserted_protection`,
+    `enterprise_profile`,
     `sni_classification`, `engagement`, `contact`, `registry_person`, `contact_setting`, `note` och `source_object`.
     `modified` är null tills raden ändras första gången. Övriga tabellers rader skrivs en gång, eller ersätts som
     helhet, och har bara `created`.
@@ -101,10 +107,10 @@ både kunden och etiketten ([beslut 73]).
   - Tidsstämplarna gäller raden själv. Kundens `modified` säger inte när kundens engagemang eller noteringar ändrades
     senast.
 - Varje FK under `customer` har `on delete cascade`. I entiteterna motsvaras det av `@ManyToOne(fetch = LAZY)`,
-  `@ForeignKey(name = …)` och `@OnDelete(action = CASCADE)` på barnet, medan föräldern inte har någon kollektion. På
-  `@ElementCollection` sitter `@OnDelete` på kollektionen. Om Hibernate inte genererar kaskaden för kollektionstabellen,
-  vilket `schema.sql` visar, modelleras `contact_channel` i stället som en entitet med `@ManyToOne` och samma
-  primärnyckel. Valet görs i C2 och gäller också `note_participant`. `enterprise_profile` har `@OneToOne(fetch = LAZY)`
+  `@ForeignKey(name = …)` och `@OnDelete(action = CASCADE)` på barnet, medan föräldern inte har någon kollektion.
+  Kanaltabellerna och `note_participant` är `@ElementCollection` av en `@Embeddable` på kontakten, kontaktinställningen
+  och noteringen, med FK-namnet i `@CollectionTable` och `@OnDelete` på kollektionen, så att FK:n får
+  `on delete cascade`. `enterprise_profile` har `@OneToOne(fetch = LAZY)`
   med `@MapsId`, så att kundens id också är profilens, och profilens barn har sina FK mot profilen.
   `note_attachment_data` har på samma sätt `@OneToOne(fetch = LAZY)` med `@MapsId` mot `note_attachment`.
 - `customer_label` har dessutom en FK till `label` med `on delete cascade`. Entiteten `CustomerLabelEntity` har en
@@ -116,12 +122,14 @@ både kunden och etiketten ([beslut 73]).
   `idx_<tabell>_<kolumner>` och `fk_<tabell>_<kolumn>`. Ett namn får vara högst 64 tecken, MariaDB:s gräns för
   identifierare. Engagemangets unika nyckel är den enda som skulle gå över gränsen och namnges därför efter vad den
   betyder ([§4.3]).
-- Enum-kolumner lagras som `varchar` och har inga check-constraints, så att ett nytt värde inte kräver en migrering.
+- Enum-kolumner lagras som `varchar` och har inga check-constraints, så att ett nytt värde inte kräver en migrering. De
+  mappas med `@Enumerated(STRING)` och `@Column(columnDefinition = "varchar(n)")`, så att Hibernate inte genererar en
+  check-constraint.
 - `text`-kolumner mappas med `@Column(columnDefinition = "text")`, så att `schema.sql` och Flyway får samma typ.
-- `value` i `contact_channel` och `contact_setting_channel` har kollationen
-  `utf8mb4_bin`, både i Flyway och i entitetens `columnDefinition`. Primärnyckeln jämför då värdena som Javas `equals`,
-  också skiftläget. Värdena trimmas innan dubbletterna rensas ([§5.3]), eftersom kollationen bortser från blanksteg på
-  slutet.
+- `value` i `contact_channel`, `contact_setting_channel` och `note_participant`, och `role` i `engagement_role`, har
+  kollationen `utf8mb4_bin`, både i Flyway och i entitetens `columnDefinition`. Primärnyckeln jämför då värdena som
+  Javas `equals`, också skiftläget. Värdena trimmas innan dubbletterna rensas ([§3.5], [§5.3]), eftersom kollationen
+  bortser från blanksteg på slutet.
 - Barnrader ersätts mitt i en transaktion med en bulk-delete med `flushAutomatically = true` men utan
   `clearAutomatically`, och de nya raderna skrivs på nytt, med ny `created` och nya id:n där tabellen har dem. Det
   gäller kundens adresser, engagemangens roller och kontakter samt profilens arbetsställen och förfaranden, vars egna
@@ -133,28 +141,27 @@ både kunden och etiketten ([beslut 73]).
 
 **`customer`**: en kund per kommun och partyId.
 
-|              Kolumn              |     Typ      |  Null  |                                                                                                                Anmärkning                                                                                                                |
-|----------------------------------|--------------|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `id`                             | varchar(36)  | nej    | PK                                                                                                                                                                                                                                       |
-| `municipality_id`                | varchar(8)   | nej    |                                                                                                                                                                                                                                          |
-| `party_id`                       | varchar(36)  | nej    |                                                                                                                                                                                                                                          |
-| `party_type`                     | varchar(16)  | nej    | `PRIVATE` eller `ENTERPRISE`                                                                                                                                                                                                             |
-| `name`                           | varchar(255) | ja     |                                                                                                                                                                                                                                          |
-| `name_address_source_modified`   | datetime(6)  | ja     | `sourceModified` för det namn och de adresser som är lagrade ([§5.2])                                                                                                                                                                    |
-| `protection_level`               | varchar(32)  | nej    | Effektiv nivå: `NONE`, `UNKNOWN`, `SECRECY_MARKING` eller `PROTECTED_REGISTRATION` ([§5.4])                                                                                                                                              |
-| `registry_party_id`              | varchar(36)  | ja     | Den person vars skydd hämtas från folkbokföringen: kunden själv för `PRIVATE`, ägaren för en enskild firma. null för andra företag, och när det inte gick att avgöra om ett företag är en enskild firma eller vem som äger den ([§5.4]). |
-| `registry_protection`            | varchar(32)  | ja     | Folkbokföringens nivå enligt Citizen, eller `UNKNOWN` när den inte gick att få. null för ett företag som inte är en enskild firma.                                                                                                       |
-| `registry_checked`               | datetime(6)  | ja     | När anropet till Citizen startade, för det svar som gäller. null när Citizen inte svarade. Ett svar skrivs bara om anropet startade senare ([§5.4]).                                                                                     |
-| `registry_classified`            | varchar(32)  | ja     | Citizens värde för `classified`, trimmat, för samma person som `registry_protection`. null tills Citizen har svarat, och när Citizen saknar post ([§5.4]).                                                                               |
-| `registry_protected_nr`          | varchar(32)  | ja     | Citizens värde för `protectedNR`, som `registry_classified` ([§5.4])                                                                                                                                                                     |
-| `legal_entity_not_found_checked` | datetime(6)  | ja     | När anropet till LegalEntity startade i den nattliga kontrollen, om LegalEntity svarade 404 för partyId:t. null tills LegalEntity svarar 404, och igen när LegalEntity svarar med företaget. Styr när LegalEntity anropas igen ([§5.4]). |
-| `created`, `modified`            | datetime(6)  | nej/ja |                                                                                                                                                                                                                                          |
+|              Kolumn              |     Typ      |  Null  |                                                                                                                                            Anmärkning                                                                                                                                             |
+|----------------------------------|--------------|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `id`                             | varchar(36)  | nej    | PK                                                                                                                                                                                                                                                                                                |
+| `municipality_id`                | varchar(8)   | nej    |                                                                                                                                                                                                                                                                                                   |
+| `party_id`                       | varchar(36)  | nej    |                                                                                                                                                                                                                                                                                                   |
+| `party_type`                     | varchar(16)  | nej    | `PRIVATE` eller `ENTERPRISE`                                                                                                                                                                                                                                                                      |
+| `name`                           | varchar(255) | ja     |                                                                                                                                                                                                                                                                                                   |
+| `name_address_source_modified`   | datetime(6)  | ja     | `sourceModified` för det namn och de adresser som är lagrade ([§5.2])                                                                                                                                                                                                                             |
+| `protection_level`               | varchar(32)  | nej    | Effektiv nivå: `NONE`, `UNKNOWN`, `SECRECY_MARKING` eller `PROTECTED_REGISTRATION` ([§5.4])                                                                                                                                                                                                       |
+| `registry_party_id`              | varchar(36)  | ja     | Den person vars skydd hämtas från folkbokföringen: kunden själv för `PRIVATE`, ägaren för en enskild firma. Personens status står i `registry_person` ([beslut 90]). null för andra företag, och när det inte gick att avgöra om ett företag är en enskild firma eller vem som äger den ([§5.4]). |
+| `registry_party_unknown`         | bit          | nej    | Sant när det inte gick att avgöra om ett företag är en enskild firma eller vem som äger den. Kunden får då `UNKNOWN` från folkbokföringen, och den nattliga kontrollen gör om uppslaget ([§5.4]). Falskt för en privatkund.                                                                       |
+| `legal_entity_not_found_checked` | datetime(6)  | ja     | När anropet till LegalEntity startade i den nattliga kontrollen, om LegalEntity svarade 404 för partyId:t. null tills LegalEntity svarar 404, och igen när LegalEntity svarar med företaget. Styr när LegalEntity anropas igen ([§5.4]).                                                          |
+| `created`, `modified`            | datetime(6)  | nej/ja |                                                                                                                                                                                                                                                                                                   |
 
 Index:
 
 - `uq_customer_municipality_id_party_id (municipality_id, party_id)`
 - `idx_customer_party_id`: ändringskön, som hittar en part i alla kommuner ([§5.5])
-- `idx_customer_registry_party_id`: ändringskön, som hittar de enskilda firmor som en person äger ([§5.5])
+- `idx_customer_registry_party_id`: de kunder som pekar på en person i `registry_person`, alltså privatkunden själv
+  och de enskilda firmor som personen äger. De låses och får sin nivå omräknad när personens rad skrivs, och
+  rensningen av `registry_person` behåller de personer som någon kund pekar på ([§5.4], [§5.5]).
 
 Den nattliga kontrollen går i primärnyckelns ordning och har inget eget index ([§5.4]). När den letar efter kunder
 som inte har något kvar används indexen som börjar med `customer_id` i `engagement`, `note` och `contact`, och nyckeln
@@ -173,19 +180,19 @@ i `source_object` ([§3.6]).
 
 Index: `idx_customer_address_customer_id`.
 
-**`asserted_protection`**: skyddet som en källa har angett i ett `CUSTOMER`-meddelande, en rad per kund och källa
-([beslut 53]).
+**`customer_asserted_protection`**: skyddet som en källa har angett i ett `CUSTOMER`-meddelande, en rad per kund
+och källa ([beslut 53]).
 
-|        Kolumn         |     Typ     |  Null  |                    Anmärkning                    |
-|-----------------------|-------------|--------|--------------------------------------------------|
-| `id`                  | varchar(36) | nej    | PK                                               |
-| `customer_id`         | varchar(36) | nej    | FK `fk_asserted_protection_customer_id`, cascade |
-| `source`              | varchar(64) | nej    |                                                  |
-| `protection`          | varchar(32) | nej    | `SECRECY_MARKING` eller `PROTECTED_REGISTRATION` |
-| `created`, `modified` | datetime(6) | nej/ja |                                                  |
+|        Kolumn         |     Typ     |  Null  |                        Anmärkning                         |
+|-----------------------|-------------|--------|-----------------------------------------------------------|
+| `id`                  | varchar(36) | nej    | PK                                                        |
+| `customer_id`         | varchar(36) | nej    | FK `fk_customer_asserted_protection_customer_id`, cascade |
+| `source`              | varchar(64) | nej    |                                                           |
+| `protection`          | varchar(32) | nej    | `SECRECY_MARKING` eller `PROTECTED_REGISTRATION`          |
+| `created`, `modified` | datetime(6) | nej/ja |                                                           |
 
-Index: `uq_asserted_protection_customer_id_source (customer_id, source)`. Ett `CUSTOMER UPDATE` utan `protection`
-tar bort källans rad.
+Index: `uq_customer_asserted_protection_customer_id_source (customer_id, source)`. Ett `CUSTOMER UPDATE` utan
+`protection` tar bort källans rad.
 
 **`enterprise_profile`**: företagsuppgifter från LegalEntity, högst en rad per företagskund ([§5.5], [beslut 58]).
 Raden och dess barn ersätts som helhet.
@@ -297,8 +304,9 @@ Index: `idx_enterprise_proceeding_customer_id`.
 
 Index:
 
-- `uq_engagement_source_object_customer_id (municipality_id, object_type, source, object_id, customer_id)`: en rad per
-  källobjekt och kund. Prefixet utan `customer_id` hittar också alla rader för ett källobjekt. Nyckeln är cirka 1,6 kB
+- `uq_engagement_source_object_customer_id (municipality_id, object_type, object_id, source, customer_id)`: en rad per
+  källobjekt och kund. Prefixet utan `customer_id` hittar också alla rader för ett källobjekt. Kolumnerna står i samma
+  ordning som i nyckeln i `source_object`. Nyckeln är cirka 1,6 kB
   och ryms inom InnoDB:s gräns på 3072 byte.
 - `idx_engagement_customer_id_source_modified`: kundvyns lista, och kontrollen om kunden har engagemang kvar.
 - `idx_engagement_customer_id_object_type_source_modified`: listan filtrerad på typ.
@@ -306,11 +314,11 @@ Index:
 **`engagement_role`**: kundens roller i objektet, en rad per roll ([§5.3], [beslut 75]). Förekommer kunden flera
 gånger i meddelandet slås rollerna ihop, och varje roll sparas en gång ([§3.5]).
 
-|     Kolumn      |     Typ     | Null |                      Anmärkning                       |
-|-----------------|-------------|------|-------------------------------------------------------|
-| `engagement_id` | varchar(36) | nej  | PK och FK `fk_engagement_role_engagement_id`, cascade |
-| `role`          | varchar(64) | nej  | PK. Källans rollkod, `parties[].roles[]` i [§3.1]     |
-| `created`       | datetime(6) | nej  | Raderna ersätts som helhet och uppdateras aldrig.     |
+|     Kolumn      |            Typ             | Null |                             Anmärkning                              |
+|-----------------|----------------------------|------|---------------------------------------------------------------------|
+| `engagement_id` | varchar(36)                | nej  | PK och FK `fk_engagement_role_engagement_id`, cascade               |
+| `role`          | varchar(64), `utf8mb4_bin` | nej  | PK. Källans rollkod, `parties[].roles[]` i [§3.1], trimmad ([§4.2]) |
+| `created`       | datetime(6)                | nej  | Raderna ersätts som helhet och uppdateras aldrig.                   |
 
 Primärnyckeln `(engagement_id, role)` ger engagemangets roller, som läses sorterade på `role`. Entiteten
 `EngagementRoleEntity` har en `@EmbeddedId` och en `@ManyToOne(fetch = LAZY)` med `@MapsId`, `@ForeignKey` och
@@ -326,10 +334,10 @@ rollerna ersätts med en bulk-delete när engagemangsraden skrivs ([§4.2]).
 | `type`                              | varchar(64)               | nej  |                                                   |
 | `description`                       | varchar(1024)             | ja   |                                                   |
 | `performed_by_type`, `performed_by` | varchar(32), varchar(255) | ja   |                                                   |
-| `occurred_at`                       | datetime(6)               | nej  |                                                   |
+| `occurred`                          | datetime(6)               | nej  |                                                   |
 | `created`                           | datetime(6)               | nej  |                                                   |
 
-Index: `idx_engagement_history_engagement_id_occurred_at`.
+Index: `idx_engagement_history_engagement_id_occurred`.
 
 **`contact`**: kontaktuppgifter och kontaktpersoner, från källorna, från LegalEntity och från REST ([§5.3]).
 
@@ -354,7 +362,8 @@ Index: `idx_engagement_history_engagement_id_occurred_at`.
 
 Index: `idx_contact_customer_id_engagement_id_namespace`, `idx_contact_engagement_id`, `idx_contact_party_id` och
 `idx_contact_registry_party_id`. Det första ger kundens egna rader och kontaktpersoner, de utan `engagement_id`, utan
-att läsa raderna från engagemangen. Det sista används när den nattliga kontrollen rensar `registry_person` ([§5.4]).
+att läsa raderna från engagemangen. Det sista används när den nattliga kontrollen rensar `registry_person`, tillsammans
+med `idx_customer_registry_party_id` ([§5.4]).
 
 Raderna från källorna och från LegalEntity ersätts som helhet och uppdateras aldrig. Raderna med `source = REST`
 skapas och ändras bara via REST. De raderas via REST, med kunden, och när personen raderas med `CUSTOMER DELETE` eller
@@ -373,20 +382,20 @@ och en kanal som förekommer flera gånger sparas en gång. `value` jämförs bi
 | `type`       | varchar(32)                 | nej. `EMAIL` eller `PHONE` ([§3.1]).             |
 | `value`      | varchar(255), `utf8mb4_bin` | nej                                              |
 
-**`registry_person`**: folkbokföringens status för de personer som `contact.registry_party_id` pekar på, en rad per
-person ([§5.3], [beslut 52]). Tabellen har ingen FK, eftersom statusen gäller personen i alla kommuner. Raden skapas
-med IODKU.
+**`registry_person`**: folkbokföringens status för de personer som `customer.registry_party_id` och
+`contact.registry_party_id` pekar på, en rad per person ([§5.3], [§5.4], [beslut 52], [beslut 90]). Tabellen har
+ingen FK, eftersom statusen gäller personen i alla kommuner. Raden skapas med IODKU.
 
-|        Kolumn         |     Typ     |  Null  |                                                                       Anmärkning                                                                        |
-|-----------------------|-------------|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `id`                  | varchar(36) | nej    | PK                                                                                                                                                      |
-| `party_id`            | varchar(36) | nej    | Personens partyId                                                                                                                                       |
-| `municipality_id`     | varchar(8)  | nej    | Kommunen som anropen till Citizen görs med: kommunen för den kontaktrad som skapade raden                                                               |
-| `protection`          | varchar(32) | nej    | Folkbokföringens nivå: `NONE`, `UNKNOWN`, `SECRECY_MARKING` eller `PROTECTED_REGISTRATION` ([§5.4])                                                     |
-| `classified`          | varchar(32) | ja     | Citizens värde för `classified`, som `customer.registry_classified`                                                                                     |
-| `protected_nr`        | varchar(32) | ja     | Citizens värde för `protectedNR`, som `customer.registry_protected_nr`                                                                                  |
-| `checked`             | datetime(6) | ja     | När anropet till Citizen startade, för det svar som gäller. null när Citizen inte har svarat. Ett svar skrivs bara om anropet startade senare ([§5.4]). |
-| `created`, `modified` | datetime(6) | nej/ja |                                                                                                                                                         |
+|        Kolumn         |     Typ     |  Null  |                                                                                            Anmärkning                                                                                            |
+|-----------------------|-------------|--------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `id`                  | varchar(36) | nej    | PK                                                                                                                                                                                               |
+| `party_id`            | varchar(36) | nej    | Personens partyId                                                                                                                                                                                |
+| `municipality_id`     | varchar(8)  | nej    | Kommunen som anropen till Citizen görs med: kommunen för den kund eller kontaktrad som skapade raden                                                                                             |
+| `protection`          | varchar(32) | nej    | Folkbokföringens nivå: `NONE`, `UNKNOWN`, `SECRECY_MARKING` eller `PROTECTED_REGISTRATION`. `UNKNOWN` när Citizen inte har svarat sedan raden skapades, eller saknar post för personen ([§5.4]). |
+| `classified`          | varchar(32) | ja     | Citizens värde för `classified`, trimmat. null tills Citizen har svarat, och när Citizen saknar post ([§5.4]).                                                                                   |
+| `protected_nr`        | varchar(32) | ja     | Citizens värde för `protectedNR`, som `classified`                                                                                                                                               |
+| `checked`             | datetime(6) | ja     | När anropet till Citizen startade, för det svar som gäller. null när Citizen inte har svarat. Ett svar skrivs bara om anropet startade senare ([§5.4]).                                          |
+| `created`, `modified` | datetime(6) | nej/ja |                                                                                                                                                                                                  |
 
 Index: `uq_registry_person_party_id`.
 
@@ -435,7 +444,7 @@ två sista är `description` bilagans filnamn ([§6.1]). `performed_by` är vär
 `performed_by_type` är typen enligt dept44:s `Identifier.Type`: `AD_ACCOUNT`, `PARTY_ID` eller `CUSTOM`. De gemensamma
 kolumnerna ligger i en `@MappedSuperclass AbstractHistoryEntity`.
 
-Index: `idx_note_history_note_id_occurred_at`.
+Index: `idx_note_history_note_id_occurred`.
 
 **`note_participant`**: noteringens deltagare ([beslut 78]). `@ElementCollection` på `note`, som en `Set`, modellerad
 som `contact_channel` ([§4.2]). Primärnyckeln är `(note_id, type, value)`, och en deltagare som förekommer flera gånger
@@ -582,10 +591,15 @@ Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Rela
 ## 4.4 Flyway
 
 - Allt står i `V1_0__create_tables.sql`. Kommande ändringar blir `V1_<n>__<beskrivning>.sql`.
+- Skripten går att köra flera gånger. Tabeller skapas med `create table if not exists`, med index, unika nycklar och FK
+  i tabellens `create table`. Senare skript använder `if not exists` och `if exists` på varje sats, till exempel
+  `alter table … add column if not exists` och `create index if not exists`.
 - FK skrivs med `on delete cascade` i Flyway och med `@OnDelete` i entiteterna.
-  `src/test/resources/db/schema/schema.sql` genereras från entiteterna.
+  `src/test/resources/db/schema/schema.sql` genereras från entiteterna, med
+  `hibernate.column_ordering_strategy: legacy` i junit-profilen, så att de sammansatta primärnycklarna börjar med
+  förälderns id, som i Flyway.
 - IT-profilen kör Flyway och `schema-generation: validate`. Validate kontrollerar kolumner men inte index eller FK.
-  Därför finns `SchemaParityIT` ([§10]).
+  Därför finns `SchemaParityTest`, som också kör skripten en gång till och visar att schemat är oförändrat ([§10]).
 
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.5]: 03-meddelanden.md#35-tillämpning
@@ -627,4 +641,6 @@ Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Rela
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
 [beslut 78]: 00-beslutslogg.md#beslut-78-en-noterings-deltagare-anges-med-typ-och-värde
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
+[beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
+[beslut 91]: 00-beslutslogg.md#beslut-91-tidsstämplar-lagras-i-utc
 

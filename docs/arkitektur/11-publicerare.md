@@ -4,7 +4,7 @@ Del av [arkitekturen för party-overview](README.md).
 
 ## 11.1 Gemensamt för alla publicerare
 
-byggr-integrator avviker från punkt 2–7 enligt [beslut 82], [beslut 87] och [beslut 89]([§11.7]).
+byggr-integrator avviker från punkt 2–7 enligt [beslut 82], [beslut 87] och [beslut 89], se [§11.7].
 
 1. **Beroende:** `dept44-starter-rabbitmq` och `Dept44RabbitPublisher`, som finns från dept44 8.2.0.
 2. **Outbox ([beslut 20]):**

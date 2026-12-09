@@ -7,6 +7,10 @@ felfall testas på ett ställe. Undantagen är de felfall som bara går att visa
 OpenSearch: ett ogiltigt meddelande som hamnar i dead letter-kön, en kö som saknas vid start (C11), och en OpenSearch
 som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
 
+**Regel:** IT-tester verifierar resultatet genom tjänstens GET-endpoints, och sökningarna, som tar frågan i kroppen.
+De verifierar aldrig med SQL. Testdata får läggas in och tömmas med SQL-skript. Det som bara syns i databasen, som
+FK-kaskaderna, markeringen för omindexering och att Flyway och entiteterna ger samma schema, testas i JUnit-tester.
+
 - **Entitetstester**: `@PrePersist`/`@PreUpdate`, `equals`/`hashCode`/`toString`.
 - **`SchemaVerificationTest`**: `schema.sql` stämmer med entiteterna, inklusive `on delete cascade`.
 - **Repository-tester** (`@DataJpaTest`, junit-profil): Att IODKU är idempotent, `FOR UPDATE`, synlighetsfrågorna,
@@ -20,7 +24,8 @@ som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
 - **Servicetester** (Mockito): Skyddsnivån: tabelldrivet över alla kombinationer av de tre källorna, Citizens flaggor
   och `UNKNOWN` ([§5.4]), att namn, adresser, kontaktuppgifter och profil sparas och står kvar när kunden blir skyddad,
   att en kontaktpersons nivå räknas fram från källans `protection`, kunden, `registry_person` och den fasta nivån
-  ([§5.3]), också när personens rad har en högre nivå än kunden, och `PROTECTION_CHANGED`. Uppslag på personnummer.
+  ([§5.3]), att kundens nivå räknas fram ur personens rad och `registry_party_unknown`, och `PROTECTION_CHANGED`, också
+  när den beror på att personens rad har ändrats ([§5.4]). Uppslag på personnummer.
   Funktionärerna ([§5.5]): att engagemangsanropets poster blir kontaktrader med partyId, att numret aldrig sparas,
   `UNVERIFIED` för ett nummer som inte finns och att raderna står kvar vid en automatisk radering.
   Kontaktinställningarna ([§5.6]): ett annat id för samma partyId avgörs på `sourceModified`, en kanal som finns på
@@ -50,16 +55,17 @@ som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
   Allt ligger i en klass, eftersom `@DynamicPropertySource` ger en egen Spring-context. Mönster: party-assets
   `origin/publish-asset-events` `AssetEventsIT`. IT-databasen har `max_allowed_packet` som driften ([§12]), och
   `NoteAttachmentIT` lägger till och hämtar en fil på 50 MB.
-- **`CascadeIT`**: `DELETE FROM customer` med `JdbcTemplate` raderar `customer_address`, `engagement`,
-  `engagement_history`, `contact`, `contact_channel`,
-  `note`, `note_history`, `note_participant`, `note_attachment`, `note_attachment_data`, `asserted_protection`,
-  `customer_label` och profilens tabeller (`enterprise_*`).
-  `technical_log`, `source_object`, `search_index_queue`, `registry_person`, `contact_setting`, `sni_classification`,
-  `label` och personens kontaktrader hos andra kunder (`party_id`) lämnas orörda. `DELETE FROM label` raderar
-  etikettens rader i `customer_label` men ingen kund.
-- **`SchemaParityIT`**: Jämför index (namn, kolumner, unikhet) och FK (namn, `DELETE_RULE`) i `information_schema`
-  mellan den Flyway-migrerade IT-databasen och ett schema som skapats från `schema.sql`. Visar också att varje tabell
-  har `created`, och `modified` bara där [beslut 77] anger.
+- **Schematester** (JUnit, två databaser i en MariaDB-testcontainer: en som Flyway migrerar och en som skapas från
+  `schema.sql`):
+  - `SchemaParityTest`: Jämför tabeller, kolumner, index (namn, kolumner, unikhet) och FK (namn, `DELETE_RULE`) i
+    `information_schema` mellan databaserna. Visar också att varje tabell har `created`, och `modified` bara där
+    [beslut 77] anger, och att Flyways skript går att köra en gång till utan att schemat ändras ([§4.4]).
+  - `CascadeTest`: I båda databaserna raderar `DELETE FROM customer` `customer_address`, `engagement`,
+    `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `note`, `note_history`, `note_participant`,
+    `note_attachment`, `note_attachment_data`, `customer_asserted_protection`, `customer_label` och profilens tabeller
+    (`enterprise_*`). `technical_log`, `source_object`, `search_index_queue`, `registry_person`, `contact_setting`,
+    `sni_classification`, `label` och personens kontaktrader hos andra kunder (`party_id`) lämnas orörda.
+    `DELETE FROM label` raderar etikettens rader i `customer_label` men ingen kund. Varje fall rullas tillbaka.
 - **`OpenApiSpecificationIT`**: `openapi.yaml` stämmer med koden.
 - **Sök (enhet)**: `CustomerDocumentBinder`: deduplicering, gruppering per namespace, att en skyddad kund
   indexeras med alla fält, telefonnormalisering, taket på 500 värden med kundens egna värden först, etiketter,
@@ -87,4 +93,5 @@ i PR:en mot driftkonfigurationen.
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
 [§6.1]: 06-rest-api.md#61-endpoints
 [§12]: 12-drift.md
+[§4.4]: 04-datamodell.md#44-flyway
 

@@ -62,9 +62,8 @@ Del av [arkitekturen för party-overview](README.md).
   Grundladdningen körs utanför kontorstid, och tiden mäts i test först, med företagskunder. Casedata (cirka 5 000) tar
   några minuter.
 
-- Den nattliga skyddskontrollen belastar Citizen: antalet privatkunder och enskilda firmor plus antalet personer i
-  `registry_person`, delat med 100, anrop per natt. En person som både är kund och kontaktperson kontrolleras två
-  gånger.
+- Den nattliga skyddskontrollen belastar Citizen: antalet personer i `registry_person`, delat med 100, anrop per natt.
+  Varje person kontrolleras en gång, oavsett hur många kunder och kontaktrader som pekar på den ([beslut 90]).
 
   **Hantering:** `batch-size` är konfigurerbar. Belastningen stäms av med den som förvaltar Citizen.
 
@@ -104,10 +103,10 @@ Del av [arkitekturen för party-overview](README.md).
   publicerats, och de sparas för alltid men innehåller inga personuppgifter.
 
 - När Citizen eller LegalEntity inte svarar får nya kunder och kontaktpersoner `UNKNOWN` ([§5.3], [§5.4]). Den
-  nattliga kontrollen ersätter nivån för kunderna och för personerna i `registry_person`. En kontaktperson med
-  `ENTERPRISE` där det inte gick att avgöra om det är en enskild firma saknar `registry_party_id` och får
-  `UNVERIFIED`, som står kvar tills objektet ändras i källan ([beslut 48]). Via REST blir det i stället 503, eftersom
-  ingen källa skriver om en kontaktperson från REST.
+  nattliga kontrollen ersätter nivån i personernas rader i `registry_person`, och kundernas nivå räknas om. En
+  kontaktperson med `ENTERPRISE` där det inte gick att avgöra om det är en enskild firma saknar `registry_party_id` och
+  får `UNVERIFIED`, som står kvar tills objektet ändras i källan ([beslut 48]). Via REST blir det i stället 503,
+  eftersom ingen källa skriver om en kontaktperson från REST.
 
   **Hantering:** Varje sådant fel loggas på WARN med källan och antalet berörda kunder och kontaktpersoner ([§7.2]).
   En ny grundladdning av källan ger de kvarvarande kontaktraderna rätt nivå. README beskriver det.
@@ -205,7 +204,7 @@ Del av [arkitekturen för party-overview](README.md).
 
 - Index i Flyway och entiteter glider isär.
 
-  **Hantering:** `SchemaParityIT`.
+  **Hantering:** `SchemaParityTest`.
 
 - En kund som raderats väcks till liv av ett nytt engagemang.
 
@@ -476,4 +475,5 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 84]: 00-beslutslogg.md#beslut-84-byggr-integrator-publicerar-bara-ärendetyper-på-en-vitlista
 [beslut 86]: 00-beslutslogg.md#beslut-86-byggrs-sourcemodified-är-ärendets-datum
 [beslut 87]: 00-beslutslogg.md#beslut-87-byggr-integrators-outbox-avviker-från-111
+[beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 

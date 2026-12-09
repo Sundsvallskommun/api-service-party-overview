@@ -128,31 +128,32 @@ samma värden som kundens ([§5.4]). Nivån visar att uppgifterna inte får läm
   (`contact.party_id`).
 - `contact.registry_party_id` är den person vars skydd hämtas från folkbokföringen: kontaktpersonen själv för en
   person, och ägaren för en enskild firma. En kontaktperson med `ENTERPRISE` som inte finns som kund kontrolleras som en
-  ny företagskund ([§5.4]). En `ENTERPRISE`-kontaktperson som finns som kund i radens kommun, med känd status, slås
-  inte upp mot LegalEntity. Raden får kundens `registry_party_id`, eller `fallback_protection = NONE` när kunden är ett
-  företag som inte är en enskild firma. Har kunden okänd status slås kontaktpersonen upp som en ny företagskund.
+  ny företagskund ([§5.4]). En `ENTERPRISE`-kontaktperson som finns som kund i radens kommun, utan
+  `registry_party_unknown`, slås inte upp mot LegalEntity. Raden får kundens `registry_party_id`, eller
+  `fallback_protection = NONE` när kunden är ett företag som inte är en enskild firma. Har kunden
+  `registry_party_unknown` slås kontaktpersonen upp som en ny företagskund.
 - En kontaktperson utan `registry_party_id` får en fast nivå i `fallback_protection`: `NONE` för ett företag som inte
   är en enskild firma, och `UNVERIFIED` när skyddet inte går att kontrollera. Det gäller när kontaktpersonen saknar både
   partyId och legalId, eller när det inte gick att avgöra om ett företag är en enskild firma. `UNVERIFIED` ersätts
   aldrig av den nattliga kontrollen, bara när källan skriver om raden ([beslut 48]).
 - Partens `protection` i meddelandet sparas som `party_protection`.
-- Folkbokföringens status lagras en gång per person, i `registry_person`, med nivån, Citizens värden och `checked`.
-  Varje `registry_party_id` på en kontaktrad har en rad där. Raden skapas med `UNKNOWN` när Citizen inte svarar eller
-  saknar post. Ett svar skrivs bara om dess anrop startade senare än det sparade, som för kunden ([§5.4]).
+- Folkbokföringens status lagras en gång per person, i `registry_person`, med nivån, Citizens värden och `checked`,
+  också för kunderna ([beslut 90]). Varje `registry_party_id` på en kund eller en kontaktrad har en rad där. Raden
+  skapas med `UNKNOWN` när Citizen inte svarar eller saknar post. Ett svar skrivs bara om dess anrop startade senare än
+  det sparade ([§5.4]).
 - Kontaktraderna från källorna och LegalEntity ersätts som helhet och uppdateras aldrig. Skyddsnivån räknas fram när
   en kontaktrad läses, också för en kontaktperson från REST, som den högsta av
   `party_protection` och:
   - kundens `protection_level`, om `party_id` är kund i radens kommun
   - personens rad i `registry_person`, om raden har `registry_party_id`. Saknas personens rad räknas nivån som
-    `UNKNOWN`. Är `party_id` kund i radens kommun räknas `UNKNOWN` från personens rad inte, så att kundens kända nivå
-    gäller medan Citizen inte svarar.
+    `UNKNOWN`.
   - `fallback_protection`, men bara när inget av de två ovan finns
 
-  Citizens värden tas från kundraden eller personens rad, från den som har högst nivå och vid lika nivå från den som
-  kontrollerades senast ([beslut 52]).
+  Citizens värden tas från personens rad ([beslut 52]).
 
 - `registry_person` hålls aktuell av meddelandeflödet, den nattliga kontrollen och ändringskön ([§5.4], [§5.5]). En ny
-  nivå syns därför direkt på personens alla kontaktrader, i alla kommuner, utan att någon kontaktrad skrivs om.
+  nivå syns därför direkt på personens alla kontaktrader, i alla kommuner, utan att någon kontaktrad skrivs om. De
+  kunder som pekar på personen får sin nivå omräknad när raden skrivs ([§5.4]).
 
 - Partens kontaktrader från källornas objekt hos andra kunder i kommunen raderas när parten raderas, på vilket av sätten
   i [§3.6] som helst. Partens kontaktpersoner från REST och rader som funktionär ([§5.5]) raderas bara när parten
@@ -219,11 +220,11 @@ får lämnas ut utan prövning ([beslut 27]). Det gäller kunder och kontaktpers
 
 **Nivåer och källor.** Kundens effektiva nivå, `customer.protection_level`, är den högsta av:
 
-|                               Källa                                |              Kolumn              |                                        Uppdateras                                         |
-|--------------------------------------------------------------------|----------------------------------|-------------------------------------------------------------------------------------------|
-| Folkbokföringen via Citizen, för `PRIVATE` och för enskilda firmor | `customer.registry_protection`   | när kunden skapas, varje natt och när ändringskön säger att personen har ändrats ([§5.5]) |
-| `CUSTOMER`-meddelanden, en rad per källa                           | `asserted_protection.protection` | när ett `CUSTOMER UPDATE` tillämpas. Den högsta källans nivå gäller.                      |
-| Engagemangsmeddelanden                                             | `engagement.party_protection`    | när objektet uppdateras. Försvinner med engagemanget.                                     |
+|                               Källa                                |                                                       Kolumn                                                        |                                                     Uppdateras                                                      |
+|--------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| Folkbokföringen via Citizen, för `PRIVATE` och för enskilda firmor | `registry_person.protection` för kundens `registry_party_id`, och `UNKNOWN` när kunden har `registry_party_unknown` | när personens rad skrivs: när kunden skapas, varje natt och när ändringskön säger att personen har ändrats ([§5.5]) |
+| `CUSTOMER`-meddelanden, en rad per källa                           | `customer_asserted_protection.protection`                                                                           | när ett `CUSTOMER UPDATE` tillämpas. Den högsta källans nivå gäller.                                                |
+| Engagemangsmeddelanden                                             | `engagement.party_protection`                                                                                       | när objektet uppdateras. Försvinner med engagemanget.                                                               |
 
 Ordningen är `NONE` < `UNKNOWN` < `SECRECY_MARKING` < `PROTECTED_REGISTRATION`. Nivån räknas om i samma transaktion
 varje gång någon av källorna ändras. En ändrad nivå loggas som `PROTECTION_CHANGED` i den tekniska loggen. `UNKNOWN`
@@ -245,7 +246,8 @@ har aldrig den. Ordningen för kontaktpersoner är `NONE` < `UNVERIFIED` < `UNKN
   Kunden får sedan folkbokföringens skydd som en privatkund, också i den nattliga kontrollen.
 - Numret sparas aldrig, varken för en enskild firma eller för andra företag. Kunden identifieras med partyId:t. För en
   privatkund är `registry_party_id` kundens eget partyId. För andra företag är den null, liksom för ett företag där det
-  inte gick att avgöra om det är en enskild firma eller vem som äger den.
+  inte gick att avgöra om det är en enskild firma eller vem som äger den. Ett sådant företag har i stället
+  `registry_party_unknown`.
 
 **Citizen.** Citizen svarar för personer både i och utanför kommunen. Personer som är sekretessmarkerade eller har
 skyddad folkbokföring filtreras bort helt, om man inte frågar med `ShowClassified=true`.
@@ -258,12 +260,12 @@ skyddad folkbokföring filtreras bort helt, om man inte frågar med `ShowClassif
 
 party-overview frågar alltid med `ShowClassified=true` och tolkar svaret så här ([beslut 41]):
 
-|                           `protectedNR`                           | `classified` |  `registry_protection`   |
-|-------------------------------------------------------------------|--------------|--------------------------|
-| `J`                                                               | valfritt     | `PROTECTED_REGISTRATION` |
-| inte `J`                                                          | `J`          | `SECRECY_MARKING`        |
-| inte `J`                                                          | inte `J`     | `NONE`                   |
-| Citizen har ingen post (204), eller personen saknas i batchsvaret |              | `UNKNOWN`                |
+|                           `protectedNR`                           | `classified` | `registry_person.protection` |
+|-------------------------------------------------------------------|--------------|------------------------------|
+| `J`                                                               | valfritt     | `PROTECTED_REGISTRATION`     |
+| inte `J`                                                          | `J`          | `SECRECY_MARKING`            |
+| inte `J`                                                          | inte `J`     | `NONE`                       |
+| Citizen har ingen post (204), eller personen saknas i batchsvaret |              | `UNKNOWN`                    |
 
 Ingen post tolkas som okänd status och inte som `NONE`. Utan `ShowClassified=true`, eller med en behörighet som
 filtrerar i stället för att ge 401, saknas just de skyddade personerna i svaret. De ska då inte räknas som oskyddade. C3
@@ -273,8 +275,8 @@ Citizens dokumentation säger inte uttryckligen vilken flagga som betyder vad. T
 den verifieras mot testpersoner i C3. En felaktig tolkning skulle bara ändra vilken nivå som visas, eftersom
 hanteringen nedan är densamma för båda nivåerna.
 
-Värdena i `classified` och `protectedNR` sparas också som Citizen gav dem, i `registry_classified` och
-`registry_protected_nr`, och för kontaktpersoner i `registry_person` ([§5.3], [beslut 41]). Värdena trimmas, och ett
+Värdena i `classified` och `protectedNR` sparas också som Citizen gav dem, i personens rad i `registry_person`
+([§5.3], [beslut 41]). Värdena trimmas, och ett
 tomt värde blir null. Ett värde som är längre än kolumnen kortas, och det loggas på WARN med värdets längd. Båda är
 null när Citizen saknar post för personen. När Citizen inte svarar lämnas de orörda.
 
@@ -282,17 +284,18 @@ I övrigt hålls svaret från Citizen bara i minnet. Namn och folkbokföringsadr
 notering eller en kontaktperson från REST skapar en privatkund, och när den nattliga kontrollen fyller i dem ([§5.2]).
 Ingenting ur svaret loggas.
 
-**Okänd skyddsstatus (`UNKNOWN`).** En kund får `registry_protection = UNKNOWN` när
-folkbokföringens status inte går att få ([beslut 48]):
+**Okänd skyddsstatus (`UNKNOWN`).** Folkbokföringen ger kunden `UNKNOWN` när statusen inte går att få
+([beslut 48]):
 
 - Citizen svarar inte, svarar 5xx, 429 eller 408, eller har en öppen circuit breaker när ett meddelande skapar en
-  privatkund eller en enskild firma. Meddelandet tillämpas ändå ([beslut 48]).
+  privatkund eller en enskild firma vars person saknas i `registry_person` eller har `UNKNOWN`. Meddelandet tillämpas
+  ändå ([beslut 48]). En saknad rad skapas med `UNKNOWN`, och en befintlig rad lämnas orörd.
 - Citizen har ingen post för personen eller ägaren (se tabellen ovan).
 - Det går inte att avgöra om en ny företagskund är en enskild firma, eller vem som äger den: LegalEntity eller Citizen
   svarar inte, LegalEntity känner inte partyId:t, eller ägarens nummer finns inte i Citizen. Kunden har då inget
-  `registry_party_id`.
-- Kunden fanns när statusen kontrollerades, men hann raderas innan meddelandet eller noteringen skrevs. Ett företag har
-  då inget `registry_party_id`.
+  `registry_party_id`, men har `registry_party_unknown`.
+- Kunden fanns när statusen kontrollerades, men hann raderas innan meddelandet eller noteringen skrevs. Ett företag får
+  då `registry_party_unknown`. En privatkund får personens rad, som skapas med `UNKNOWN` om den saknas.
 
 När en notering eller en kontaktperson från REST skapar kunden blir svaret i stället 503 om Citizen eller LegalEntity
 inte svarar ([§7.2]).
@@ -300,10 +303,10 @@ inte svarar ([§7.2]).
 Så länge statusen är okänd gäller följande:
 
 - Uppgifterna sparas och indexeras som för andra nivåer.
-- Den nattliga kontrollen tar med kunden varje natt, utom ett företag under uppehållet efter 404 från LegalEntity
-  ([beslut 64]). Saknar kunden `registry_party_id` görs uppslaget av organisationsnumret
-  och ägaren om först. Är kunden inte en enskild firma blir `registry_protection` null. När Citizen svarar ersätts
-  `UNKNOWN` med folkbokföringens nivå.
+- Den nattliga kontrollen tar med personens rad varje natt. För en kund med `registry_party_unknown` görs uppslaget av
+  organisationsnumret och ägaren om varje natt, utom under uppehållet efter 404 från LegalEntity ([beslut 64]). Är
+  kunden inte en enskild firma sätts `registry_party_unknown` till falskt, och kunden har inget `registry_party_id`.
+  När Citizen svarar ersätts `UNKNOWN` med folkbokföringens nivå.
 - Frontend visar `UNKNOWN` som okänd skyddsstatus och hanterar kunden som skyddad.
 
 401 från Citizen ger inte `UNKNOWN`. Den betyder att behörigheten i Metakatalogen saknas, vilket är ett
@@ -329,11 +332,21 @@ inte är `NONE` betyder att uppgifterna inte får lämnas ut utan prövning, och
    skilja nivåerna åt, också `UNKNOWN`, och se till att uppgifterna inte lämnas ut utan prövning.
 4. Läsningar av skyddade kunder loggas inte särskilt ([beslut 35]).
 
-**Ordningen mellan svar.** Skyddet hämtas utanför transaktionen och skrivs under kundens lås, av meddelandeflödet, den
-nattliga kontrollen och ändringskön ([§5.5]). Ett äldre svar kan därför komma fram efter ett nyare. `registry_checked`
-är tidpunkten då anropet till Citizen startade, för det svar som gäller. Ett svar skrivs bara om dess anrop startade
-senare. Annars lämnas nivån och flaggorna orörda. När Citizen inte svarar ändras inte `registry_checked`, och för en ny
-kund är den då null.
+**Ordningen mellan svar.** Skyddet hämtas utanför transaktionen och skrivs i personens rad i `registry_person`, av
+meddelandeflödet, den nattliga kontrollen och ändringskön ([§3.3], [§5.5]). Ett äldre svar kan därför komma fram efter
+ett nyare. `checked` är tidpunkten då anropet till Citizen startade, för det svar som gäller. Ett svar skrivs bara om
+dess anrop startade senare. Annars lämnas nivån och flaggorna orörda. När Citizen inte svarar ändras inte `checked`, och
+för en ny rad är den då null.
+
+**Låsning när personens rad skrivs** ([beslut 90]). Kundens nivå lagras på kunden men beror på personens rad. Den som
+skriver ett svar i `registry_person` låser därför först, med `FOR UPDATE` i partyId-ordning, alla kunder som pekar på
+personerna (`idx_customer_registry_party_id`), och sedan personernas rader. I samma transaktion räknas kundernas nivå
+om. En ändrad nivå loggas som `PROTECTION_CHANGED`, och kunden markeras för omindexering ([§6.2]). Meddelandeflödet
+låser i samma ordning, kunderna före `registry_person` ([§3.3]). En kund som skapas samtidigt med samma
+`registry_party_id` blir antingen låst och omräknad av den som skriver svaret, eller läser personens rad efter svaret,
+eftersom raden är låst tills svaret är skrivet. En rad som skapas för en ny kund eller kontaktrad ändrar ingen annan
+kunds nivå och kräver inga fler lås, eftersom en kund som pekar på personen redan har en rad. Undantaget är en kund som
+skrevs medan rensningen raderade personens rad. Rensningen skapar då raden på nytt, med samma låsning (se nedan).
 
 **Nattlig kontroll.** `ProtectionRefreshScheduler` (`@Dept44Scheduled` med ShedLock) körs en gång per natt.
 
@@ -345,42 +358,48 @@ kund är den då null.
     kontrollen görs om efter låset, så att en kund som har hunnit få något av dem står kvar.
   - Raderingen är automatisk och följer reglerna i [§3.6]. Den loggas som `CUSTOMER_DELETED` med kanalen `SCHEDULER`.
 - Sedan hämtas tre slags kunder ([beslut 28]):
-  - kunder som har `registry_party_id` eller `registry_protection = UNKNOWN`, alltså privatkunder, enskilda firmor
-    och företag med okänd status, och vars `registry_checked` saknas eller är äldre än körningens start
+  - företag med `registry_party_unknown`, vars uppslag av organisationsnumret och ägaren görs om
   - företagskunder som saknar företagsprofil, och så länge ändringskön inte är konfigurerad även de vars natt för
     omhämtning det är. Den avgörs av kundens id: en hash av id:t modulo antalet dagar i
     `protection.profile-refresh-interval` (förval `P30D`) är lika med körningens dagnummer modulo samma tal. Profilen
     hämtas från LegalEntity ([§5.5], [beslut 59]). En profil som inte gick att hämta på sin natt hämtas nästa gång.
   - företagskunder vars `name_address_source_modified` är null, vars namn och adresser hämtas från LegalEntity
 - Kunderna gås igenom med keyset på `id` i batchar om `protection.batch-size` (förval 100), så att en batch som
-  misslyckas inte väljs igen i samma körning. Nästan alla kunder tas med varje natt, så urvalet går i primärnyckelns
-  ordning och har inget eget index.
-- För en kund utan `registry_party_id` görs först uppslaget av organisationsnumret och ägaren, som när kunden skapas.
-  Sedan hämtas skyddet med `POST /{municipalityId}/batch?ShowClassified=true`.
+  misslyckas inte väljs igen i samma körning. Urvalet går i primärnyckelns ordning utan eget index, så en körning läser
+  kundtabellen en gång.
+- För en kund med `registry_party_unknown` görs uppslaget av organisationsnumret och ägaren om, som när kunden skapas.
+  Hittas ägaren får kunden ägaren som `registry_party_id`, och ägarens rad i `registry_person` skapas med `UNKNOWN` om
+  den saknas. Genomgången av `registry_person` nedan hämtar ägarens status samma natt. Är kunden inte en enskild firma
+  sätts `registry_party_unknown` till falskt, och kunden har inget `registry_party_id`.
 - Svarar LegalEntity 404 sätts `legal_entity_not_found_checked` till tidpunkten då anropet startade, och ett svar med
   företaget sätter den till null. LegalEntity anropas sedan inte för kunden förrän
-  `protection.legal-entity-not-found-backoff` (förval `P7D`) har gått ([beslut 64]). Ett företag med `UNKNOWN` utan
-  `registry_party_id`, ett företag utan profil eller namn, och ett företag vars profil ska hämtas om, tas inte med under
-  tiden. En enskild firma med `registry_party_id` kontrolleras ändå mot Citizen, men profilen hämtas inte. 5xx, en
-  timeout eller en öppen circuit breaker ändrar inte `legal_entity_not_found_checked`.
+  `protection.legal-entity-not-found-backoff` (förval `P7D`) har gått ([beslut 64]). Ett företag med
+  `registry_party_unknown`, ett företag utan profil eller namn, och ett företag vars profil ska hämtas om, tas inte med
+  under tiden. En enskild firmas ägare kontrolleras ändå, eftersom ägarens rad i `registry_person` gås igenom som andra
+  personers, men profilen hämtas inte. 5xx, en timeout eller en öppen circuit breaker ändrar inte
+  `legal_entity_not_found_checked`.
 - Varje batch skrivs i en egen transaktion med READ COMMITTED ([§3.3]). Batchens kunder låses med `FOR UPDATE` i
-  partyId-ordning, som i meddelandeflödet. En kund som har hunnit raderas hoppas över och skapas inte på nytt. Nivån och
-  flaggorna skrivs, och nivån räknas om. De kunder vars nivå ändrades markeras för omindexering ([§6.2]). En batch som
-  faller på deadlock görs om ([§3.6]).
-- En privatkund vars `name_address_source_modified` är null får namn och folkbokföringsadress från svaret, med
-  `name_address_source_modified = now()` ([§5.2]). Det gäller t.ex. en kund som bara har skapats av meddelanden utan
-  namn, eller som skapades med `UNKNOWN` när en notering skapade den ([§7.2]). En företagskund vars
-  `name_address_source_modified` är null får på samma sätt namn, postadress och besöksadress från LegalEntitys svar,
-  mappade som i [§7.2]. En enskild firma får aldrig ägarens namn eller adress från Citizen, bara sina egna från
-  LegalEntity. Ifyllnaden loggas som `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
+  partyId-ordning, som i meddelandeflödet. En kund som har hunnit raderas hoppas över och skapas inte på nytt.
+  `registry_party_id`, `registry_party_unknown`, profilen och namnet skrivs, och nivån räknas om. De kunder vars nivå
+  ändrades markeras för omindexering ([§6.2]). En batch som faller på deadlock görs om ([§3.6]).
+- En företagskund vars `name_address_source_modified` är null får namn, postadress och besöksadress från LegalEntitys
+  svar, mappade som i [§7.2], med `name_address_source_modified = now()` ([§5.2]). En enskild firma får aldrig ägarens
+  namn eller adress från Citizen, bara sina egna från LegalEntity. Ifyllnaden loggas som `NAME_ADDRESS_FILLED`, och
+  kunden markeras för omindexering ([§8.1]).
 - Sedan gås `registry_person` igenom med keyset på `id`, i batchar om `protection.batch-size`. De rader vars `checked`
   saknas eller är äldre än körningens start tas med. Citizen anropas en gång per kommun i batchen, med radernas
-  `municipality_id`. Svaren skrivs med ordningsvakten, i en transaktion per batch. Svarar Citizen inte lämnas raderna
+  `municipality_id`. Svaren skrivs med ordningsvakten i en transaktion per batch, med låsningen ovan: först kunderna
+  som pekar på batchens personer, sedan personernas rader. Kundernas nivå räknas om. Svarar Citizen inte lämnas raderna
   orörda.
-- Sist raderas de rader i `registry_person` som ingen rad i `contact` pekar på, i batchar om
-  `protection.batch-size`. Därefter skapas en rad med `UNKNOWN` för varje `registry_party_id` på en
-  kontaktrad som saknar rad. Det händer när ett meddelande skrev kontaktraden samtidigt som raden rensades. Nästa natt
-  får raden folkbokföringens nivå.
+- En privatkund som pekar på en person i batchen, och vars `name_address_source_modified` är null, får namn och
+  folkbokföringsadress från svaret, med `name_address_source_modified = now()` ([§5.2]). Det gäller t.ex. en kund som
+  bara har skapats av meddelanden utan namn, eller som skapades med `UNKNOWN` när en notering skapade den ([§7.2]).
+  Ifyllnaden loggas som `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
+- Sist raderas de rader i `registry_person` som varken någon kund eller någon kontaktrad pekar på, i batchar om
+  `protection.batch-size`. Därefter skapas en rad med `UNKNOWN` för varje `registry_party_id` på en kund eller en
+  kontaktrad som saknar rad. Det händer när ett meddelande skrev kunden eller kontaktraden samtidigt som raden rensades.
+  Kunderna som pekar på personen låses innan raden skapas, som ovan, och deras nivå räknas om. Nästa natt får raden
+  folkbokföringens nivå.
 - Ändringskön startar samma kontroll direkt för en person som har ändrats ([§5.5]).
 
 ## 5.5 Företagsuppgifter
@@ -551,10 +570,12 @@ Ett meddelande om ett **företag** som är kund uppdaterar profilen:
 Ett meddelande om en **person** startar kontrollen av skyddad identitet direkt, i stället för nästa natt ([§5.4]):
 
 - Citizen `POST /{municipalityId}/batch?ShowClassified=true` anropas en gång för personen, utanför transaktionen.
-- Personen som kund, och varje enskild firma som personen äger, kontrolleras sedan som i den nattliga kontrollen, i en
-  transaktion per kund ([§5.4]). Nivån och flaggorna skrivs, och nivån räknas om.
-- Personens rad i `registry_person` skrivs med ordningsvakten, och den nya nivån gäller då för personens alla
-  kontaktrader ([§5.3]).
+- Svaret skrivs sedan i en transaktion, med ordningsvakten och låsningen i [§5.4]: först de kunder som pekar på
+  personen, alltså personen som kund i varje kommun och de enskilda firmor som personen äger, och sedan personens rad i
+  `registry_person`. Kundernas nivå räknas om, och den nya nivån gäller då också för personens alla kontaktrader
+  ([§5.3]).
+- En privatkund vars `name_address_source_modified` är null får namn och folkbokföringsadress från svaret, som i den
+  nattliga kontrollen.
 
 Meddelandet har ingen kommun, men både Citizen och LegalEntity tar en kommun i sökvägen. Anropet görs med kommunen för
 den första träffen i id-ordning, eftersom svaret är detsamma för alla kommuner.
@@ -692,4 +713,5 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [beslut 25a]: 00-beslutslogg.md#beslut-25a-ingen-databastrigger-för-raderingar-i-sökindexet
 [§5.7]: #57-etiketter
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
+[beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 
