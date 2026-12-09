@@ -8,7 +8,7 @@ Dokumentationen beskriver lösningen i party-overview och de ändringar som publ
 contract, Casedata, ContactSettings och byggr-integrator, som publicerar ByggR:s ärenden) behöver göra. All utveckling
 ska utgå från den. [§14] delar upp arbetet i uppgifter med acceptanskriterier som kan klistras in i Jira.
 
-**Status:** fastställd design, version 1.11 (2026-12-07). Det gemensamma meddelandeformatet definieras i ett
+**Status:** fastställd design, version 1.12 (2026-12-09). Det gemensamma meddelandeformatet definieras i ett
 AsyncAPI-dokument i party-overview ([§3.1]).
 
 ## Innehåll

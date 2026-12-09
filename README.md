@@ -174,6 +174,7 @@ new one required is a major change that every source already meets.
 - Maven
 - MariaDB
 - RabbitMQ
+- A container runtime for the tests, which start MariaDB with Testcontainers
 
 ### Run
 
@@ -186,16 +187,18 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 
 ## Configuration
 
-|                   Property                   |                                       Description                                       |
-|----------------------------------------------|-----------------------------------------------------------------------------------------|
-| `dept44.rabbitmq.enabled`                    | On in `application.yml`. `false` gives neither listeners nor a connection to the broker |
-| `integration.sources.<SOURCE>`               | The queue of each source. See below                                                     |
-| `spring.rabbitmq.*`                          | The broker and the service's AMQP user                                                  |
-| `spring.datasource.*`                        | The database                                                                            |
-| `spring.flyway.enabled`                      | Off in `application.yml`. `true` runs the migrations at startup                         |
-| `dept44.logback.pii-masking.enabled`         | On, with every category, as in [section 2][principer]                                   |
-| `spring.task.scheduling.pool.size`           | At least one thread per scheduled job                                                   |
-| `spring.datasource.hikari.maximum-pool-size` | Enough connections for every listener, the scheduled jobs and REST at the same time     |
+|                          Property                          |                                       Description                                       |
+|------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| `dept44.rabbitmq.enabled`                                  | On in `application.yml`. `false` gives neither listeners nor a connection to the broker |
+| `integration.sources.<SOURCE>`                             | The queue of each source. See below                                                     |
+| `spring.rabbitmq.*`                                        | The broker and the service's AMQP user                                                  |
+| `spring.datasource.*`                                      | The database                                                                            |
+| `spring.flyway.enabled`                                    | Off in `application.yml`. `true` runs the migrations at startup                         |
+| `spring.jpa.properties.hibernate.jdbc.time_zone`           | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends       |
+| `spring.jpa.properties.hibernate.timezone.default_storage` | `NORMALIZE`, as the entities, so that native statements store timestamps the same way   |
+| `dept44.logback.pii-masking.enabled`                       | On, with every category, as in [section 2][principer]                                   |
+| `spring.task.scheduling.pool.size`                         | At least one thread per scheduled job                                                   |
+| `spring.datasource.hikari.maximum-pool-size`               | Enough connections for every listener, the scheduled jobs and REST at the same time     |
 
 `integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
 underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
@@ -204,6 +207,22 @@ used for contact rows. Nor does it start if two sources have the same queue in a
 Boot lower-cases map keys that come from environment variables, so a source set that way stops startup.
 
 The other settings, and the reason for each value, are in [section 12][drift].
+
+## Database
+
+The Flyway migrations in `src/main/resources/db/migration` create the tables in [section 4.3][datamodell]. Every
+migration can run again, since each statement has `if not exists` or `if exists`, and `SchemaParityTest` runs them a
+second time to show that the schema stays the same.
+
+The entities give the schema too. A test with the `junit` profile writes it to `target/database/generated-schema.sql`,
+and `SchemaVerificationTest` fails until that file is copied to `src/test/resources/db/schema/schema.sql`.
+`SchemaParityTest` compares a database that Flyway migrates with one created from `schema.sql`: tables, columns,
+indexes and foreign keys. `CascadeTest` deletes a customer in both and shows that the foreign keys delete its rows and
+nothing else.
+
+Integration tests check their results through the service's GET endpoints, and the searches, which take the query in
+the body. They never check with SQL, but test data may be inserted and removed with SQL scripts. What only shows in the
+database is tested in JUnit tests, as above.
 
 ## RabbitMQ topology
 
@@ -234,6 +253,7 @@ This project is licensed under the [MIT License](LICENSE).
 Copyright (c) 2026 Sundsvalls kommun
 
 [principer]: docs/arkitektur/02-principer.md
+[datamodell]: docs/arkitektur/04-datamodell.md#43-tabellerna
 [drift]: docs/arkitektur/12-drift.md
 [topologi]: docs/arkitektur/03-meddelanden.md#32-topologi
 

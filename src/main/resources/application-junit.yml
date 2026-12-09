@@ -8,6 +8,9 @@ spring:
   jpa:
     properties:
       hibernate:
+        # The default ordering sorts a composite primary key's columns by size. With legacy, the keys of the collection
+        # tables and of the @EmbeddedId tables start with the owner's id, as in Flyway.
+        column_ordering_strategy: legacy
         format_sql: true
         hbm2ddl:
           schema-generation:

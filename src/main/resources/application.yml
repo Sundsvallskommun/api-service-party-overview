@@ -29,6 +29,11 @@ spring:
     enabled: false
   jpa:
     properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC # Timestamps are stored in UTC, since local time in Europe/Stockholm repeats an hour when summer time ends
+        timezone:
+          default_storage: NORMALIZE # As the entities, so that the parameters of native statements are stored the same way
       jakarta:
         persistence:
           schema-generation:

@@ -85,7 +85,10 @@ spring:
     properties:
       hibernate:
         jdbc:
+          time_zone: UTC         # tidsstämplarna lagras i UTC (beslut 91)
           batch_size: 50         # profilens arbetsställen skrivs i batchar
+        timezone:
+          default_storage: NORMALIZE  # som entiteterna, så att native satsers tidsparametrar lagras likadant (§4.2)
         order_inserts: true
         search:
           enabled: false         # true per miljö när OpenSearch finns

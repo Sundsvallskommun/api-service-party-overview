@@ -89,11 +89,13 @@ När en notering, eller en kontaktperson som läggs till via REST, skapar en kun
 3. Känner varken Citizen eller LegalEntity partyId:t blir svaret 404. Svarar Citizen eller LegalEntity inte, eller med
    5xx, blir svaret 503. I båda fallen skapas ingen notering. Ett tillfälligt fel blir aldrig 404.
 
-4. Anropen görs utanför transaktionen. Kunden skapas sedan med IODKU och låses ([§3.6]). Om ett meddelande hann skapa
-   kunden under tiden behålls dess uppgifter, men skyddsnivån räknas om. Om kunden fanns men hann raderas under tiden
-   skapas den med `UNKNOWN`, eftersom Citizen aldrig tillfrågades om skyddet. Ett företag får då inget
-   `registry_party_id`, och den nattliga kontrollen gör uppslaget ([§5.4]). En privatkund får då namn och
-   folkbokföringsadress av den nattliga kontrollen.
+4. Anropen görs utanför transaktionen. Kunden låses sedan med `FOR UPDATE`, eller skapas med `saveAndFlush` om den
+   saknas ([§3.6], [beslut 92]), tillsammans med de andra kunder som pekar på samma person i `registry_person`, i
+   partyId-ordning. Svaret från Citizen skrivs i personens rad med ordningsvakten, och kundernas nivå räknas om
+   ([§5.4]). Om ett meddelande hann skapa kunden under tiden behålls dess uppgifter, men skyddsnivån räknas om. Om
+   kunden fanns men hann raderas under tiden skapas den utan svar från Citizen. En privatkund får då personens rad, som
+   skapas med `UNKNOWN` om den saknas, och namn och folkbokföringsadress av den nattliga kontrollen. Ett företag får
+   `registry_party_unknown`, och den nattliga kontrollen gör uppslaget ([§5.4]).
 
 Fel från Citizen hanteras olika beroende på var anropet görs:
 
@@ -146,4 +148,5 @@ Förebilder:
 [§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter
 [§6.1]: 06-rest-api.md#61-endpoints
 [§13.1]: 13-risker-och-oppna-fragor.md#131-öppna-frågor
+[beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 
