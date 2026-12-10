@@ -41,7 +41,7 @@ class LegalEntityMapperTest {
 
 		assertThat(result.partyId()).isEqualTo(SCA_PARTY_ID);
 		assertThat(result.organizationNumber()).isEqualTo(SCA_ORGANIZATION_NUMBER);
-		assertThat(result.isSoleTrader()).isFalse();
+		assertThat(result.kind()).isEqualTo(LegalEntity.Kind.COMPANY);
 		assertThat(result.name()).isEqualTo("SCA Forest Products Aktiebolag");
 		assertThat(result.addresses()).containsExactly(
 			address(POSTAL_ADDRESS, null, null, "85188", "SUNDSVALL", null),
@@ -211,7 +211,6 @@ class LegalEntityMapperTest {
 
 		assertThat(officer.toString()).doesNotContain("191212121212").contains("Tolvansson, Tolvan", "Styrelseledamot", "PERSONAL_IDENTITY_NUMBER");
 		assertThat(soleTrader.toString()).doesNotContain("191212121212").contains(SCA_PARTY_ID, "Tolvans firma");
-		assertThat(soleTrader.isSoleTrader()).isTrue();
 	}
 
 	private static LegalEntity map(final LegalEntity2 answer) {

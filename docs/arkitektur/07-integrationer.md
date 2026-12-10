@@ -102,7 +102,9 @@ När en notering, eller en kontaktperson som läggs till via REST, skapar en kun
    adresser i `workplaces[]` mappas på samma sätt ([§5.5]).
 
    Är `organizationNumber` i svaret ett personnummer (en enskild firma), får kunden ägarens skydd från folkbokföringen
-   som i [§5.4]. Namn, adresser och profil sparas oavsett skydd ([§5.5]).
+   som i [§5.4]. Saknas numret, eller har det fel format eller kontrollsiffra, går det inte att avgöra om företaget
+   är en enskild firma, och kunden får `registry_party_unknown` ([§5.4]). Namn, adresser och profil sparas oavsett
+   skydd ([§5.5]).
 
 3. Känner varken Citizen eller LegalEntity partyId:t blir svaret 404. Svarar Citizen eller LegalEntity inte, eller med
    5xx, blir svaret 503. I båda fallen skapas ingen notering. Ett tillfälligt fel blir aldrig 404.

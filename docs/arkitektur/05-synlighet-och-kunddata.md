@@ -294,8 +294,9 @@ Ingenting ur svaret loggas.
   ändå ([beslut 48]). En saknad rad skapas med `UNKNOWN`, och en befintlig rad lämnas orörd.
 - Citizen har ingen post för personen eller ägaren (se tabellen ovan).
 - Det går inte att avgöra om en ny företagskund är en enskild firma, eller vem som äger den: LegalEntity eller Citizen
-  svarar inte, LegalEntity känner inte partyId:t, eller ägarens nummer finns inte i Citizen. Kunden har då inget
-  `registry_party_id`, men har `registry_party_unknown`.
+  svarar inte, LegalEntity känner inte partyId:t, ägarens nummer finns inte i Citizen, eller organisationsnumret, när
+  det inte finns i meddelandet, saknas i LegalEntitys svar eller har fel format eller kontrollsiffra. Kunden har då
+  inget `registry_party_id`, men har `registry_party_unknown`.
 - Kunden fanns när statusen kontrollerades, men hann raderas innan meddelandet eller noteringen skrevs. Ett företag får
   då `registry_party_unknown`. En privatkund får personens rad, som skapas med `UNKNOWN` om den saknas.
 
@@ -312,7 +313,10 @@ Så länge statusen är okänd gäller följande:
 - Frontend visar `UNKNOWN` som okänd skyddsstatus och hanterar kunden som skyddad.
 
 401 från Citizen ger inte `UNKNOWN`. Den betyder att behörigheten i Metakatalogen saknas, vilket är ett
-konfigurationsfel. Meddelandet dead-letteras så att larmet går ([§7.2]).
+konfigurationsfel. Meddelandet dead-letteras så att larmet går ([§7.2]). Undantaget är när 401:orna har öppnat
+circuit breakern för Citizen ([§12]). Då når anropen inte Citizen utan ger `CallNotPermittedException`, och
+skyddsstatusen blir `UNKNOWN` som när Citizen inte svarar, tills circuit breakern släpper igenom ett anrop igen. De
+första meddelandena har då redan dead-letterats, så larmet har gått.
 
 **Dokumentation.** README, javadoc för enumen `ProtectionLevel` och OpenAPI-specens beskrivning av `protectionLevel`
 beskriver alla fem värden. För `UNKNOWN` står när värdet uppstår, att kunden ska hanteras som skyddad och att den
@@ -726,4 +730,5 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
+[§12]: 12-drift.md
 

@@ -138,8 +138,10 @@ resilience4j:
 - Circuit breakern för Citizen och LegalEntity räknar inte `ClientProblem` (4xx) som fel. Annars skulle en serie 400
   från LegalEntity, som betyder att numret inte finns, öppna den, och varje uppslag skulle bli ett avbrott ([§7.1]).
   En 401 som kommer igen efter ett nytt försök med ny token, och en token-endpoint som vägrar ge en token, räknas
-  däremot, eftersom felet då gäller alla anrop. Instanserna heter som klienternas `CLIENT_ID`. dept44:s förval gäller
-  i övrigt: circuit breakern öppnas när minst hälften av de tio senaste anropen, och minst fem, har misslyckats.
+  däremot, eftersom felet då gäller alla anrop. När circuit breakern har öppnats av dem ger anropen
+  `CallNotPermittedException` i stället för `ClientProblem`: ett uppslag av partyId blir ett avbrott, och Citizens
+  skyddsstatus blir `UNKNOWN` ([§3.7], [§5.4]). Instanserna heter som klienternas `CLIENT_ID`. dept44:s förval gäller i
+  övrigt: circuit breakern öppnas när minst hälften av de tio senaste anropen, och minst fem, har misslyckats.
 - Varje integration behöver OAuth2-klient, URL och sealed secrets per miljö. T4 sätter upp dem ([§13.2]).
 - `logbook.excluded.paths` bygger undantaget för Citizen och LegalEntity på deras URL:er. Ett mönster som inte börjar
   med `/` jämförs med hela URL:en, så undantaget gäller bara anropen till dem och inte tjänstens egna endpoints.
@@ -231,4 +233,6 @@ resilience4j:
 [§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
 [beslut 89]: 00-beslutslogg.md#beslut-89-byggr-integrators-sync-tar-fram-aktiviteter-som-det-schemalagda-jobbet
 [beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
+[§3.7]: 03-meddelanden.md#37-felhantering
+[§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
 
