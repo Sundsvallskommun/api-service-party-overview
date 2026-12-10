@@ -399,7 +399,8 @@ ingen FK, eftersom statusen gäller personen i alla kommuner. En rad som saknas 
 | `checked`             | datetime(6) | ja     | När anropet till Citizen startade, för det svar som gäller. null när Citizen inte har svarat. Ett svar skrivs bara om anropet startade senare ([§5.4]).                                          |
 | `created`, `modified` | datetime(6) | nej/ja |                                                                                                                                                                                                  |
 
-Index: `uq_registry_person_party_id`.
+Index: `uq_registry_person_party_id` och `idx_registry_person_checked_created (checked, created)`, som hittar personer
+som inte har kontrollerats i tid ([§12.3]). C10 lägger till det andra.
 
 **`contact_setting`**: kontaktinställningar från ContactSettings, en rad per kommun och partyId ([§5.6], [beslut 71]).
 Tabellen har ingen FK, eftersom raden finns också när personen inte är kund.
@@ -647,4 +648,5 @@ Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Rela
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 91]: 00-beslutslogg.md#beslut-91-tidsstämplar-lagras-i-utc
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 

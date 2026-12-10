@@ -1485,7 +1485,29 @@ oklassade rollen larmar, och ett allvarligare fel larmar också. Tjänsten funge
 väntar, och dept44 använder `RESTRICTED` för sådant som behöver ses över, t.ex. ett schemalagt jobb som har misslyckats.
 Nackdelen är att det som också ger `RESTRICTED` inte larmar för sig medan en roll är oklassad: en ny oklassad roll, ett
 misslyckat jobb eller en öppen circuit breaker. Det syns i `/actuator/health`, och det accepteras, eftersom `DOWN`
-skulle dölja både det och de allvarligare felen.
+skulle dölja både det och de allvarligare felen. Den nattliga kontrollen av skyddad identitet har ett eget larm, som ger
+`DOWN` ([beslut 97]).
+
+## Beslut 97: Den nattliga kontrollen har ett eget larm
+
+`ProtectionRefreshHealthIndicator` är `DOWN` när någon person i `registry_person` inte har kontrollerats mot
+folkbokföringen inom `protection.unhealthy-after`, 30 timmar som förval ([§12.3]).
+
+**Valdes bort:**
+
+- Att lita på den status som dept44 ger det schemalagda jobbet.
+- Att jobbet kastar ett undantag i slutet om någon batch har misslyckats.
+- `RESTRICTED`, som för oklassade partsroller ([beslut 96]).
+
+**Skäl:** Den som får skyddad identitet visas som oskyddad tills kontrollen har körts, så det måste märkas om den inte
+fungerar. dept44 ger jobbet `RESTRICTED` bara när det kastar ett undantag eller tar för lång tid. En batch som
+misslyckas loggas, och resten körs vidare ([§7.2]), så jobbet skulle se friskt ut också när alla batchar faller, t.ex.
+för att behörigheten till Citizen saknas. Ett undantag i slutet av jobbet skulle visa det, men inte att jobbet aldrig
+startar. Statusen finns dessutom bara i minnet i den pod som körde jobbet. Åldern på den senaste kontrollen visar alla
+de felen, och också en enskild batch som faller natt efter natt. Det är ett fel som ska åtgärdas, inte något som väntar
+på ett beslut, så indikatorn är `DOWN` och larmar också medan en partsroll är oklassad. Ett företag där det inte gick
+att avgöra vem som äger det har ingen person att kontrollera och omfattas inte. Det har `UNKNOWN` och hanteras som
+skyddat ([§5.4]).
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
@@ -1566,4 +1588,6 @@ skulle dölja både det och de allvarligare felen.
 [beslut 31]: #beslut-31-dead-letter-köer-utan-ttl-med-larm
 [beslut 96]: #beslut-96-en-oklassad-partsroll-ger-restricted
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
+[beslut 97]: #beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 

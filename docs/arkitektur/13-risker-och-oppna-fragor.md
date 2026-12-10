@@ -89,10 +89,11 @@ Del av [arkitekturen för party-overview](README.md).
   ändringskön säger att personen har ändrats, eller vid nästa nattliga kontroll. Fram till dess visas den gamla nivån.
 
   **Hantering:** Med ändringskön är fönstret några minuter, och utan den högst ett dygn, eftersom kontrollen tar med
-  alla privatkunder, enskilda firmor och kontaktpersoner varje natt ([§5.4], [§5.5]). Ingen publicerare skickar i dag
-  `protection`, så skyddet kommer bara från folkbokföringen ([§11.1]). En kund som skapas medan personens rad skrivs kan
-  få den gamla nivån till nästa natt, också med ändringskön, eftersom bara de kunder som redan finns låses. Kontrollen
-  räknar om nivån för alla kunder som pekar på personen ([§5.4]).
+  alla privatkunder, enskilda firmor och kontaktpersoner varje natt ([§5.4], [§5.5]). Uteblir kontrollen av en person
+  larmar `ProtectionRefreshHealthIndicator` ([§12.3]). Ingen publicerare skickar i dag `protection`, så skyddet kommer
+  bara från folkbokföringen ([§11.1]). En kund som skapas medan personens rad skrivs kan få den gamla nivån till nästa
+  natt, också med ändringskön, eftersom bara de kunder som redan finns låses. Kontrollen räknar om nivån för alla kunder
+  som pekar på personen ([§5.4]).
 
 - När opt-in stängs av för ett namespace i SM eller Casedata, eller en asset-typ tas bort från party-assets vitlista,
   ligger engagemangen kvar i party-overview.
@@ -479,4 +480,5 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 86]: 00-beslutslogg.md#beslut-86-byggrs-sourcemodified-är-ärendets-datum
 [beslut 87]: 00-beslutslogg.md#beslut-87-byggr-integrators-outbox-avviker-från-111
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 

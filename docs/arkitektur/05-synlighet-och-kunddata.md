@@ -412,6 +412,7 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   t.ex. en kund som bara har skapats av meddelanden utan namn, eller som skapades med `UNKNOWN` när en notering skapade
   den ([§7.2]). Ifyllnaden loggas som `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
 - Ändringskön startar samma kontroll direkt för en person som har ändrats ([§5.5]).
+- En person som inte har kontrollerats i tid larmar, oavsett varför kontrollen uteblev ([§12.3], [beslut 97]).
 
 ## 5.5 Företagsuppgifter
 
@@ -731,4 +732,6 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
 [§12]: 12-drift.md
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 

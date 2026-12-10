@@ -665,6 +665,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Passet över `registry_person`, med keyset på `id`: Citizen batch, låsningen av de kunder som pekar på personerna,
   omräkning av deras nivå, också när svaret inte ändrar raden, och ifyllnaden av namn och adress för privatkunder som
   saknar dem ([§5.4], [beslut 90]).
+- `ProtectionRefreshHealthIndicator` ([§12.3], [beslut 97]) och indexet `idx_registry_person_checked_created`, i en ny
+  migrering och i entiteten ([§4.3], [§4.4]).
 
 **Acceptans:**
 
@@ -738,6 +740,16 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Citizens värden som är längre än kolumnen kortas och loggas på WARN med längden, utan att batchen faller ([§5.4]).
 - En batch som faller på deadlock görs om med `DeadlockRetry` från C2.
 - En batch där Citizen svarar 5xx lämnar personernas `checked` och kundernas nivå orörda, och övriga batchar körs ändå.
+- `ProtectionRefreshHealthIndicator` är `UP` när alla personer har kontrollerats inom `protection.unhealthy-after` och
+  `DOWN` när någon inte har det, med antalet i detaljerna men utan partyId. En person utan `checked` räknas från
+  `created`. Testet har en person på var sida om gränsen av båda slagen. En person som Citizen saknar post för räknas
+  som kontrollerad. Indikatorn ingår inte i grupperna `liveness` och `readiness` ([§12.3]).
+- När Citizen svarar 401 eller 5xx på alla batchar ändras inte `checked`, och indikatorn blir `DOWN` när gränsen har
+  passerats, också när en partsroll är oklassad. Tjänstens samlade status är då `DOWN`. När en senare körning lyckas
+  blir indikatorn `UP`.
+- `EXPLAIN` i ett repository-test visar att indikatorns fråga använder `idx_registry_person_checked_created`.
+- Med jobbets cron-uttryck i `application.yml` och tidszonen Europe/Stockholm går det högst 25 timmar mellan två
+  starter, också nätterna då sommartiden börjar och slutar ([§12.3]). Enhetstest.
 - ShedLock förhindrar att två körningar pågår samtidigt.
 - Ett test med fler kunder än `batch-size` visar att alla behandlas.
 - Batchens kunder låses i partyId-ordning, och transaktionen körs med READ COMMITTED.
@@ -1798,4 +1810,6 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
 [beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
 [beslut 95]: 00-beslutslogg.md#beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 

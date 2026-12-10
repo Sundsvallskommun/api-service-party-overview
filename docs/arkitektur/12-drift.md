@@ -43,6 +43,7 @@ protection:
   batch-size: 100
   legal-entity-not-found-backoff: P7D # uppehåll efter 404 från LegalEntity i den nattliga kontrollen (§5.4)
   profile-refresh-interval: P30D # hela dagar. Varje profil hämtas om en gång per intervall utan ändringskö (beslut 59)
+  unhealthy-after: PT30H         # larm när en person inte har kontrollerats på så länge (§12.3)
 search:
   timeout: PT5S
   relay:
@@ -52,7 +53,7 @@ search:
     lock-at-most-for: PT5M       # förlängs av KeepAliveLockProvider medan ombyggnaden pågår
 scheduler:
   protection-refresh:
-    cron: "0 0 2 * * *"
+    cron: "0 0 1 * * *"          # inte 02:00, som saknas natten då sommartiden börjar (§12.3)
     shedlock-lock-at-most-for: PT3H
     maximum-execution-time: PT3H # förvalet i @Dept44Scheduled är PT2M
   technical-log-retention:
@@ -220,6 +221,24 @@ resilience4j:
   roller som `UNCLASSIFIED` igen. När källan är borttagen ger `PUT` 400, och en oklassad roll som ligger kvar håller
   indikatorn på `RESTRICTED`.
 
+## 12.3 Larm för den nattliga kontrollen
+
+- `ProtectionRefreshHealthIndicator` räknar de personer i `registry_person` som inte har kontrollerats inom
+  `protection.unhealthy-after` ([§5.4], [beslut 97]). Tiden räknas från `checked`, och från `created` för en person som
+  aldrig har kontrollerats.
+- Indikatorn är `DOWN` så länge någon sådan person finns, med antalet i detaljerna men utan partyId. Spring Boot Admin
+  notifierar då till Slack, som för dead letters ([§12.1]), också när en oklassad partsroll redan har gjort tjänsten
+  `RESTRICTED` ([§12.2]).
+- Förvalet är 30 timmar. Jobbet startar 01:00 och får hålla på i tre timmar, så det går högst 28 timmar mellan två
+  kontroller av samma person, också natten då sommartiden slutar. En natt som uteblir larmar samma förmiddag. Ändras
+  jobbets tider ändras gränsen med dem.
+- Jobbet startar inte mellan 02:00 och 03:00. Den timmen saknas natten då sommartiden börjar, och Spring hoppar då över
+  körningen. Det skulle gå 47 timmar till nästa, och larmet skulle gå varje vår. Natten då sommartiden slutar skulle
+  jobbet köras två gånger.
+- Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
+- Den blir `UP` när alla personer har kontrollerats igen, normalt natten efter att felet har åtgärdats. README beskriver
+  vad som ska kontrolleras: loggen från jobbet, att Citizen svarar och behörigheten i Metakatalogen ([§7.2]).
+
 [§9]: 09-kodstruktur.md
 [§13.2]: 13-risker-och-oppna-fragor.md#132-förutsättningar-före-driftsättning
 [beslut 33]: 00-beslutslogg.md#beslut-33-partsrollerna-sätts-via-rest-vid-driftsättning
@@ -241,4 +260,7 @@ resilience4j:
 [§3.7]: 03-meddelanden.md#37-felhantering
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
 [beslut 96]: 00-beslutslogg.md#beslut-96-en-oklassad-partsroll-ger-restricted
+[beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
+[§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
+[§7.2]: 07-integrationer.md#72-citizen-och-legalentity
 
