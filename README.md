@@ -244,6 +244,7 @@ These are checked against Citizen and LegalEntity in the test environment, with 
 |----------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------|
 | Without the permission in Metakatalogen, Citizen answers 401 and not a filtered answer                                                                               | Not checked yet |
 | `guid/batch` gives `personId` for persons with protected personal data                                                                                               | Not checked yet |
+| `guid/batch` gives back each `personNumber` with 12 digits, as it was sent, which the mapping to partyIds requires                                                   | Not checked yet |
 | Citizen answers 5xx on the whole `guid/batch` call, not per element, when the failure is temporary                                                                   | Not checked yet |
 | The version of LegalEntity that has `…/{organizationNumber}/guid`                                                                                                    | Not checked yet |
 | The format in which LegalEntity gives a sole trader's organization number, and what `…/guid` takes                                                                   | Not checked yet |
