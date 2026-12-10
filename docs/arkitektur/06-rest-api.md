@@ -124,8 +124,8 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
   fält, som `name` och `body`, kan inte tömmas, och en tom sträng ger 400.
 - `PUT` på partsrollerna ger 400 för en post utan `role` ([beslut 95]) och när samma roll står två gånger med samma
   namespace, också när rollerna eller namespacena bara skiljer sig i skiftläge ([§5.3]).
-- `DELETE` på kund, den tekniska loggen, partsrollerna och en etikett gäller hela kommunen. De finns i samma interna
-  API som resten ([beslut 30]).
+- `DELETE` på kund, den tekniska loggen och en etikett, och `PUT` på partsrollerna, gäller hela kommunen. De finns i
+  samma interna API som resten ([beslut 30]).
 - Tillåtna sorteringsfält är `sourceModified` och `sourceCreated` för engagemang, `occurred` för historik, `created` och
   `modified` för noteringar, `name`, `created` och `modified` för kontaktpersoner, `name` och `created` för etiketter
   och `created` för den tekniska loggen. Ett annat fält ger 400. Arbetsställena har en fast ordning: huvudarbetsstället

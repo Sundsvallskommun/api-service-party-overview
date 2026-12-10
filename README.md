@@ -314,6 +314,9 @@ a message, so read the roles right before you replace them.
 An object with the role is updated at its next change in the source, or when the source publishes all its objects again.
 The activities in the messages that came before the role was classified are not recovered.
 
+The roles of a new source are set after its row in `integration.sources` is deployed, since `PUT` gives 400 for it until
+then, but before the source starts to publish.
+
 Before a source is removed from `integration.sources`, stop its publishing and wait until its queue is empty. Then send
 an empty list with `PUT` in every municipality where the source has roles. A message that is handled after that saves
 its roles as `UNCLASSIFIED` again. Once the source is removed, `PUT` gives 400 for it, and an unclassified role that is

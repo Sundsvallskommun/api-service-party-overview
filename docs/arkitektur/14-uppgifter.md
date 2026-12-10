@@ -339,6 +339,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   - En klassning för objektets namespace går före samma roll utan namespace, och en klassning utan namespace gäller i
     alla namespaces. `Applicant` matchar `APPLICANT`, och namespacet `my_ns` matchar `MY_NS`. En rad med `UNCLASSIFIED`
     räknas som att rollen saknas.
+  - Rollerna trimmas före klassningen. ` Applicant ` matchar `APPLICANT`, en blank roll klassas som den tomma rollen,
+    och en roll som saknas sparas trimmad.
   - En part utan roller klassas med den tomma rollen `""`. Utan en sådan rad hanteras den som en roll som saknas.
   - En kund som redan har ett engagemang i objektet, och nu bara har roller som saknas i `party_role` eller inga
     roller alls, behåller engagemanget och dess historik oförändrade. Med rollen klassad som `IGNORED` tas engagemanget
@@ -747,7 +749,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - När Citizen svarar 401 eller 5xx på alla batchar ändras inte `checked`, och indikatorn blir `DOWN` när gränsen har
   passerats, också när en partsroll är oklassad. Tjänstens samlade status är då `DOWN`. När en senare körning lyckas
   blir indikatorn `UP`.
-- `EXPLAIN` i ett repository-test visar att indikatorns fråga använder `idx_registry_person_checked_created`.
+- `EXPLAIN` i ett repository-test visar att indikatorns fråga gör en range-läsning på
+  `idx_registry_person_checked_created`.
 - Med jobbets cron-uttryck i `application.yml` och tidszonen Europe/Stockholm går det högst 25 timmar mellan två
   starter, också nätterna då sommartiden börjar och slutar ([§12.3]). Enhetstest.
 - ShedLock förhindrar att två körningar pågår samtidigt.

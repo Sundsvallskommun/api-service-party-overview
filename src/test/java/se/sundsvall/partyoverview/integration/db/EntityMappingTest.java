@@ -300,6 +300,14 @@ class EntityMappingTest {
 	}
 
 	@Test
+	void partyRoleIsUniqueRegardlessOfCaseInNamespace() {
+		entityManager.persist(partyRole("NS1", "APPLICANT"));
+		entityManager.persist(partyRole("ns1", "APPLICANT"));
+
+		assertThatThrownBy(entityManager::flush).isInstanceOf(ConstraintViolationException.class);
+	}
+
+	@Test
 	void channelsThatDifferOnlyInCaseAreTwoChannels() {
 		final var channels = Set.of(
 			ChannelEmbeddable.create().withType(EMAIL).withValue("Anna@x.se"),

@@ -154,13 +154,14 @@ resilience4j:
   exchanges ligger i deras egen driftkonfiguration.
 - En ny källa kräver en rad under `integration.sources`, kön och dead letter-kön i driftkonfigurationen och, om den
   publicerar objekt med parter, partsroller via REST. Kön ska finnas innan raden driftsätts. Annars försöker lyssnaren
-  igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden. Källans namn har bara versaler A till Z,
-  siffror och understreck, börjar med en bokstav och har högst 64 tecken, som kolumnerna `source` ([§4.3]). Raden
-  sätts i YAML. Spring Boot gör om nycklarna i en map till gemener när de kommer från miljövariabler, så en källa som
-  sätts med en miljövariabel stoppar starten. En källa kan inte heta `LEGAL_ENTITY` eller `REST`, eftersom de namnen
-  används för funktionärerna och kontaktpersonerna från REST ([§4.3]). Två källor får inte heller ha samma kö, eftersom
-  källan slås upp från kön. Köer som bara skiljer sig i skiftläge är olika köer i RabbitMQ, men de stoppas också,
-  eftersom sådana namn bara förvirrar.
+  igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden. Rollerna sätts när raden är driftsatt men
+  innan källan börjar publicera. Före driftsättningen ger `PUT` 400 för källan, och efter den tillämpar lyssnaren
+  meddelandena direkt. Källans namn har bara versaler A till Z, siffror och understreck, börjar med en bokstav och har
+  högst 64 tecken, som kolumnerna `source` ([§4.3]). Raden sätts i YAML. Spring Boot gör om nycklarna i en map till
+  gemener när de kommer från miljövariabler, så en källa som sätts med en miljövariabel stoppar starten. En källa kan
+  inte heta `LEGAL_ENTITY` eller `REST`, eftersom de namnen används för funktionärerna och kontaktpersonerna från REST
+  ([§4.3]). Två källor får inte heller ha samma kö, eftersom källan slås upp från kön. Köer som bara skiljer sig i
+  skiftläge är olika köer i RabbitMQ, men de stoppas också, eftersom sådana namn bara förvirrar.
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
   `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
   `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund. Varje
@@ -229,9 +230,9 @@ resilience4j:
 - Indikatorn är `DOWN` så länge någon sådan person finns, med antalet i detaljerna men utan partyId. Spring Boot Admin
   notifierar då till Slack, som för dead letters ([§12.1]), också när en oklassad partsroll redan har gjort tjänsten
   `RESTRICTED` ([§12.2]).
-- Förvalet är 30 timmar. Jobbet startar 01:00 och får hålla på i tre timmar, så det går högst 28 timmar mellan två
-  kontroller av samma person, också natten då sommartiden slutar. En natt som uteblir larmar samma förmiddag. Ändras
-  jobbets tider ändras gränsen med dem.
+- Förvalet är 30 timmar. Jobbet startar 01:00 och ska vara klart inom tre timmar. Då går det högst 28 timmar mellan två
+  kontroller av samma person, också natten då sommartiden slutar. Ett jobb som tar längre tid avbryts inte, men ger
+  `RESTRICTED`. En natt som uteblir larmar samma förmiddag. Ändras jobbets tider ändras gränsen med dem.
 - Jobbet startar inte mellan 02:00 och 03:00. Den timmen saknas natten då sommartiden börjar, och Spring hoppar då över
   körningen. Det skulle gå 47 timmar till nästa, och larmet skulle gå varje vår. Natten då sommartiden slutar skulle
   jobbet köras två gånger.

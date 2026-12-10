@@ -135,8 +135,8 @@ Fel från Citizen hanteras olika beroende på var anropet görs:
   kontaktpersonen själv blir det däremot 503 när dess partyId, partytyp, om den är en enskild firma eller firmans ägare
   inte går att avgöra ([§5.3]).
 - *I uppslaget via REST:* 503 ([§6.1]).
-- *I den nattliga kontrollen:* en batch som misslyckas loggas, och dess kunder och personer tas med nästa natt. En
-  person som då inte har kontrollerats i tid larmar ([§12.3]).
+- *I den nattliga kontrollen:* en batch som misslyckas loggas, och dess kunder och personer tas med nästa natt. När
+  det är en batch med personer går larmet samma förmiddag ([§12.3]).
 - *401:* betyder att behörigheten i Metakatalogen saknas. Det är ett konfigurationsfel. I meddelandeflödet blir det en
   `ClientProblem`, och meddelandet dead-letteras så att larmet går ([§12.1]). README beskriver åtgärden: registrera
   behörigheten och flytta sedan tillbaka meddelandena.
