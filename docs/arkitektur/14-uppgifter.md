@@ -212,6 +212,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - En timeout mot LegalEntitys uppslag ger ett undantag vars meddelande och stacktrace saknar organisationsnumret, och
   startern klassar det som ett avbrott (`TransientFailures.isOutage`). Testet stubbar en fördröjning som är längre än
   read timeout.
+- Ett svar från LegalEntity som bryts av efter statusen är ett serverfel, som startern gör om men inte räknar som ett
+  avbrott (`TransientFailures.isTransient` men inte `isOutage`). Testet stubbar ett svar som bryts av ([§3.7]).
 - 429 och 408 görs om till ett avbrott när partyId slås upp. När skyddsstatus hämtas ger de samma resultat som när
   Citizen inte svarar ([§3.7]).
 - Inga legalId i några loggrader eller undantagsmeddelanden. Testet stubbar ett fel vars detail innehåller ett legalId
@@ -244,8 +246,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   tas inte med. LegalEntitys `postAddress` och `address` blir `POSTAL_ADDRESS` och `VISITING_ADDRESS` enligt [§7.2].
   En adress där alla fält är tomma tas inte med.
 
-- Företagsprofilen mappas enligt [§5.5]. Testet använder svaret för SCA Forest Products (organisationsnummer
-  5563793586) som stub och kontrollerar:
+- Företagsprofilen mappas enligt [§5.5], utom att ett värde som är längre än kolumnen kortas först när profilen
+  skrivs i C5. Testet använder svaret för SCA Forest Products (organisationsnummer 5563793586) som stub och
+  kontrollerar:
 
   - tio arbetsställen, där huvudarbetsstället har CFAR-nummer 31107162, och arbetsställenas SNI-koder utan de tomma
     elementen
@@ -303,7 +306,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `TechnicalLogService`, som markerar kunden i `search_index_queue` för varje rad utom `STALE_MESSAGE_IGNORED` ([§6.2]).
 - `MessageService` utan transaktion, som kör `MessageWriter` och sparandet av roller som saknas med `DeadlockRetry`
   från C2, enligt [§3.3]–[§3.6] för `ERRAND`, `ASSET` och `CONTRACT`.
-- `EnterpriseProfileService`, som skriver företagsprofilen under kundens lås ([§5.5]).
+- `EnterpriseProfileService`, som skriver företagsprofilen under kundens lås och kortar ett värde som är längre än
+  kolumnen ([§5.5]).
 - Klassningen av parter, med roller som saknas sparade som `UNCLASSIFIED`, och kontaktuppgifterna ([§5.3]), "nyast
   vinner" ([§5.2]) och skrivningen av den tekniska loggen ([§8.1]).
 - Ännu ingen lyssnare.
@@ -382,6 +386,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   eller loggrad. Ett nummer som inte finns, och ett okänt `identity.type`, ger en kontaktperson med `UNVERIFIED`. En
   ändrad funktionär ger ny `content_hash`, och funktionärerna ersätts med profilen. En enskild firma får inga
   funktionärer, och engagemangsanropet görs inte för den.
+- Ett värde ur LegalEntity som är längre än kolumnen kortas, också en funktionärs funktioner, som kan vara längre än
+  de 64 tecknen i `contact.role`. Ingenting ur svaret loggas ([§5.5]).
 - Svarar Citizen eller LegalEntity inte, eller med 5xx, när funktionärerna hämtas eller deras nummer slås upp för en ny
   företagskund, skapas kunden utan profil, och meddelandet tillämpas utan omförsök ([§3.7]).
 - En profil vars `fetched` är äldre än den sparade skriver inte över den. Det testas med två hämtningar som skrivs i

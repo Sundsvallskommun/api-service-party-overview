@@ -5,9 +5,11 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.http.Fault;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import java.net.ProtocolException;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -231,6 +233,21 @@ class IntegrationClientsTest {
 		}
 
 		assertThat(circuitBreakerRegistry.circuitBreaker("legalentity").getState()).isEqualTo(CircuitBreaker.State.OPEN);
+	}
+
+	@Test
+	void retriesABodyThatBreaksOffAsAServerError() {
+		// 200 OK, then a chunk that is not one, and the connection closes
+		stubFor(get(urlPathEqualTo(LEGAL_ENTITY + "/" + SCA_PARTY_ID)).willReturn(aResponse().withFault(Fault.MALFORMED_RESPONSE_CHUNK)));
+
+		assertThatThrownBy(() -> legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, SCA_PARTY_ID))
+			.isInstanceOf(IntegrationOutageException.class)
+			.hasMessage("legalentity did not answer")
+			.hasCauseInstanceOf(ProtocolException.class)
+			.satisfies(failure -> {
+				assertThat(transientFailures.isTransient(failure)).isTrue();
+				assertThat(transientFailures.isOutage(failure)).isFalse();
+			});
 	}
 
 	@Test

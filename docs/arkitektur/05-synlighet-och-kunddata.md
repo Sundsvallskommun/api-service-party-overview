@@ -521,7 +521,8 @@ företagskunden, och de visas i kundens `contactPersons[]` ([§5.3]).
 - namn och adresser, som följer [§5.2]
 
 Ingenting ur LegalEntitys svar loggas. Tomma strängar och värden med bara blanksteg blir null, övriga värden trimmas,
-och ett värde som är längre än kolumnen kortas.
+och ett värde som är längre än kolumnen kortas när profilen och funktionärerna skrivs, t.ex. en funktionärs
+funktioner i `contact.role`.
 
 **När profilen skrivs:**
 

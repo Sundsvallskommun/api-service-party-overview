@@ -36,14 +36,16 @@ Citizen och LegalEntity, utan api-service-party ([beslut 56]).
   innehåller numret.
 - Ett IO-fel, t.ex. en timeout, blir i Feign ett `RetryableException`, vars meddelande innehåller URL:en med
   organisationsnumret eller partyId:t. PII-maskningen gäller bara loggradens meddelande och inte stacktraces ([§12]).
-  Integrationerna kastar därför ett eget undantag utan URL, `IntegrationOutageException`, med IO-felet som orsak, så
-  att startern klassar det efter IO-felet: en timeout eller ett nätverksfel som ett avbrott, och ett svar som bryts
-  (`EOFException`) som ett serverfel ([§3.7]). Ett IO-fel medan svaret läses blir i Feign en `FeignException` med
-  IO-felet i orsakskedjan, och översätts på samma sätt. Ett svar som inte går att tolka blir `ServerProblem`, eftersom
-  Jacksons fel inte är IO-fel. dept44:s `ProblemErrorDecoder` lägger inte URL:en i sina undantag.
+  Integrationerna kastar därför ett eget undantag utan URL, `IntegrationOutageException`, med IO-felet som orsak.
+  Tjänstens `TransientFailures`-böna klassar det efter IO-felet: en timeout eller ett nätverksfel som startern räknar
+  som avbrott är ett avbrott, och övriga IO-fel är serverfel, t.ex. ett svar som bryts av (`EOFException` eller
+  `ProtocolException` från OkHttp) eller ett TLS-fel ([§3.7]). Ett IO-fel medan svaret läses blir i Feign en
+  `FeignException` med IO-felet i orsakskedjan, och översätts på samma sätt. Ett svar som inte går att tolka blir
+  `ServerProblem`, eftersom Jacksons fel inte är IO-fel. dept44:s `ProblemErrorDecoder` lägger inte URL:en i sina
+  undantag.
 - Token hämtas av Spring Security innan anropet skickas. Ett fel från token-endpointen översätts som ett svar från
-  Citizen eller LegalEntity: ett IO-fel blir ett avbrott, en 5xx `ServerProblem`, och en 4xx eller ett OAuth 2.0-fel
-  `ClientProblem`.
+  Citizen eller LegalEntity: ett IO-fel blir `IntegrationOutageException` och klassas som ovan, en 5xx
+  `ServerProblem`, och en 4xx eller ett OAuth 2.0-fel `ClientProblem`.
 - legalId valideras mot formatet i [§3.1], med kontrollsiffran, innan det skickas. Ett ogiltigt värde skickas inte,
   och parten hoppas över ([§3.7]).
 - 429 och 408 görs om till ett avbrott, `IntegrationOutageException`, eftersom dept44-startern annars dead-letterar en

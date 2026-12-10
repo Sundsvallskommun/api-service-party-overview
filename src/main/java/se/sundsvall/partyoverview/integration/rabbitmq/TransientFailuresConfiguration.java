@@ -12,15 +12,20 @@ import se.sundsvall.partyoverview.integration.IntegrationOutageException;
 class TransientFailuresConfiguration {
 
 	/**
-	 * dept44's split, with an {@link IntegrationOutageException} without a cause, a 408 or 429 from Citizen or
-	 * LegalEntity, as an outage. Without it, such a 4xx would be dead-lettered at once. One with an I/O error as its
-	 * cause is left to dept44's split, which makes a timeout an outage and an end of stream a server error.
+	 * dept44's split, with an {@link IntegrationOutageException} from Citizen or LegalEntity as:
+	 * <ul>
+	 * <li>an outage without a cause, a 408 or 429. Without it, such a 4xx would be dead-lettered at once.</li>
+	 * <li>a server error with an I/O error that dept44 does not count as an outage, such as a body that is cut off
+	 * ({@code ProtocolException}) or a TLS error. Without it, it would be dead-lettered at once.</li>
+	 * </ul>
+	 * An outage wins over a server error, so a timeout or a connection that fails stays an outage.
 	 *
 	 * @return the split that the starter's retry and recoverer follow
 	 */
 	@Bean
 	TransientFailures transientFailures() {
 		return TransientFailures.defaults()
-			.withOutage(failure -> failure instanceof IntegrationOutageException && failure.getCause() == null);
+			.withOutage(failure -> failure instanceof IntegrationOutageException && failure.getCause() == null)
+			.withServerError(IntegrationOutageException.class::isInstance);
 	}
 }
