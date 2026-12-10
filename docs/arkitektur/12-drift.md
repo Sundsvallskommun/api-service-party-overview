@@ -208,12 +208,17 @@ resilience4j:
 
 - `UnclassifiedRoleHealthIndicator` räknar raderna i `party_role` med `classification = UNCLASSIFIED`, per kommun och
   källa ([§5.3]).
-- Indikatorn blir `DOWN` så länge någon sådan rad finns, med antalen i detaljerna men utan rollkoderna. Spring Boot
-  Admin notifierar då till Slack, som för dead letters ([§12.1]).
+- Indikatorn är `RESTRICTED` så länge någon sådan rad finns, med antalen i detaljerna men utan rollkoderna
+  ([beslut 96]). Spring Boot Admin notifierar till Slack när tjänsten går från `UP` till `RESTRICTED`, och igen om något
+  annat, t.ex. ett dead letter ([§12.1]), gör den `DOWN`. Går raderna inte att läsa är indikatorn `DOWN`.
 - Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
 - Rollerna läses med `GET /{municipalityId}/party-roles` och klassas med `PUT`, som ersätter källans rader, också de
   med `UNCLASSIFIED` ([§6.1]). Objekten med rollen räknas om vid nästa ändring i källan eller vid en grundladdning, men
   aktiviteterna från tiden innan kommer inte tillbaka ([§13.3]). README beskriver det.
+- Innan en källa tas bort ur `integration.sources` stoppas dess publicering. När källans kö är tom töms rollerna med ett
+  `PUT` med en tom lista, i varje kommun där källan har roller. Ett meddelande som behandlas efter det sparar sina
+  roller som `UNCLASSIFIED` igen. När källan är borttagen ger `PUT` 400, och en oklassad roll som ligger kvar håller
+  indikatorn på `RESTRICTED`.
 
 [§9]: 09-kodstruktur.md
 [§13.2]: 13-risker-och-oppna-fragor.md#132-förutsättningar-före-driftsättning
@@ -235,4 +240,5 @@ resilience4j:
 [beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
 [§3.7]: 03-meddelanden.md#37-felhantering
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
+[beslut 96]: 00-beslutslogg.md#beslut-96-en-oklassad-partsroll-ger-restricted
 

@@ -570,9 +570,10 @@ kontaktperson ([§5.3], [beslut 15]).
 | `created_by`      | varchar(255) | ja   | Från `X-Sent-By`. null för en roll som meddelandeflödet har sparat som `UNCLASSIFIED`. |
 
 Index: `uq_party_role_municipality_id_source_namespace_key_role_key (municipality_id, source, namespace_key, role_key)`,
-en klassning per kommun, källa, namespace och roll utan hänsyn till stora och små bokstäver, som i SupportManagement.
-Nyckeln har `namespace_key` och inte `namespace`, eftersom MariaDB räknar varje null som ett eget värde i en unik
-nyckel. `namespace_key` och `role_key` mappas i `PartyRoleEntity` som i `LabelEntity`.
+en klassning per kommun, källa, namespace och roll. Varken namespace eller roll skiljer på stora och små bokstäver
+([beslut 15]). För `namespace_key` beror det på databasens förvalda kollation, och för `role_key` på `lower`. Nyckeln
+har `namespace_key` och inte `namespace`, eftersom MariaDB räknar varje null som ett eget värde i en unik nyckel.
+`namespace_key` och `role_key` mappas i `PartyRoleEntity` som i `LabelEntity`.
 
 **`search_index_queue`**: kunder som ska indexeras om eller tas bort ur sökindexet ([§6.2]). Tabellen har ingen FK, så
 att en raderad kund finns kvar i kön tills den har tagits bort ur indexet.

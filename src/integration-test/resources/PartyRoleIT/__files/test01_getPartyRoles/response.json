@@ -1,0 +1,30 @@
+[
+	{
+		"source": "CASE_DATA",
+		"roles": [
+			{
+				"role": "APPLICANT",
+				"classification": "CUSTOMER"
+			}
+		]
+	},
+	{
+		"source": "SUPPORT_MANAGEMENT",
+		"roles": [
+			{
+				"role": "",
+				"classification": "IGNORED"
+			},
+			{
+				"namespace": "CONTACTCENTER",
+				"role": "Applicant",
+				"classification": "CUSTOMER"
+			},
+			{
+				"namespace": "CONTACTCENTER",
+				"role": "NEW_ROLE",
+				"classification": "UNCLASSIFIED"
+			}
+		]
+	}
+]

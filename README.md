@@ -273,6 +273,52 @@ Integration tests check their results through the service's GET endpoints, and t
 the body. They never check with SQL, but test data may be inserted and removed with SQL scripts. What only shows in the
 database is tested in JUnit tests, as above.
 
+## Party roles
+
+The role codes of a party in a message decide whether it becomes a customer or a contact person. Each source's role
+codes are classified over REST, as `CUSTOMER`, `CONTACT_PERSON` or `IGNORED`. The rules are in
+[section 5.3][partsroller].
+
+- `GET /{municipalityId}/party-roles` returns all roles in the municipality, with `source` and `roles` for each source.
+- `PUT /{municipalityId}/party-roles/{source}` replaces all roles of the source with the list in the body. A role that
+  is left out is removed, and an empty list removes them all. The caller is required in the header `X-Sent-By`.
+
+```http
+PUT /2281/party-roles/SUPPORT_MANAGEMENT
+X-Sent-By: joe01doe; type=adAccount
+Content-Type: application/json
+
+[
+  {"role": "", "classification": "IGNORED"},
+  {"namespace": "CONTACTCENTER", "role": "APPLICANT", "classification": "CUSTOMER"}
+]
+```
+
+A classification without `namespace` applies to all namespaces of the source, and one with the object's namespace takes
+precedence. Roles and namespaces are compared regardless of case. The empty role `""` classifies parties without roles.
+
+### Unclassified roles
+
+A role that occurs in a message without being classified is saved as `UNCLASSIFIED`. While there is such a role,
+`unclassifiedRole` in `/actuator/health` is `RESTRICTED`. The details have the number of roles per municipality and
+source, but not the role codes. Spring Boot Admin alerts in Slack when the status of the service changes, so a new role
+gives no alert of its own while another one waits. To classify the roles:
+
+1. Read the roles with `GET`.
+2. Take the source's `roles`, replace every `UNCLASSIFIED` with a classification and send the whole list with `PUT`.
+   `UNCLASSIFIED` is not accepted in a `PUT`.
+
+The `PUT` also removes a role that was saved after the `GET`. It comes back as `UNCLASSIFIED` the next time it occurs in
+a message, so read the roles right before you replace them.
+
+An object with the role is updated at its next change in the source, or when the source publishes all its objects again.
+The activities in the messages that came before the role was classified are not recovered.
+
+Before a source is removed from `integration.sources`, stop its publishing and wait until its queue is empty. Then send
+an empty list with `PUT` in every municipality where the source has roles. A message that is handled after that saves
+its roles as `UNCLASSIFIED` again. Once the source is removed, `PUT` gives 400 for it, and an unclassified role that is
+left keeps the service `RESTRICTED`.
+
 ## RabbitMQ topology
 
 The service declares no exchanges, queues or bindings, and its AMQP user cannot configure any. Each source's queue is a
@@ -305,4 +351,5 @@ Copyright (c) 2026 Sundsvalls kommun
 [datamodell]: docs/arkitektur/04-datamodell.md#43-tabellerna
 [drift]: docs/arkitektur/12-drift.md
 [topologi]: docs/arkitektur/03-meddelanden.md#32-topologi
+[partsroller]: docs/arkitektur/05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 

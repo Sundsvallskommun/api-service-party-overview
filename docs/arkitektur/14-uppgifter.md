@@ -288,16 +288,19 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   så `created` och `created_by` visar den senaste ändringen. En tom lista tar bort alla.
 - Ett `PUT` som faller på deadlock görs om med `DeadlockRetry` från C2.
 - En källa som saknas i `integration.sources` ger 400. En roll över 64 tecken ger 400. Rollerna trimmas, och en tom
-  eller blank roll sparas som den tomma rollen `""`, som klassar parter utan roller ([§5.3]).
+  eller blank roll sparas som den tomma rollen `""`, som klassar parter utan roller ([§5.3]). En post utan `role`, eller
+  med `role` null, ger 400 ([beslut 95]).
 - `namespace` är valfritt och valideras med `@ValidNamespace(nullable = true)`. En roll utan namespace gäller källans
   alla namespaces.
 - Varje roll har `classification` `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED`. `UNCLASSIFIED`, ett annat värde och ett
-  saknat värde ger 400. Samma roll två gånger i listan med samma namespace ger 400, också när rollerna bara skiljer sig
-  i skiftläge. `GET` returnerar rollerna med namespace och klassning per källa, också de med `UNCLASSIFIED`.
+  saknat värde ger 400. Samma roll två gånger i listan med samma namespace ger 400, också när rollerna eller namespacena
+  bara skiljer sig i skiftläge.
+- `GET` returnerar alla roller i kommunen utan sidindelning, med `source` och `roles[]` per källa ([§6.1]). En roll har
+  namespace och klassning, och de med `UNCLASSIFIED` är med.
 - `created_by` sätts från `X-Sent-By`, och ett anrop utan den headern ger 400.
-- `UnclassifiedRoleHealthIndicator` är `UP` utan rader med `UNCLASSIFIED` och `DOWN` med dem, med antalet per kommun och
-  källa i detaljerna men utan rollkoderna. Den ingår inte i grupperna `liveness` och `readiness`, och ett `PUT` utan
-  rollen gör den `UP` igen ([§12.2]).
+- `UnclassifiedRoleHealthIndicator` är `UP` utan rader med `UNCLASSIFIED` och `RESTRICTED` med dem, med antalet per
+  kommun och källa i detaljerna men utan rollkoderna. Den ingår inte i grupperna `liveness` och `readiness`, och ett
+  `PUT` utan rollen gör den `UP` igen ([§12.2]).
 - Resource-test, failure-test och IT (happy case).
 
 ## C5 — Meddelandekärnan
@@ -334,7 +337,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
     transaktion. Samma meddelande två gånger ger en rad. En roll som har en klassning för objektets namespace eller
     utan namespace sparas inte.
   - En klassning för objektets namespace går före samma roll utan namespace, och en klassning utan namespace gäller i
-    alla namespaces. `Applicant` matchar `APPLICANT`. En rad med `UNCLASSIFIED` räknas som att rollen saknas.
+    alla namespaces. `Applicant` matchar `APPLICANT`, och namespacet `my_ns` matchar `MY_NS`. En rad med `UNCLASSIFIED`
+    räknas som att rollen saknas.
   - En part utan roller klassas med den tomma rollen `""`. Utan en sådan rad hanteras den som en roll som saknas.
   - En kund som redan har ett engagemang i objektet, och nu bara har roller som saknas i `party_role` eller inga
     roller alls, behåller engagemanget och dess historik oförändrade. Med rollen klassad som `IGNORED` tas engagemanget
@@ -1793,4 +1797,5 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
 [beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
+[beslut 95]: 00-beslutslogg.md#beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
 

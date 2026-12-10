@@ -62,7 +62,7 @@ Varje part i ett meddelande klassas efter sina roller, med partsrollerna i `part
 slås sedan ihop och klassas på sina sammanlagda roller. En part vars legalId inte går att mappa hoppas över, också när
 den har en kontaktroll ([§3.7]).
 
-- Rollerna jämförs utan hänsyn till skiftläge, som i SupportManagement.
+- Roller och namespace jämförs utan hänsyn till skiftläge, som i den unika nyckeln i `party_role` ([§4.3]).
 - En roll slås först upp med objektets namespace och sedan utan namespace. En klassning utan namespace gäller källans
   alla namespaces ([§4.3]).
 - En part utan roller har den tomma rollen `""`, så att källan kan klassa parter utan roller.

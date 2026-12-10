@@ -162,11 +162,11 @@ källa och roll via REST: `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED` ([§5.3])
 - En part med en kontaktroll blir kontaktperson i objektet. Den visas på objektets engagemang hos varje kund, både
   privatkunder och företag, men aldrig på kunden, och blir aldrig själv kund.
 - En part utan någon av dem ignoreras. En roll som saknas i konfigurationen loggas på WARN.
-- Rollerna jämförs utan hänsyn till skiftläge. En klassning gäller ett namespace, eller källans alla namespaces när den
-  saknar namespace, och en klassning för objektets namespace går före.
+- Roller och namespace jämförs utan hänsyn till skiftläge. En klassning gäller ett namespace, eller källans alla
+  namespaces när den saknar namespace, och en klassning för objektets namespace går före.
 - En part utan roller klassas med den tomma rollen `""`.
 - En roll som saknas sparas med klassningen `UNCLASSIFIED`, och en hälsoindikator larmar tills den har klassats
-  ([§12.2]).
+  ([§12.2], [beslut 96]).
 
 Kundens egna kontaktpersoner är ett företags funktionärer från LegalEntity och de som läggs till via REST ([beslut 65],
 [beslut 70]).
@@ -182,6 +182,7 @@ byggr-integrator skickar bara roller på en vitlista, så en ny roll i ByggR nå
 - Att kontaktpersoner bara gäller företagskunder.
 - En lista i `application.yml`.
 - Partsroller utan namespace.
+- Att skilja på stora och små bokstäver i namespace.
 - Att en part utan roller alltid ignoreras.
 - Ett mätvärde för roller som saknas.
 
@@ -193,6 +194,10 @@ inte kräva en deploy. Med `IGNORED` ger en känd roll som inte ska med inget la
 saknas. I SupportManagement är rollen dessutom fritext när namespacet saknar rollvalidering, vilket är förvalet. En tom
 roll godkänns alltid, rollnamnen är unika bara inom ett namespace och de jämförs utan hänsyn till skiftläge. Samma namn
 kan alltså betyda olika saker i olika namespaces, och i ett namespace utan roller skulle annars ingen part bli kund.
+Två namespaces som bara skiljer sig i skiftläge är i praktiken samma namespace, skrivet på två sätt. Den unika nyckeln
+skiljer dem inte åt ([§4.3]), och sökindexet skriver namespace med gemener ([§6.2]). Skilde koden på dem skulle ett
+`PUT` med båda ge ett databasfel i stället för 400, och ett meddelande skulle varken hitta klassningen eller kunna spara
+rollen som `UNCLASSIFIED`.
 Medan en roll saknas står objektets engagemang still, så det måste märkas. dept44 exporterar inga mätvärden, men
 hälsoindikatorerna notifierar redan Slack via Spring Boot Admin ([§12.1]).
 
@@ -1445,6 +1450,43 @@ Kropparna har personnummer, namn och adresser, också för personer med skyddade
 partyId. Inget ur Citizens eller LegalEntitys svar ska loggas ([§7.2]), och med anropen undantagna beror det inte på
 vad PII-maskningen känner igen.
 
+## Beslut 95: Partsrollerna läses och ersätts som hela listor
+
+`GET /{municipalityId}/party-roles` returnerar kommunens alla partsroller utan sidindelning, grupperade per källa. Varje
+källas `roles[]` har samma form som kroppen till `PUT /{municipalityId}/party-roles/{source}`, som ersätter källans alla
+roller ([§6.1]). `role` krävs i varje post. Den tomma rollen `""` måste skrivas ut, och en post utan `role` ger 400.
+
+**Valdes bort:**
+
+- `Page<T>`, som för andra listor.
+- En platt lista med källan på varje roll.
+- Att en post utan `role` räknas som den tomma rollen.
+- Ett lås per källa, så att två samtidiga `PUT` aldrig blandas.
+
+**Skäl:** Den som klassar en roll läser källans roller, ändrar klassningen och skickar tillbaka listan ([§12.2]). Med
+sidor skulle den som skickar tillbaka en enda sida radera resten av källans roller. Grupperad per källa går listan att
+skicka tillbaka som den är, när varje `UNCLASSIFIED` har bytts ut. Listan är konfiguration och så kort att den inte
+behöver delas upp. Den tomma rollen klassar alla parter utan roller. Ett felstavat fältnamn skulle annars tyst kunna
+göra dem alla till kunder, med uppgifter som sparas och blir sökbara. Två samtidiga `PUT` för samma källa kan lämna kvar
+roller från båda listorna, om det andra börjar radera innan det första har skrivit sin lista. Ibland ger det en
+dubblerad nyckel, och då görs det ena om ([beslut 92]), men inte alltid. Det accepteras, eftersom rollerna ändras sällan
+och av få personer, resultatet syns i `GET` och ett nytt `PUT` rättar det.
+
+## Beslut 96: En oklassad partsroll ger RESTRICTED
+
+`UnclassifiedRoleHealthIndicator` är `RESTRICTED`, inte `DOWN`, så länge någon partsroll är oklassad ([§12.2]).
+
+**Valdes bort:** `DOWN`, som för dead letters ([beslut 31]).
+
+**Skäl:** Spring Boot Admin notifierar bara när tjänstens samlade status ändras. En oklassad roll kan vänta i dagar på
+att verksamheten klassar den. Vore tjänsten `DOWN` under tiden skulle ett dead letter eller en broker som inte svarar
+inte ändra statusen, och inget larm skulle gå till Slack. dept44 rankar `RESTRICTED` under `DOWN`, så den första
+oklassade rollen larmar, och ett allvarligare fel larmar också. Tjänsten fungerar dessutom som den ska medan rollen
+väntar, och dept44 använder `RESTRICTED` för sådant som behöver ses över, t.ex. ett schemalagt jobb som har misslyckats.
+Nackdelen är att det som också ger `RESTRICTED` inte larmar för sig medan en roll är oklassad: en ny oklassad roll, ett
+misslyckat jobb eller en öppen circuit breaker. Det syns i `/actuator/health`, och det accepteras, eftersom `DOWN`
+skulle dölja både det och de allvarligare felen.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -1521,5 +1563,7 @@ vad PII-maskningen känner igen.
 [beslut 83]: #beslut-83-byggr-integrator-skickar-bara-intressenter-med-roller-på-en-vitlista
 [beslut 90]: #beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 92]: #beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[beslut 31]: #beslut-31-dead-letter-köer-utan-ttl-med-larm
+[beslut 96]: #beslut-96-en-oklassad-partsroll-ger-restricted
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
 

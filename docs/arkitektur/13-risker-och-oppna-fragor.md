@@ -223,8 +223,9 @@ Del av [arkitekturen för party-overview](README.md).
   tillbaka. Det gäller särskilt SupportManagement, där rollen är fritext i namespaces utan rollvalidering och
   verksamheterna kan börja använda nya roller ([beslut 15]).
 
-  **Hantering:** Varje roll som saknas sparas som `UNCLASSIFIED`, och `UnclassifiedRoleHealthIndicator` larmar till
-  Slack tills den har klassats ([§12.2]). T5 klassar rollerna som finns i produktionen innan lyssnarna slås på. När
+  **Hantering:** Varje roll som saknas sparas som `UNCLASSIFIED`, och `UnclassifiedRoleHealthIndicator` är `RESTRICTED`
+  tills den har klassats. Larmet till Slack går när tjänstens status ändras, så en ny roll larmar inte för sig medan en
+  annan väntar ([§12.2]). T5 klassar rollerna som finns i produktionen innan lyssnarna slås på. När
   rollen har klassats räknas objektet om vid nästa ändring i källan eller vid en grundladdning ([§5.3]).
 
 - En kontaktperson i en privatpersons ärende, t.ex. en anhörig eller ett ombud, sparas och är sökbar. En sökning på
