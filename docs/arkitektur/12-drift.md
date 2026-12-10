@@ -21,13 +21,17 @@ integration:
     queue:                       # ändringskön (§5.5). Utan värde finns varken lyssnaren eller dess larm.
   dead-letter-suffix: .dlq       # DLQ = kö + suffix, används av health-indikatorn
   citizen:
-    url: …
+    url: …                       # som Logbook skriver den, eftersom undantaget i logbook.excluded.paths bygger på den
+    connect-timeout: PT5S
+    read-timeout: PT30S
   legalentity:
     url: …
+    connect-timeout: PT5S
+    read-timeout: PT30S
 logbook:
   excluded:
-    # LegalEntitys anrop med organisationsnumret i URL:en (§7.1, §7.2) och noteringarnas bilagor (§6.1)
-    paths: "**/guid,**/engagements/organization/*,**/attachments,**/attachments/*"
+    # alla anrop till Citizen och LegalEntity (§7.1, beslut 94) och noteringarnas bilagor (§6.1)
+    paths: "${integration.citizen.url}/**,${integration.legalentity.url}/**,**/attachments,**/attachments/*"
 note-attachment:
   max-per-note: 10
   memory-budget: 200MB           # filer i minnet samtidigt, vid uppladdning och nedladdning (§6.1)
@@ -64,6 +68,16 @@ spring:
     scheduling:
       pool:
         size: 4                  # en tråd per schemalagt jobb, så att relayn inte väntar på den nattliga kontrollen
+  security:
+    oauth2:
+      client:
+        registration:            # client-id och client-secret per miljö. Providerns token-uri är WSO2:s.
+          citizen:               # klientens CLIENT_ID
+            authorization-grant-type: client_credentials
+            provider: citizen
+          legalentity:
+            authorization-grant-type: client_credentials
+            provider: legalentity
   rabbitmq:
     listener:
       type: direct               # försöker igen när en kö eller AMQP-användaren saknas, utan omstart (beslut 68)
@@ -123,8 +137,15 @@ resilience4j:
   ändringskön ger sju lyssnare som kan hålla en databasanslutning var, så poolen är 20 i stället för dept44:s tio.
 - Circuit breakern för Citizen och LegalEntity räknar inte `ClientProblem` (4xx) som fel. Annars skulle en serie 400
   från LegalEntity, som betyder att numret inte finns, öppna den, och varje uppslag skulle bli ett avbrott ([§7.1]).
-  Instanserna heter som klienternas `CLIENT_ID`.
+  En 401 som kommer igen efter ett nytt försök med ny token, och en token-endpoint som vägrar ge en token, räknas
+  däremot, eftersom felet då gäller alla anrop. Instanserna heter som klienternas `CLIENT_ID`. dept44:s förval gäller
+  i övrigt: circuit breakern öppnas när minst hälften av de tio senaste anropen, och minst fem, har misslyckats.
 - Varje integration behöver OAuth2-klient, URL och sealed secrets per miljö. T4 sätter upp dem ([§13.2]).
+- `logbook.excluded.paths` bygger undantaget för Citizen och LegalEntity på deras URL:er. Ett mönster som inte börjar
+  med `/` jämförs med hela URL:en, så undantaget gäller bara anropen till dem och inte tjänstens egna endpoints.
+  Logbook jämför med URL:en som den skriver den: med schema, utan schemats standardport och utan query. URL:erna
+  skrivs därför så, och utan `/` på slutet. Annars startar inte tjänsten, eftersom anropen då skulle hamna i
+  payload-loggen ([beslut 94]).
 - Köerna, dead letter-köerna och policyerna deklareras i tjänstens egen driftkonfiguration med
   rabbitmq-topology-chartet, inte i rabbitmq-topology-repot och inte av tjänsten själv ([§3.2]). Publicerarnas
   exchanges ligger i deras egen driftkonfiguration.
@@ -209,4 +230,5 @@ resilience4j:
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
 [beslut 89]: 00-beslutslogg.md#beslut-89-byggr-integrators-sync-tar-fram-aktiviteter-som-det-schemalagda-jobbet
+[beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
 

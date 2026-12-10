@@ -181,7 +181,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `LegalEntityClient`/`LegalEntityIntegration` med:
   - `getPartyId` (`GET /{municipalityId}/{organizationNumber}/guid`) för organisationsnummer → partyId ([§7.1])
   - `getLegalEntity` (`GET /{municipalityId}/{legalEntityId}`), som returnerar namn, postadress, besöksadress och
-    organisationsnummer, och företagsprofilen med arbetsställen och förfaranden, mappad av `EnterpriseProfileMapper`
+    organisationsnummer, och företagsprofilen med arbetsställen och förfaranden, mappad av `LegalEntityMapper`
     ([§5.5], [§7.2])
   - `getOfficers` (`GET /{municipalityId}/engagements/organization/{organizationNumber}`), som returnerar
     funktionärerna med namn, funktion och nummer ([§5.5], [§7.2])
@@ -191,10 +191,12 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   organisationsnumret är ett personnummer ([§5.4]). Numret sparas aldrig.
 - legalId valideras mot formatet i [§3.1], per partytyp och med kontrollsiffran, innan det skickas ([§7.1]).
 - Ett eget undantag utan URL för IO-fel ([§7.1]).
-- `logbook.excluded.paths` för LegalEntitys uppslag och engagemangsanrop med numret i URL:en ([§12]).
+- `logbook.excluded.paths` för alla anrop till Citizen och LegalEntity ([§12], [beslut 94]).
 - Konfiguration med OAuth2 och circuit breaker, där `ClientProblem` inte räknas som fel ([§12]). Instansnamnen är
   klienternas `CLIENT_ID`.
-- WireMock-stubbar för IT.
+- Svaret för SCA Forest Products, med påhittade personuppgifter, som testdata i `src/test/resources/legalentity/`.
+  Ett IT som anropar Citizen eller LegalEntity lägger sina WireMock-stubbar i sin egen katalog, eftersom dept44 laddar
+  stubbarna per IT-klass och testfall ([§10]).
 
 **Acceptans:**
 
@@ -234,9 +236,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   Resultaten dokumenteras i README. Är `identity.code` inte funktionärens personnummer eller organisationsnummer
   stoppas uppgiften, och [beslut 70] tas upp igen.
 
-- Citizen anropas med `ShowClassified=true` i alla anrop som ger personuppgifter. Flaggorna tolkas enligt tabellen i
-  [§5.4], med ett testfall per rad. Integrationen returnerar också Citizens värden för `classified` och `protectedNR`,
-  trimmade och med ett tomt värde som null, och namn och adress även för en skyddad person.
+- Citizen anropas med `ShowClassified=true` i alla anrop, också `guid/batch` ([beslut 93]). Flaggorna tolkas enligt
+  tabellen i [§5.4], med ett testfall per rad. Integrationen returnerar också Citizens värden för `classified` och
+  `protectedNR`, trimmade och med ett tomt värde som null, och namn och adress även för en skyddad person.
 
 - Citizens folkbokföringsadress blir en adress av typen `POPULATION_REGISTRATION_ADDRESS`, och andra adresser i svaret
   tas inte med. LegalEntitys `postAddress` och `address` blir `POSTAL_ADDRESS` och `VISITING_ADDRESS` enligt [§7.2].
@@ -1777,4 +1779,6 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [§4.4]: 04-datamodell.md#44-flyway
 [beslut 91]: 00-beslutslogg.md#beslut-91-tidsstämplar-lagras-i-utc
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
+[beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
 

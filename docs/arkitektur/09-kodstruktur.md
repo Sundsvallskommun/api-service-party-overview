@@ -14,24 +14,30 @@ se.sundsvall.partyoverview
 │                               NoteAttachment, Participant, Label, …
 ├─ service/                     CustomerService, EngagementService, NoteService, NoteAttachmentService (med
 │  │                            minnesbudgeten för filer), ContactPersonService, TechnicalLogService,
-│  │                            PartyRoleService, LabelService (katalogen och kundens etiketter)
+│  │                            PartyRoleService, LabelService (katalogen och kundens etiketter), PartyResolver
+│  │                            (avgör partytypen för ett partyId med Citizen och LegalEntity, §7.2)
 │  ├─ message/                  MessageService (ingen tx), MessageWriter (tx via DeadlockRetry)
 │  ├─ protection/               ProtectionService (räknar om kundens skyddsnivå och skriver personer i registry_person)
-│  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileMapper (mappar svaret),
-│  │                            EnterpriseSniCodes (räknar fram företagets SNI-koder ur arbetsställenas),
-│  │                            SniClassificationService (skriver och läser SNI-trädet)
+│  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseSniCodes (räknar fram
+│  │                            företagets SNI-koder ur arbetsställenas), SniClassificationService (skriver och läser
+│  │                            SNI-trädet)
 │  ├─ search/                   CustomerSearchService, SearchIndexMarker, SearchIndexRelay,
 │  │                            SearchReindexService, SearchAvailability, SearchSchemaInitializer
 │  ├─ mapper/
-│  └─ model/                    ObjectChange, PartyChange, Activity
-├─ integration/
+│  └─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty
+├─ integration/                 IntegrationOutageException (avbrott utan URL, §7.1)
+│  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), IntegrationFailureUtil (Citizens och
+│  │                            LegalEntitys fel utan svarets detail), IntegrationUrlUtil (URL:er som Logbook skriver
+│  │                            dem, beslut 94)
 │  ├─ db/                       repositories, DeadlockRetry (§3.6), UnclassifiedRoleHealthIndicator (§12.2)
 │  │  ├─ model/                 entiteter, AbstractHistoryEntity, AbstractAssignedIdEntity, inbäddade typer, enums
 │  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
 │  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (källa → kö),
-│  │                            DeadLetterHealthIndicator
-│  ├─ citizen/                  CitizenClient, CitizenIntegration, configuration/
-│  └─ legalentity/              LegalEntityClient, LegalEntityIntegration, configuration/
+│  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration
+│  ├─ citizen/                  CitizenClient, CitizenIntegration, CitizenMapper, model/, configuration/
+│  └─ legalentity/              LegalEntityClient, LegalEntityIntegration, LegalEntityMapper, model/, configuration/
+│                               Mapparna ger egna modeller, med adresserna som AddressEmbeddable, så att de
+│                               genererade typerna stannar i integrationen
 └─ scheduler/                   ProtectionRefreshScheduler, SearchIndexRelayScheduler,
                                 TechnicalLogRetentionScheduler
 ```
@@ -42,7 +48,9 @@ se.sundsvall.partyoverview
 - **Genererade modeller:**
   - `citizen.yaml` och `legalentity.yaml` genereras med openapi-generator till `generated.se.sundsvall.*`, med
     generatorn `spring` och `interfaceOnly`, `useSpringBoot4`, `useJackson3` och `dateLibrary` `java8`, men utan API:er,
-    stödfiler, bean validation, Swagger-annotationer och `openApiNullable`.
+    stödfiler, bean validation, Swagger-annotationer och `openApiNullable`. Citizens tidpunkter genereras som `String`
+    (`typeMappings` `DateTime=String`). Tjänsten använder dem inte, och en tidpunkt utan tidszon i t.ex.
+    `addresses[].nrDate` skulle annars göra hela Citizens svar oläsbart.
   - Meddelandemodellen genereras från `party-overview-messages.yaml` till `generated.se.sundsvall.partyoverview` med
     ZenWave SDK (`zenwave-sdk-maven-plugin` med `asyncapi-jsonschema2pojo`, 2.8.1), med samma inställningar som
     publicerarna ([§3.1]). `MessageValidationConfiguration` lägger till de regler som de genererade klasserna saknar.

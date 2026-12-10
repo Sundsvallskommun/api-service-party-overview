@@ -259,7 +259,8 @@ skyddad folkbokföring filtreras bort helt, om man inte frågar med `ShowClassif
   på ([§13.2]).
 - Flaggorna `classified` och `protectedNR` har värdet `"J"` när de är satta.
 
-party-overview frågar alltid med `ShowClassified=true` och tolkar svaret så här ([beslut 41]):
+party-overview frågar alltid med `ShowClassified=true`, i alla anrop till Citizen ([beslut 93]), och tolkar svaret så
+här ([beslut 41]):
 
 |                           `protectedNR`                           | `classified` | `registry_person.protection` |
 |-------------------------------------------------------------------|--------------|------------------------------|
@@ -723,4 +724,5 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
 

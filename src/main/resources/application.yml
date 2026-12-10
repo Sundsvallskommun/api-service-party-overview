@@ -5,12 +5,22 @@ dept44:
     pii-masking:
       enabled: true # All categories, including uuid, per dept44's PII policy
 integration:
+  citizen:
+    connect-timeout: PT5S
+    read-timeout: PT30S
+  legalentity:
+    connect-timeout: PT5S
+    read-timeout: PT30S
   sources: # Source to queue
     SUPPORT_MANAGEMENT: api-fabriken.party-overview.support-management
     PARTY_ASSETS: api-fabriken.party-overview.party-assets
     CONTRACT: api-fabriken.party-overview.contract
     CASE_DATA: api-fabriken.party-overview.case-data
     BYGGR: api-fabriken.party-overview.byggr
+logbook:
+  excluded:
+    # Every call to Citizen and LegalEntity: their URLs hold partyIds and organization numbers, and their bodies personal data
+    paths: "${integration.citizen.url}/**,${integration.legalentity.url}/**"
 logging:
   level:
     root: 'INFO'
@@ -18,6 +28,13 @@ openapi:
   name: ${spring.application.name}
   title: ${spring.application.name}
   version: '@project.version@'
+resilience4j:
+  circuitbreaker:
+    instances:
+      citizen: # The client's CLIENT_ID
+        ignoreExceptions: se.sundsvall.dept44.exception.ClientProblem
+      legalentity:
+        ignoreExceptions: se.sundsvall.dept44.exception.ClientProblem
 spring:
   application:
     name: api-partyoverview
@@ -40,6 +57,16 @@ spring:
             database:
               action: none
     open-in-view: false
+  security:
+    oauth2:
+      client:
+        registration:
+          citizen:
+            authorization-grant-type: client_credentials
+            provider: citizen
+          legalentity:
+            authorization-grant-type: client_credentials
+            provider: legalentity
   task:
     scheduling:
       pool:

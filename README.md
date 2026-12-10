@@ -187,18 +187,25 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 
 ## Configuration
 
-|                          Property                          |                                       Description                                       |
-|------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| `dept44.rabbitmq.enabled`                                  | On in `application.yml`. `false` gives neither listeners nor a connection to the broker |
-| `integration.sources.<SOURCE>`                             | The queue of each source. See below                                                     |
-| `spring.rabbitmq.*`                                        | The broker and the service's AMQP user                                                  |
-| `spring.datasource.*`                                      | The database                                                                            |
-| `spring.flyway.enabled`                                    | Off in `application.yml`. `true` runs the migrations at startup                         |
-| `spring.jpa.properties.hibernate.jdbc.time_zone`           | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends       |
-| `spring.jpa.properties.hibernate.timezone.default_storage` | `NORMALIZE`, as the entities, so that native statements store timestamps the same way   |
-| `dept44.logback.pii-masking.enabled`                       | On, with every category, as in [section 2][principer]                                   |
-| `spring.task.scheduling.pool.size`                         | At least one thread per scheduled job                                                   |
-| `spring.datasource.hikari.maximum-pool-size`               | Enough connections for every listener, the scheduled jobs and REST at the same time     |
+|                                 Property                                 |                                       Description                                       |
+|--------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker |
+| `integration.sources.<SOURCE>`                                           | The queue of each source. See below                                                     |
+| `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                  |
+| `spring.datasource.*`                                                    | The database                                                                            |
+| `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                         |
+| `spring.jpa.properties.hibernate.jdbc.time_zone`                         | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends       |
+| `spring.jpa.properties.hibernate.timezone.default_storage`               | `NORMALIZE`, as the entities, so that native statements store timestamps the same way   |
+| `dept44.logback.pii-masking.enabled`                                     | On, with every category, as in [section 2][principer]                                   |
+| `spring.task.scheduling.pool.size`                                       | At least one thread per scheduled job                                                   |
+| `spring.datasource.hikari.maximum-pool-size`                             | Enough connections for every listener, the scheduled jobs and REST at the same time     |
+| `integration.citizen.url`                                                | Citizen v3 in the API gateway, written as described below                               |
+| `integration.legalentity.url`                                            | LegalEntity v2 in the API gateway, written as described below                           |
+| `integration.{citizen,legalentity}.connect-timeout`                      | `PT5S`                                                                                  |
+| `integration.{citizen,legalentity}.read-timeout`                         | `PT30S`                                                                                 |
+| `spring.security.oauth2.client.registration.{citizen,legalentity}.*`     | The OAuth2 clients: `client-id` and `client-secret`                                     |
+| `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                        |
+| `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below          |
 
 `integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
 underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
@@ -207,6 +214,45 @@ used for contact rows. Nor does it start if two sources have the same queue in a
 Boot lower-cases map keys that come from environment variables, so a source set that way stops startup.
 
 The other settings, and the reason for each value, are in [section 12][drift].
+
+## Citizen and LegalEntity
+
+The clients are generated from `src/main/resources/integrations/citizen.yaml` (Citizen v3) and `legalentity.yaml`
+(LegalEntity v2). Every call to Citizen is made with `ShowClassified=true`, also `guid/batch`, so that persons with
+protected personal data are in the answer. The URLs hold partyIds and organization numbers, and the bodies personal
+data, so `logbook.excluded.paths` leaves every call to Citizen and LegalEntity out of the payload log. The pattern is
+built from `integration.citizen.url` and `integration.legalentity.url`, and Logbook matches it against the called URL
+as Logbook writes it. Write each URL with `http` or `https` and the host, without the default port, a query or a
+trailing slash, such as `https://api.example.se/citizen/3.0`. The service does not start with a URL written another way.
+
+### Citizen answers 401
+
+`ShowClassified=true` only works for an application in the API gateway that has a permission in Metakatalogen. Without
+it Citizen answers 401 to every call. The service then throws a `ClientProblem` whose detail says so, and the messages
+that needed Citizen are dead-lettered, which sets off the dead letter alarm.
+
+1. Register party-overview's application in the API gateway as allowed to call Citizen with `ShowClassified=true`, in
+   Metakatalogen's table.
+2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
+3. Move the messages back from each source's dead letter queue to its queue.
+
+### Verified in the test environment
+
+These are checked against Citizen and LegalEntity in the test environment, with the service's client and test persons.
+
+|                                                                                Check                                                                                 |     Result      |
+|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------|
+| Without the permission in Metakatalogen, Citizen answers 401 and not a filtered answer                                                                               | Not checked yet |
+| `guid/batch` gives `personId` for persons with protected personal data                                                                                               | Not checked yet |
+| Citizen answers 5xx on the whole `guid/batch` call, not per element, when the failure is temporary                                                                   | Not checked yet |
+| The version of LegalEntity that has `…/{organizationNumber}/guid`                                                                                                    | Not checked yet |
+| The format in which LegalEntity gives a sole trader's organization number, and what `…/guid` takes                                                                   | Not checked yet |
+| The values of Citizen's `addressType`, and `POPULATION_REGISTRATION_ADDRESS` for the registration                                                                    | Not checked yet |
+| `identity.code`, `identity.type` and `relations[]` of the engagements call, for a company with a board and an auditor, and its answer for a company without officers | Not checked yet |
+| `classified` for a person with a secrecy marking, and `protectedNR` for one with protected registration                                                              | Not checked yet |
+
+If `identity.code` is not the officer's personal identity number or organization number, decision 70 is taken up
+again before the officers are used.
 
 ## Database
 

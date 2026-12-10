@@ -13,36 +13,52 @@ Citizen och LegalEntity, utan api-service-party ([beslut 56]).
 | Organisationsnummer → partyId: `ENTERPRISE`-parter i meddelanden och uppslag, även en enskild firmas nummer, och funktionärer som är företag    | LegalEntity `GET /{municipalityId}/{organizationNumber}/guid`                                                                       |
 | Partytyp när en notering eller kontaktperson skapar kunden                                                                                      | De anrop som ändå görs: Citizen `GET /{municipalityId}/{personId}` och LegalEntity `GET /{municipalityId}/{legalEntityId}` ([§7.2]) |
 
-- Feign med `dismiss404` → `Optional`, `@CircuitBreaker` och OAuth2, i `CitizenIntegration` och
-  `LegalEntityIntegration`.
+- Feign-klienterna `CitizenClient` och `LegalEntityClient`, med `@CircuitBreaker` och OAuth2, anropas via
+  `CitizenIntegration` och `LegalEntityIntegration`. Circuit breakern ser därför klientens undantag innan
+  integrationen översätter dem ([§12]). 204 och 404 på ett enskilt anrop ger `Optional.empty`, eller en tom lista för
+  funktionärerna.
+- dept44:s `ProblemErrorDecoder` behåller varje felstatus, så att integrationerna kan skilja dem åt. Integrationerna
+  kastar sedan om felet utan något ur svaret, eftersom ett fels detail kan innehålla numret: en 5xx eller ett svar som
+  inte går att läsa blir `ServerProblem`, och en annan 4xx `ClientProblem`, båda med status 502 och den ursprungliga
+  statusen i sin detail.
 - Citizens batchsvar har ett element per nummer, med `personNumber` och `personId` som värden och `success` och
-  `errorMessage`. Ett element utan `success` räknas som att numret inte finns ([§3.3]). Svarar Citizen 5xx på hela
-  anropet görs meddelandet om ([§3.7]).
+  `errorMessage`. Ett element utan `success`, `personNumber` eller `personId` räknas som att numret inte finns
+  ([§3.3]). Svarar Citizen 5xx på hela anropet görs meddelandet om ([§3.7]).
 - Ett `ENTERPRISE`-nummer slås alltid upp mot LegalEntity, också en enskild firmas, och aldrig mot Citizen
   ([beslut 54]). LegalEntity anropas med numret i det format som C3 verifierar, och ett tolvsiffrigt nummer kortas då
   till tio siffror. 404 och 400 från LegalEntity räknas som att numret inte finns.
-- Organisationsnumret står i URL:en mot LegalEntity ([beslut 32]). För en enskild firma är det ägarens personnummer.
-  Anropet undantas från dept44:s payload-logg med `logbook.excluded.paths` ([§12]), och PII-maskningen är påslagen.
-  Numret syns ändå i gatewayens och LegalEntitys loggar, vilket är en accepterad risk ([§13.3]).
+- Organisationsnumret står i URL:en mot LegalEntity ([beslut 32]). För en enskild firma är det ägarens personnummer,
+  men bara när partyId slås upp. `getOfficers` gör aldrig engagemangsanropet för en enskild firma ([§7.2]). Alla
+  anrop till Citizen och LegalEntity undantas från dept44:s payload-logg med `logbook.excluded.paths` ([§12],
+  [beslut 94]), och PII-maskningen är påslagen. Numret syns ändå i gatewayens och LegalEntitys loggar, vilket är en
+  accepterad risk ([§13.3]).
 - Integrationerna lägger aldrig legalId eller partyId i loggrader eller undantag, inte heller när ett fels detail
   innehåller numret.
 - Ett IO-fel, t.ex. en timeout, blir i Feign ett `RetryableException`, vars meddelande innehåller URL:en med
   organisationsnumret eller partyId:t. PII-maskningen gäller bara loggradens meddelande och inte stacktraces ([§12]).
-  Integrationerna kastar därför ett eget undantag utan URL, med IO-felet som orsak, så att startern fortfarande klassar
-  det som ett avbrott ([§3.7]). dept44:s `ProblemErrorDecoder` lägger inte URL:en i sina undantag.
+  Integrationerna kastar därför ett eget undantag utan URL, `IntegrationOutageException`, med IO-felet som orsak, så
+  att startern klassar det efter IO-felet: en timeout eller ett nätverksfel som ett avbrott, och ett svar som bryts
+  (`EOFException`) som ett serverfel ([§3.7]). Ett IO-fel medan svaret läses blir i Feign en `FeignException` med
+  IO-felet i orsakskedjan, och översätts på samma sätt. Ett svar som inte går att tolka blir `ServerProblem`, eftersom
+  Jacksons fel inte är IO-fel. dept44:s `ProblemErrorDecoder` lägger inte URL:en i sina undantag.
+- Token hämtas av Spring Security innan anropet skickas. Ett fel från token-endpointen översätts som ett svar från
+  Citizen eller LegalEntity: ett IO-fel blir ett avbrott, en 5xx `ServerProblem`, och en 4xx eller ett OAuth 2.0-fel
+  `ClientProblem`.
 - legalId valideras mot formatet i [§3.1], med kontrollsiffran, innan det skickas. Ett ogiltigt värde skickas inte,
   och parten hoppas över ([§3.7]).
-- 429 och 408 görs om till ett avbrott, eftersom dept44-startern annars dead-letterar en 4xx direkt ([§3.7]).
+- 429 och 408 görs om till ett avbrott, `IntegrationOutageException`, eftersom dept44-startern annars dead-letterar en
+  4xx direkt ([§3.7]). Tjänstens `TransientFailures`-böna räknar undantaget som ett avbrott när det saknar orsak.
 - C3 verifierar att `guid/batch` ger `personId` även för personer med skyddade personuppgifter, att Citizen svarar 5xx
   på hela anropet och inte per element när felet är tillfälligt, vilken version av LegalEntity som har
   `…/{organizationNumber}/guid`, och vilket format den tar emot för en enskild firmas nummer.
 
 ## 7.2 Citizen och LegalEntity
 
-Citizen används på fem ställen. Klienten genereras från den version som är i produktion när C3 byggs. I dag finns
-specifikationen för v3 i `api-service-messaging/src/main/resources/integrations/citizen-v3.yml`. Alla anrop som ger
-personuppgifter görs med `ShowClassified=true`, vilket kräver behörighet i Metakatalogen ([§5.4]), och svaret tolkas
-enligt [§5.4].
+Citizen används på fem ställen. Klienten genereras från Citizens specifikation för v3 i
+`src/main/resources/integrations/citizen.yaml`, och LegalEntitys från v2 i `legalentity.yaml` ([§9]). Alla anrop till
+Citizen görs med `ShowClassified=true`, också `guid/batch` ([beslut 93]). Klientens konfiguration lägger till
+parametern i varje anrop. Parametern kräver behörighet i Metakatalogen ([§5.4]), och svaret tolkas enligt [§5.4]. 401
+betyder därför samma sak i alla anrop.
 
 |                                        Användning                                         |              Endpoint               |
 |-------------------------------------------------------------------------------------------|-------------------------------------|
@@ -149,4 +165,7 @@ Förebilder:
 [§6.1]: 06-rest-api.md#61-endpoints
 [§13.1]: 13-risker-och-oppna-fragor.md#131-öppna-frågor
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
+[beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
+[§9]: 09-kodstruktur.md
 
