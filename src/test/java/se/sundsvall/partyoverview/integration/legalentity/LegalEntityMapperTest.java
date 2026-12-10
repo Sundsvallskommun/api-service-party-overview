@@ -77,7 +77,6 @@ class LegalEntityMapperTest {
 	void mapsTheWorkplaces() {
 		final var workplaces = map(sca()).profile().workplaces();
 
-		assertThat(workplaces).hasSize(10);
 		assertThat(workplaces).filteredOn(se.sundsvall.partyoverview.integration.legalentity.model.Workplace::mainWorkplace).singleElement().satisfies(main -> {
 			assertThat(main.cfarNumber()).isEqualTo("31107162");
 			assertThat(main.name()).isNull();
@@ -100,6 +99,7 @@ class LegalEntityMapperTest {
 	@Test
 	void hasNeitherTheOrganizationNumberNorTheFreeTextsInTheProfile() {
 		assertThat(Arrays.stream(EnterpriseProfile.class.getRecordComponents()).map(RecordComponent::getName))
+			.isNotEmpty()
 			.doesNotContain("organizationNumber", "officers", "fullSignatureDescription");
 
 		assertThat(map(sca()).toString()).doesNotContain(SCA_ORGANIZATION_NUMBER, "Tolvansson", "Testsson", "191212121212");

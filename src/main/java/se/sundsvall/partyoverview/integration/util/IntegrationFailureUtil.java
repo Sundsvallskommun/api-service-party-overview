@@ -82,14 +82,14 @@ public final class IntegrationFailureUtil {
 		}
 		if (failure instanceof final RetryableException retryable) {
 			// The retryable exception's own message has the URL, so only its cause is kept
-			return new IntegrationOutageException(clientId + " did not answer", retryable.getCause());
+			return noAnswer(clientId, retryable.getCause());
 		}
 		if (failure instanceof FeignException) {
 			// The connection failed while the body was read, after the status had come. Jackson's own errors are no
 			// IOException.
 			final var ioError = ExceptionUtils.throwableOfType(failure, IOException.class);
 			return ioError != null
-				? new IntegrationOutageException(clientId + " did not answer", ioError)
+				? noAnswer(clientId, ioError)
 				: new ServerProblem(BAD_GATEWAY, clientId + " answered with a response that could not be read");
 		}
 		if (failure instanceof final OAuth2AuthorizationException tokenFailure) {
@@ -116,13 +116,17 @@ public final class IntegrationFailureUtil {
 	private static RuntimeException fromTokenFailure(final String tokenEndpoint, final OAuth2AuthorizationException failure) {
 		final var ioError = ExceptionUtils.throwableOfType(failure, IOException.class);
 		if (ioError != null) {
-			return new IntegrationOutageException(tokenEndpoint + " did not answer", ioError);
+			return noAnswer(tokenEndpoint, ioError);
 		}
 		final var answer = ExceptionUtils.throwableOfType(failure, RestClientResponseException.class);
 		if (answer != null) {
 			return fromStatus(tokenEndpoint, HttpStatus.resolve(answer.getStatusCode().value()));
 		}
 		return new ClientProblem(BAD_GATEWAY, "%s gave no token: %s".formatted(tokenEndpoint, failure.getError().getErrorCode()));
+	}
+
+	private static IntegrationOutageException noAnswer(final String source, final Throwable cause) {
+		return new IntegrationOutageException(source + " did not answer", cause);
 	}
 
 	/**
