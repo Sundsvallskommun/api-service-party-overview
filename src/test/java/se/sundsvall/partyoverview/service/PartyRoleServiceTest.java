@@ -139,6 +139,17 @@ class PartyRoleServiceTest {
 		verifyNoInteractions(partyRoleRepositoryMock, transactionManagerMock);
 	}
 
+	@Test
+	void replaceWithEmptyListAcceptsUnknownSource() {
+		when(transactionManagerMock.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+
+		service.replacePartyRoles(MUNICIPALITY_ID, "REMOVED_SOURCE", List.of(), SENT_BY);
+
+		verify(partyRoleRepositoryMock).deleteAllByMunicipalityIdAndSource(MUNICIPALITY_ID, "REMOVED_SOURCE");
+		verify(partyRoleRepositoryMock).saveAllAndFlush(List.of());
+		verify(transactionManagerMock).commit(any());
+	}
+
 	@ParameterizedTest
 	@MethodSource("duplicates")
 	void replaceRejectsTheSameRoleTwice(final PartyRole first, final PartyRole second, final String expectedRole) {

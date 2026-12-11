@@ -317,10 +317,10 @@ The activities in the messages that came before the role was classified are not 
 The roles of a new source are set after its row in `integration.sources` is deployed, since `PUT` gives 400 for it until
 then, but before the source starts to publish.
 
-Before a source is removed from `integration.sources`, stop its publishing and wait until its queue is empty. Then send
-an empty list with `PUT` in every municipality where the source has roles. A message that is handled after that saves
-its roles as `UNCLASSIFIED` again. Once the source is removed, `PUT` gives 400 for it, and an unclassified role that is
-left keeps the service `RESTRICTED`.
+Before a source is removed from `integration.sources`, stop its publishing and wait until its queue is empty. Once the
+source is removed, send an empty list with `PUT` in every municipality where the source has roles. `PUT` gives 400 for a
+source that is not configured, except with an empty list, so that an unclassified role it left behind does not keep the
+service `RESTRICTED`.
 
 ## RabbitMQ topology
 

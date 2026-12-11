@@ -48,8 +48,10 @@ public class PartyRoleService {
 	 * Replaces all roles of the source in the municipality, also the unclassified ones. An empty list removes them all.
 	 * <p>
 	 * The roles are deleted and created in one transaction, which is run again if it fails on a deadlock. Must therefore be
-	 * called outside a transaction. A source that is missing from {@code integration.sources}, and a role that occurs twice
-	 * with the same namespace, give 400 Bad Request, and nothing is changed.
+	 * called outside a transaction. A source that is missing from {@code integration.sources} gives 400 Bad Request,
+	 * unless the list is empty: that only deletes, so it removes the roles that a source left when it was removed from the
+	 * configuration. A role that occurs twice with the same namespace also gives 400 Bad Request. Nothing is changed on
+	 * 400.
 	 *
 	 * @param municipalityId the municipality
 	 * @param source         the source
@@ -57,7 +59,9 @@ public class PartyRoleService {
 	 * @param sentBy         the caller, saved on every role
 	 */
 	public void replacePartyRoles(final String municipalityId, final String source, final List<PartyRole> partyRoles, final String sentBy) {
-		verifyKnownSource(source);
+		if (!partyRoles.isEmpty()) {
+			verifyKnownSource(source);
+		}
 		verifyNoDuplicates(partyRoles);
 
 		deadlockRetry.execute(() -> {

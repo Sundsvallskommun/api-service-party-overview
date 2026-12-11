@@ -1,5 +1,6 @@
 package se.sundsvall.partyoverview.api;
 
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.service.PartyRoleService;
 
+import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
@@ -137,7 +139,15 @@ class PartyRoleResourceFailureTest {
 			arguments("""
 				[{"role": "APPLICANT", "classification": "UNCLASSIFIED"}]""", "partyRoles[0].classification", INVALID_CLASSIFICATION_MESSAGE),
 			arguments("""
-				[{"role": "APPLICANT", "classification": "customer"}]""", "partyRoles[0].classification", INVALID_CLASSIFICATION_MESSAGE));
+				[{"role": "APPLICANT", "classification": "customer"}]""", "partyRoles[0].classification", INVALID_CLASSIFICATION_MESSAGE),
+			arguments(rolesBody(10_001), "partyRoles", "size must be between 0 and 10000"));
+	}
+
+	private static String rolesBody(final int count) {
+		return IntStream.range(0, count)
+			.mapToObj(i -> """
+				{"role": "R%d", "classification": "CUSTOMER"}""".formatted(i))
+			.collect(joining(",", "[", "]"));
 	}
 
 	@Test

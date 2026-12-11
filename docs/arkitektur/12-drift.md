@@ -217,10 +217,9 @@ resilience4j:
 - Rollerna läses med `GET /{municipalityId}/party-roles` och klassas med `PUT`, som ersätter källans rader, också de
   med `UNCLASSIFIED` ([§6.1]). Objekten med rollen räknas om vid nästa ändring i källan eller vid en grundladdning, men
   aktiviteterna från tiden innan kommer inte tillbaka ([§13.3]). README beskriver det.
-- Innan en källa tas bort ur `integration.sources` stoppas dess publicering. När källans kö är tom töms rollerna med ett
-  `PUT` med en tom lista, i varje kommun där källan har roller. Ett meddelande som behandlas efter det sparar sina
-  roller som `UNCLASSIFIED` igen. När källan är borttagen ger `PUT` 400, och en oklassad roll som ligger kvar håller
-  indikatorn på `RESTRICTED`.
+- Innan en källa tas bort ur `integration.sources` stoppas dess publicering, och dess kö ska vara tom. När källan är
+  borttagen töms rollerna med ett `PUT` med en tom lista, i varje kommun där källan har roller. En tom lista godtas för
+  en källa som inte finns i konfigurationen, eftersom den bara kan radera ([beslut 95]).
 
 ## 12.3 Larm för den nattliga kontrollen
 
@@ -264,4 +263,5 @@ resilience4j:
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
 [§7.2]: 07-integrationer.md#72-citizen-och-legalentity
+[beslut 95]: 00-beslutslogg.md#beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
 

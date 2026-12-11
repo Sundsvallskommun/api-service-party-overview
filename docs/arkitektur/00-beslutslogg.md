@@ -1455,6 +1455,7 @@ vad PII-maskningen känner igen.
 `GET /{municipalityId}/party-roles` returnerar kommunens alla partsroller utan sidindelning, grupperade per källa. Varje
 källas `roles[]` har samma form som kroppen till `PUT /{municipalityId}/party-roles/{source}`, som ersätter källans alla
 roller ([§6.1]). `role` krävs i varje post. Den tomma rollen `""` måste skrivas ut, och en post utan `role` ger 400.
+Listan har högst 10 000 roller. En tom lista godtas också för en källa som inte finns i `integration.sources`.
 
 **Valdes bort:**
 
@@ -1463,6 +1464,7 @@ roller ([§6.1]). `role` krävs i varje post. Den tomma rollen `""` måste skriv
 - Att en post utan `role` räknas som den tomma rollen.
 - Att en post med ett okänt fält ger 400.
 - Ett lås per källa, så att två samtidiga `PUT` aldrig blandas.
+- Att `UnclassifiedRoleHealthIndicator` bara räknar källor som finns i `integration.sources`.
 
 **Skäl:** Den som klassar en roll läser källans roller, ändrar klassningen och skickar tillbaka listan ([§12.2]). Med
 sidor skulle den som skickar tillbaka en enda sida radera resten av källans roller. Grupperad per källa går listan att
@@ -1473,7 +1475,11 @@ andra okända fält i dept44, och klassningen gäller då källans alla namespac
 och ett nytt `PUT` rättar klassningen. Två samtidiga `PUT` för samma källa kan lämna kvar roller från båda listorna, om
 det andra börjar radera innan det första har skrivit sin lista. Ibland ger det en dubblerad nyckel, och då görs det ena
 om ([beslut 92]), men inte alltid. Det accepteras, eftersom rollerna ändras sällan och av få personer, resultatet syns i
-`GET` och ett nytt `PUT` rättar det.
+`GET` och ett nytt `PUT` rättar det. Taket på 10 000 roller gör antagandet om en kort lista till en regel. En källa med
+90 namespaces har något tusental roller. En källa som har tagits bort ur konfigurationen kan ha lämnat oklassade roller,
+som annars skulle hålla tjänsten `RESTRICTED` tills någon ändrade i databasen ([§12.2]). En tom lista kan bara radera,
+så den godtas för vilken källa som helst. Räknade indikatorn bara konfigurerade källor skulle raderna ligga kvar i `GET`
+utan att gå att ta bort.
 
 ## Beslut 96: En oklassad partsroll ger RESTRICTED
 

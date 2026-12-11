@@ -490,14 +490,15 @@ raderas bara via REST eller direkt i databasen.
 | `municipality_id`       | varchar(8)                | nej  |                                                                                     |
 | `namespace`             | varchar(32)               | ja   | null betyder globalt                                                                |
 | `name`                  | varchar(64)               | nej  | Trimmat, som det skrevs när etiketten skapades                                      |
-| `namespace_key`         | varchar(32)               | ja   | Genererad: `coalesce(namespace, '')`, `persistent`. Aldrig null.                    |
+| `namespace_key`         | varchar(32)               | ja   | Genererad som `name_key`, av `coalesce(namespace, '')`. Aldrig null.                |
 | `name_key`              | varchar(64)               | ja   | Genererad: `lower(name)`, `persistent`, med kollationen `utf8mb4_bin`. Aldrig null. |
 | `created`, `created_by` | datetime(6), varchar(255) | nej  | `created_by` från `X-Sent-By`                                                       |
 
 Index: `uq_label_municipality_id_namespace_key_name_key (municipality_id, namespace_key, name_key)`, en etikett per
 kommun, namespace och namn utan hänsyn till stora och små bokstäver. MariaDB räknar varje null som ett eget värde i en
-unik nyckel, så nyckeln har `namespace_key` och inte `namespace`. `utf8mb4_bin` gör att `Hög` och `Hog` är olika
-etiketter, oavsett serverns kollation. Förslagen läser kommunens etiketter med nyckelns början ([§5.7]).
+unik nyckel, så nyckeln har `namespace_key` och inte `namespace`. `lower` och `utf8mb4_bin` i båda nycklarna gör att
+`VIP` och `vip` är samma etikett och `Hög` och `Hog` olika, oavsett serverns kollation. En fråga på nycklarna jämför med
+`lower` av namespace och namn. Förslagen läser kommunens etiketter med nyckelns början ([§5.7]).
 
 `namespace_key` och `name_key` mappas i `LabelEntity` med `insertable = false, updatable = false` och uttrycket i
 `columnDefinition`, så att `schema.sql` får samma kolumner som Flyway.
@@ -564,7 +565,7 @@ kontaktperson ([§5.3], [beslut 15]).
 | `source`          | varchar(64)  | nej  |                                                                                        |
 | `namespace`       | varchar(32)  | ja   | null betyder källans alla namespaces                                                   |
 | `role`            | varchar(64)  | nej  | Källans rollkod, trimmad. Den tomma rollen `""` gäller parter utan roller ([§5.3]).    |
-| `namespace_key`   | varchar(32)  | ja   | Genererad: `coalesce(namespace, '')`, `persistent`. Aldrig null.                       |
+| `namespace_key`   | varchar(32)  | ja   | Genererad som `role_key`, av `coalesce(namespace, '')`. Aldrig null.                   |
 | `role_key`        | varchar(64)  | ja   | Genererad: `lower(role)`, `persistent`, med kollationen `utf8mb4_bin`. Aldrig null.    |
 | `classification`  | varchar(32)  | nej  | `CUSTOMER`, `CONTACT_PERSON`, `IGNORED` eller `UNCLASSIFIED`                           |
 | `created`         | datetime(6)  | nej  |                                                                                        |
@@ -572,9 +573,10 @@ kontaktperson ([§5.3], [beslut 15]).
 
 Index: `uq_party_role_municipality_id_source_namespace_key_role_key (municipality_id, source, namespace_key, role_key)`,
 en klassning per kommun, källa, namespace och roll. Varken namespace eller roll skiljer på stora och små bokstäver
-([beslut 15]). För `namespace_key` beror det på databasens förvalda kollation, och för `role_key` på `lower`. Nyckeln
-har `namespace_key` och inte `namespace`, eftersom MariaDB räknar varje null som ett eget värde i en unik nyckel.
-`namespace_key` och `role_key` mappas i `PartyRoleEntity` som i `LabelEntity`.
+([beslut 15]). Båda nycklarna har `lower` och kollationen `utf8mb4_bin`, så det beror inte på databasens förvalda
+kollation. En fråga på nycklarna jämför med `lower` av namespace och roll. Nyckeln har `namespace_key` och inte
+`namespace`, eftersom MariaDB räknar varje null som ett eget värde i en unik nyckel. `namespace_key` och `role_key`
+mappas i `PartyRoleEntity` som i `LabelEntity`.
 
 **`search_index_queue`**: kunder som ska indexeras om eller tas bort ur sökindexet ([§6.2]). Tabellen har ingen FK, så
 att en raderad kund finns kvar i kön tills den har tagits bort ur indexet.

@@ -221,7 +221,7 @@
         name varchar(64) not null,
         name_key varchar(64) collate utf8mb4_bin as (lower(name)) persistent,
         namespace varchar(32),
-        namespace_key varchar(32) as (coalesce(namespace, '')) persistent,
+        namespace_key varchar(32) collate utf8mb4_bin as (lower(coalesce(namespace, ''))) persistent,
         primary key (id)
     ) engine=InnoDB;
 
@@ -283,7 +283,7 @@
         created_by varchar(255),
         municipality_id varchar(8) not null,
         namespace varchar(32),
-        namespace_key varchar(32) as (coalesce(namespace, '')) persistent,
+        namespace_key varchar(32) collate utf8mb4_bin as (lower(coalesce(namespace, ''))) persistent,
         role varchar(64) not null,
         role_key varchar(64) collate utf8mb4_bin as (lower(role)) persistent,
         source varchar(64) not null,

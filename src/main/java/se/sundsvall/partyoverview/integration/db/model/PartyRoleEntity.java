@@ -49,7 +49,7 @@ public class PartyRoleEntity {
 	private String role;
 
 	@Generated
-	@Column(name = "namespace_key", columnDefinition = "varchar(32) as (coalesce(namespace, '')) persistent", insertable = false, updatable = false)
+	@Column(name = "namespace_key", columnDefinition = "varchar(32) collate utf8mb4_bin as (lower(coalesce(namespace, ''))) persistent", insertable = false, updatable = false)
 	private String namespaceKey;
 
 	@Generated

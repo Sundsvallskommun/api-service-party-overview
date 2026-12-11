@@ -20,9 +20,11 @@ paths:
       - Party roles
       summary: Replace the party roles of a source
       description: "Replaces all roles of the source, also the ones with the classification\
-        \ UNCLASSIFIED. An empty list removes them all. The same role cannot occur\
-        \ twice with the same namespace, regardless of case. A change applies from\
-        \ the next message about each object."
+        \ UNCLASSIFIED. An empty list removes them all. The list has at most 10 000\
+        \ roles, and the same role cannot occur twice with the same namespace, regardless\
+        \ of case. A source that is not configured gives 400, except with an empty\
+        \ list, which removes the roles that a removed source left. A change applies\
+        \ from the next message about each object."
       operationId: replacePartyRoles
       parameters:
       - name: X-Sent-By

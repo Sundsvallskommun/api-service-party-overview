@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -63,14 +64,15 @@ class PartyRoleResource {
 	@Operation(summary = "Replace the party roles of a source",
 		description = """
 			Replaces all roles of the source, also the ones with the classification UNCLASSIFIED. An empty list removes them all. \
-			The same role cannot occur twice with the same namespace, regardless of case. \
+			The list has at most 10 000 roles, and the same role cannot occur twice with the same namespace, regardless of case. \
+			A source that is not configured gives 400, except with an empty list, which removes the roles that a removed source left. \
 			A change applies from the next message about each object.""",
 		responses = @ApiResponse(responseCode = "204", description = "Successful operation", useReturnTypeSchema = true))
 	ResponseEntity<Void> replacePartyRoles(
 		@Parameter(name = Identifier.HEADER_NAME, description = "The caller, saved on every role", example = "joe01doe; type=adAccount") @RequestHeader(Identifier.HEADER_NAME) final String xSentBy,
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,
 		@Parameter(name = "source", description = "The source, as it is named in the service's configuration", example = "SUPPORT_MANAGEMENT") @PathVariable final String source,
-		@RequestBody final List<@NotNull @Valid PartyRole> partyRoles) {
+		@RequestBody @Size(max = 10_000) final List<@NotNull @Valid PartyRole> partyRoles) {
 
 		partyRoleService.replacePartyRoles(municipalityId, source, partyRoles, SentBy.get().getValue());
 		return noContent().build();

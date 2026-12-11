@@ -287,9 +287,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `PUT` ersätter källans roller som en helhet, också de med `UNCLASSIFIED`: källans rader raderas och listan skrivs,
   så `created` och `created_by` visar den senaste ändringen. En tom lista tar bort alla.
 - Ett `PUT` som faller på deadlock görs om med `DeadlockRetry` från C2.
-- En källa som saknas i `integration.sources` ger 400. En roll över 64 tecken ger 400. Rollerna trimmas, och en tom
-  eller blank roll sparas som den tomma rollen `""`, som klassar parter utan roller ([§5.3]). En post utan `role`, eller
-  med `role` null, ger 400 ([beslut 95]).
+- En källa som saknas i `integration.sources` ger 400, utom med en tom lista, som tar bort källans rader ([§12.2]). En
+  lista med fler än 10 000 roller ger 400. En roll över 64 tecken ger 400. Rollerna trimmas, och en tom eller blank roll
+  sparas som den tomma rollen `""`, som klassar parter utan roller ([§5.3]). En post utan `role`, eller med `role` null,
+  ger 400 ([beslut 95]).
 - `namespace` är valfritt och valideras med `@ValidNamespace(nullable = true)`. En roll utan namespace gäller källans
   alla namespaces.
 - Varje roll har `classification` `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED`. `UNCLASSIFIED`, ett annat värde och ett
