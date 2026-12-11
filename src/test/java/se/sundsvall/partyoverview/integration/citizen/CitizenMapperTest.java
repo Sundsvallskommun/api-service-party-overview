@@ -14,6 +14,7 @@ import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.POPULATION_REGISTRATION_ADDRESS;
+import static se.sundsvall.partyoverview.integration.db.model.AddressType.SEPARATE_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.PROTECTED_REGISTRATION;
 
 class CitizenMapperTest {
@@ -102,6 +103,18 @@ class CitizenMapperTest {
 		final var result = CitizenMapper.toCitizen(PARTY_ID, new CitizenExtended().addresses(addresses));
 
 		assertThat(result.addresses()).containsExactly(address(POPULATION_REGISTRATION_ADDRESS, null, "STORGATAN 2", null, "SUNDSVALL", null));
+	}
+
+	@Test
+	void aSeparateAddressThatIsNotEmptyGoesBeforeThePopulationRegistrationAddress() {
+		final var registration = new CitizenAddress().addressType("POPULATION_REGISTRATION_ADDRESS").address("STORGATAN 2").city("SUNDSVALL");
+		final var emptySeparate = new CitizenAddress().addressType("SEPARATE_ADDRESS").address(" ").city("");
+		final var separate = new CitizenAddress().addressType(" separate_address ").address("BOX 5").postalCode("851 85").city("SUNDSVALL");
+
+		assertThat(CitizenMapper.toCitizen(PARTY_ID, new CitizenExtended().addresses(List.of(registration, emptySeparate, separate))).addresses())
+			.containsExactly(address(SEPARATE_ADDRESS, null, "BOX 5", "851 85", "SUNDSVALL", null));
+		assertThat(CitizenMapper.toCitizen(PARTY_ID, new CitizenExtended().addresses(List.of(emptySeparate, registration))).addresses())
+			.containsExactly(address(POPULATION_REGISTRATION_ADDRESS, null, "STORGATAN 2", null, "SUNDSVALL", null));
 	}
 
 	@Test

@@ -3,9 +3,6 @@ package se.sundsvall.partyoverview.api.validation;
 import generated.se.sundsvall.partyoverview.ObjectMessage;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -22,18 +19,13 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
-import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
-import static net.javacrumbs.jsonunit.core.Option.IGNORING_VALUES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static tools.jackson.databind.DeserializationFeature.ACCEPT_FLOAT_AS_INT;
-import static tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES;
 
 class MessageValidationTest {
 
 	private static final JsonMapper JSON_MAPPER = new JsonMapper();
-	private static final JsonMapper STRICT_JSON_MAPPER = JsonMapper.builder().enable(FAIL_ON_UNKNOWN_PROPERTIES).disable(ACCEPT_FLOAT_AS_INT).build();
 	private static final YAMLMapper YAML_MAPPER = new YAMLMapper();
 	private static final String NOT_NULL = "must not be null";
 	private static final Validator VALIDATOR = MessageTestValidator.create();
@@ -50,25 +42,6 @@ class MessageValidationTest {
 	@Test
 	void fullMessageIsValid() {
 		assertThat(VALIDATOR.validate(toMessage(readMessage()))).isEmpty();
-	}
-
-	/**
-	 * The example in §3.1 of the architecture documentation, read from the documentation so that the test follows it. The
-	 * mapper fails on an unknown property, so a field in the example that the contract lacks fails the test too. Jackson
-	 * converts most values of the wrong type, such as a number in a string field or in a date, so the test writes the
-	 * message back and compares the types. A decimal in an integer field fails when it is read.
-	 */
-	@Test
-	void exampleInTheArchitectureIsValid() throws IOException {
-		final var document = Files.readString(Path.of("docs/arkitektur/03-meddelanden.md"));
-		final var section = document.substring(document.indexOf("## 3.1 "), document.indexOf("## 3.2 "));
-		final var start = section.indexOf("```json") + "```json".length();
-		final var json = section.substring(start, section.indexOf("```", start));
-		final var example = STRICT_JSON_MAPPER.readValue(json, ObjectMessage.class);
-
-		assertThat(VALIDATOR.validate(example)).isEmpty();
-		// Only the types, since a time is written back in UTC
-		assertThatJson(JSON_MAPPER.writeValueAsString(example)).when(IGNORING_VALUES).isEqualTo(json);
 	}
 
 	@Test

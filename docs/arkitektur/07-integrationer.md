@@ -88,8 +88,10 @@ värden med bara blanksteg blir null.
 När en notering, eller en kontaktperson som läggs till via REST, skapar en kund ([beslut 6], [§5.3]) sker följande:
 
 1. Citizen `GET /{municipalityId}/{personId}` anropas med partyId. Svarar Citizen med en person är kunden `PRIVATE`.
-   Svaret ger skyddsstatus, Citizens flaggor ([§5.4]), namn (`givenname` plus `lastname`) och folkbokföringsadressen
-   (`addressType = POPULATION_REGISTRATION_ADDRESS`). Andra adresser i svaret används inte.
+   Svaret ger skyddsstatus, Citizens flaggor ([§5.4]), namn (`givenname` plus `lastname`) och en adress: den första
+   särskilda postadressen som inte är tom (`addressType = SEPARATE_ADDRESS`), och annars den första
+   folkbokföringsadressen som inte är tom (`addressType = POPULATION_REGISTRATION_ADDRESS`). Andra adresser i svaret
+   används inte ([§5.2]).
 2. Har Citizen ingen post anropas LegalEntity `GET /{municipalityId}/{legalEntityId}`. Svarar LegalEntity är kunden
    `ENTERPRISE`, med namnet (`name`) och två adresser ([§5.2]):
    - `postAddress` som `POSTAL_ADDRESS`: `coAdress` blir `careOf`, `address1` och `address2` blir `street` med
@@ -114,7 +116,7 @@ När en notering, eller en kontaktperson som läggs till via REST, skapar en kun
    partyId-ordning. Svaret från Citizen skrivs i personens rad med ordningsvakten, och kundernas nivå räknas om
    ([§5.4]). Om ett meddelande hann skapa kunden under tiden behålls dess uppgifter, men skyddsnivån räknas om. Om
    kunden fanns men hann raderas under tiden skapas den utan svar från Citizen. En privatkund får då personens rad, som
-   skapas med `UNKNOWN` om den saknas, och namn och folkbokföringsadress av den nattliga kontrollen. Ett företag får
+   skapas med `UNKNOWN` om den saknas, och namn och adress från Citizen av den nattliga kontrollen. Ett företag får
    `registry_party_unknown`, och den nattliga kontrollen gör uppslaget ([§5.4]).
 
 Fel från Citizen hanteras olika beroende på var anropet görs:

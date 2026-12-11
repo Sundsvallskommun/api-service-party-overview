@@ -198,6 +198,8 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                         |
 | `spring.jpa.properties.hibernate.jdbc.time_zone`                         | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends       |
 | `spring.jpa.properties.hibernate.timezone.default_storage`               | `NORMALIZE`, as the entities, so that native statements store timestamps the same way   |
+| `spring.jpa.properties.hibernate.jdbc.batch_size`                        | `50`, so that a company profile with thousands of workplaces is written in batches      |
+| `spring.jpa.properties.hibernate.order_inserts`                          | `true`, so that the inserts are grouped per table and the batches are not broken up     |
 | `dept44.logback.pii-masking.enabled`                                     | On, with every category, as in [section 2][principer]                                   |
 | `spring.task.scheduling.pool.size`                                       | At least one thread per scheduled job                                                   |
 | `spring.datasource.hikari.maximum-pool-size`                             | Enough connections for every listener, the scheduled jobs and REST at the same time     |
@@ -250,7 +252,7 @@ These are checked against Citizen and LegalEntity in the test environment, with 
 | Citizen answers 5xx on the whole `guid/batch` call, not per element, when the failure is temporary                                                                   | Not checked yet |
 | The version of LegalEntity that has `…/{organizationNumber}/guid`                                                                                                    | Not checked yet |
 | The format in which LegalEntity gives a sole trader's organization number, and what `…/guid` takes                                                                   | Not checked yet |
-| The values of Citizen's `addressType`, and `POPULATION_REGISTRATION_ADDRESS` for the registration                                                                    | Not checked yet |
+| The values of Citizen's `addressType`, with `POPULATION_REGISTRATION_ADDRESS` for the registration and `SEPARATE_ADDRESS` for a separate address                     | Not checked yet |
 | `identity.code`, `identity.type` and `relations[]` of the engagements call, for a company with a board and an auditor, and its answer for a company without officers | Not checked yet |
 | `classified` for a person with a secrecy marking, and `protectedNR` for one with protected registration                                                              | Not checked yet |
 
@@ -322,6 +324,23 @@ source is removed, send an empty list with `PUT` in every municipality where the
 source that is not configured, except with an empty list, so that an unclassified role it left behind does not keep the
 service `RESTRICTED`.
 
+## Protection levels
+
+Every customer and contact person has a protection level. A level other than `NONE` means that the details must not be
+disclosed without an assessment, and the consumer of the service is responsible for the assessment. A customer's level
+is the highest of the population register's and the sources'. The rules are in [section 5.4][skydd].
+
+|          Level           |                                                                                                                                        Meaning                                                                                                                                        |
+|--------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `NONE`                   | No protection is known.                                                                                                                                                                                                                                                               |
+| `UNVERIFIED`             | Only for contact persons. The protection cannot be checked, since the contact person has neither partyId nor legalId, or it could not be told whether a company is a sole trader or who owns it. The level is not replaced until the source writes the contact person again.          |
+| `UNKNOWN`                | The population register's status could not be fetched: Citizen did not answer or has no record of the person, or it could not be told whether a new company customer is a sole trader or who owns it. The customer is handled as protected, and the nightly check replaces the level. |
+| `SECRECY_MARKING`        | The person has a secrecy marking in the population register, or a source states one.                                                                                                                                                                                                  |
+| `PROTECTED_REGISTRATION` | The person has protected registration in the population register, or a source states it. The highest level.                                                                                                                                                                           |
+
+A source's `SECRECY_MARKING` or `PROTECTED_REGISTRATION` takes precedence over `UNKNOWN`, while a source that states no
+protection leaves `UNKNOWN` as it is.
+
 ## RabbitMQ topology
 
 The service declares no exchanges, queues or bindings, and its AMQP user cannot configure any. Each source's queue is a
@@ -355,4 +374,5 @@ Copyright (c) 2026 Sundsvalls kommun
 [drift]: docs/arkitektur/12-drift.md
 [topologi]: docs/arkitektur/03-meddelanden.md#32-topologi
 [partsroller]: docs/arkitektur/05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
+[skydd]: docs/arkitektur/05-synlighet-och-kunddata.md#54-skyddad-identitet
 

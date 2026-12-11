@@ -19,6 +19,30 @@ public interface PartyRoleRepository extends JpaRepository<PartyRoleEntity, Stri
 	List<PartyRoleEntity> findByMunicipalityIdOrderBySourceAscNamespaceKeyAscRoleKeyAsc(String municipalityId);
 
 	/**
+	 * @param  municipalityId the municipality
+	 * @param  source         the source
+	 * @return                the source's roles in the municipality, also the unclassified ones
+	 */
+	List<PartyRoleEntity> findByMunicipalityIdAndSource(String municipalityId, String source);
+
+	/**
+	 * Tells whether the source has a row for a role in a namespace, with any classification. Neither the namespace nor
+	 * the role is compared with regard to case, as in the unique key: the database lowers them with the same function as
+	 * the generated key columns.
+	 *
+	 * @param  municipalityId the municipality
+	 * @param  source         the source
+	 * @param  namespace      the namespace, or the empty string for the rows without namespace
+	 * @param  role           the role code, trimmed
+	 * @return                true if the row exists
+	 */
+	@Query("""
+		select count(r) > 0 from PartyRoleEntity r
+		where r.municipalityId = :municipalityId and r.source = :source and r.namespaceKey = lower(:namespace) and r.roleKey = lower(:role)
+		""")
+	boolean existsByKey(String municipalityId, String source, String namespace, String role);
+
+	/**
 	 * Deletes the source's roles in the municipality with one statement, which runs at once. The same roles can therefore
 	 * be created again in the same transaction. Must be called in a transaction.
 	 *

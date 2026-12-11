@@ -217,6 +217,18 @@ class IntegrationFailureUtilTest {
 	}
 
 	@Test
+	void tellsNoAnswerFromAFault() {
+		final var circuitBreaker = CircuitBreaker.ofDefaults(CLIENT_ID);
+		circuitBreaker.transitionToOpenState();
+
+		assertThat(IntegrationFailureUtil.isNoAnswer(new IntegrationOutageException("No answer"))).isTrue();
+		assertThat(IntegrationFailureUtil.isNoAnswer(new ServerProblem(BAD_GATEWAY, "5xx"))).isTrue();
+		assertThat(IntegrationFailureUtil.isNoAnswer(CallNotPermittedException.createCallNotPermittedException(circuitBreaker))).isTrue();
+		assertThat(IntegrationFailureUtil.isNoAnswer(new ClientProblem(UNAUTHORIZED, "401"))).isFalse();
+		assertThat(IntegrationFailureUtil.isNoAnswer(new IllegalStateException("Something else"))).isFalse();
+	}
+
+	@Test
 	void doesNotSeeAStatusInAnIoError() {
 		final var retryable = new RetryableException(-1, "Connection refused", REQUEST.httpMethod(), new IOException("Connection refused"), (Long) null, REQUEST);
 

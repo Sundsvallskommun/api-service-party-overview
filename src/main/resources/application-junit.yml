@@ -1,6 +1,10 @@
 dept44:
   rabbitmq:
     enabled: false
+  logback:
+    pii-masking:
+      # Off, so that a test that checks that a partyId, a number or an e-mail address is not logged sees the raw log
+      enabled: false
 integration:
   citizen:
     url: http://localhost:${wiremock.server.port:}/citizen
