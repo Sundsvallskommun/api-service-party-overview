@@ -1,8 +1,12 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
@@ -24,4 +28,43 @@ public interface CustomerRepository extends JpaRepository<CustomerEntity, String
 	 */
 	@Lock(PESSIMISTIC_WRITE)
 	Optional<CustomerEntity> findForUpdateByMunicipalityIdAndPartyId(String municipalityId, String partyId);
+
+	/**
+	 * Reads customers without locking them.
+	 *
+	 * @param  municipalityId the municipality
+	 * @param  partyIds       the customers' partyIds
+	 * @return                the municipality's customers with the partyIds
+	 */
+	List<CustomerEntity> findByMunicipalityIdAndPartyIdIn(String municipalityId, Collection<String> partyIds);
+
+	/**
+	 * Reads the keys of the customers that point at persons in {@code registry_person}, in every municipality, without
+	 * loading or locking them: a private customer itself and the sole traders that the person owns.
+	 *
+	 * @param  registryPartyIds the persons' partyIds
+	 * @return                  the municipality and partyId of each customer
+	 */
+	List<CustomerKey> findKeysByRegistryPartyIdIn(Collection<String> registryPartyIds);
+
+	/**
+	 * Deletes customers with one statement, and the database's cascade deletes everything they own. The statement runs
+	 * after the pending changes are written, and every loaded entity is detached afterwards, so a change made to an entity
+	 * after the call is never written. Must therefore be called last in the transaction.
+	 *
+	 * @param ids the customers' ids
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("delete from CustomerEntity c where c.id in :ids")
+	void deleteAllByIdIn(Collection<String> ids);
+
+	/**
+	 * The key of a customer: one per municipality and partyId.
+	 */
+	interface CustomerKey {
+
+		String getMunicipalityId();
+
+		String getPartyId();
+	}
 }

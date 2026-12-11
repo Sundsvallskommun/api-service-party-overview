@@ -11,6 +11,9 @@ import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import static se.sundsvall.partyoverview.integration.db.model.ContactSource.LEGAL_ENTITY;
+import static se.sundsvall.partyoverview.integration.db.model.ContactSource.REST;
+
 /**
  * The sources that publish to party-overview, bound from {@code integration.sources}.
  * <p>
@@ -32,7 +35,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("integration")
 public record SourceProperties(@NotEmpty Map<@Pattern(regexp = "[A-Z][A-Z0-9_]{0,63}") String, @NotBlank String> sources) {
 
-	private static final List<String> RESERVED_NAMES = List.of("LEGAL_ENTITY", "REST");
+	private static final List<String> RESERVED_NAMES = List.of(LEGAL_ENTITY, REST);
 
 	/**
 	 * Binds a missing {@code integration.sources} as an empty map, which {@code @NotEmpty} rejects, so the checks below

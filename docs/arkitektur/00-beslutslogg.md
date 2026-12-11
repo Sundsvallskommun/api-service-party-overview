@@ -261,16 +261,25 @@ Grundladdningen går genom samma outbox. byggr-integrators relay körs bara sche
 ## Beslut 21: Namn och adress: nyast vinner
 
 Namn och adresser följer regeln "nyast vinner", mätt på källans `sourceModified`. De ersätts som helhet, så kunden har
-namnet och adresserna från det senaste meddelandet som hade något av dem ([§5.2]).
+namnet och adresserna från det senaste meddelandet som hade något av dem ([§5.2]). En privatkunds adress från Citizen
+står kvar, eftersom ett meddelande bara ersätter källornas adresstyper. Den är personens särskilda postadress när
+personen har en, och annars folkbokföringsadressen. Den nattliga kontrollen och ändringskön håller den aktuell
+([§5.4]).
 
 **Valdes bort:**
 
 - Att den som skrev senast vinner.
 - Att slå ihop adresserna per typ eller per källa.
+- Att ett meddelande också ersätter adressen från Citizen.
+- Att spara både folkbokföringsadressen och den särskilda postadressen.
+- Att bara fylla i adressen från Citizen när kunden saknar namn och adresser.
 
 **Skäl:** Resultatet blir deterministiskt oavsett i vilken ordning meddelandena kommer, även vid grundladdning. Slogs
 adresserna ihop per typ eller källa skulle en adress som källan har tagit bort ligga kvar för alltid, eftersom inget
-meddelande säger att den ska bort.
+meddelande säger att den ska bort. Adressen från Citizen är ett undantag. Ingen källa kan skicka den, eftersom
+kontraktet saknar typerna, så ett meddelande säger aldrig något om den. Ersattes den skulle den försvinna så fort en
+källa skickade t.ex. en postadress. Den särskilda postadressen går före, eftersom personen har anmält att posten ska
+dit. Citizen är den enda källan för adressen, och hölls den inte aktuell skulle den bli fel efter en flytt.
 
 ## Beslut 22: Kontaktuppgifter lagras per engagemang
 
@@ -743,8 +752,9 @@ Partytypen avgörs också utan att personnummer hämtas.
 ## Beslut 57: En kund kan ha flera adresser, och en kontaktperson har en
 
 En kund har noll eller flera adresser i en egen tabell, `customer_address`, var och en med en typ: postadress,
-besöksadress, fakturaadress eller folkbokföringsadress ([§5.2]). En kontaktperson har en adress på sin kontaktrad, vald
-efter typ ([§5.3]). Formatet har en lista med adresser per part, och publicerarna skickar alla adresser som källan har.
+besöksadress, fakturaadress, folkbokföringsadress eller särskild postadress ([§5.2]). En kontaktperson har en adress
+på sin kontaktrad, vald efter typ ([§5.3]). Formatet har en lista med adresser per part, och publicerarna skickar alla
+adresser som källan har.
 
 **Valdes bort:**
 

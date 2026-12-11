@@ -1,0 +1,391 @@
+package se.sundsvall.partyoverview.service.message;
+
+import generated.se.sundsvall.partyoverview.ObjectMessage;
+import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
+import se.sundsvall.dept44.requestid.RequestId;
+import se.sundsvall.partyoverview.integration.citizen.CitizenIntegration;
+import se.sundsvall.partyoverview.integration.db.CustomerRepository;
+import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
+import se.sundsvall.partyoverview.integration.db.PartyRoleRepository;
+import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
+import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
+import se.sundsvall.partyoverview.integration.db.model.ObjectType;
+import se.sundsvall.partyoverview.integration.db.model.PartyRoleEntity;
+import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
+import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration;
+import se.sundsvall.partyoverview.integration.legalentity.model.LegalEntity;
+import se.sundsvall.partyoverview.integration.legalentity.model.LegalEntity.Kind;
+import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
+import se.sundsvall.partyoverview.integration.util.LegalIdUtil;
+import se.sundsvall.partyoverview.service.mapper.ObjectChangeMapper;
+import se.sundsvall.partyoverview.service.message.PartyClassifier.ClassifiedParties;
+import se.sundsvall.partyoverview.service.message.PreparedMessage.ContactPerson;
+import se.sundsvall.partyoverview.service.message.PreparedMessage.CustomerParty;
+import se.sundsvall.partyoverview.service.message.PreparedMessage.NewCustomer;
+import se.sundsvall.partyoverview.service.model.ContactProtection;
+import se.sundsvall.partyoverview.service.model.FetchedProfile;
+import se.sundsvall.partyoverview.service.model.ObjectChange;
+import se.sundsvall.partyoverview.service.model.OfficerContact;
+import se.sundsvall.partyoverview.service.model.PartyChange;
+import se.sundsvall.partyoverview.service.model.RegistryAnswer;
+
+import static java.util.Objects.requireNonNullElse;
+import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ASSET;
+import static se.sundsvall.partyoverview.integration.db.model.ObjectType.CONTRACT;
+import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ERRAND;
+import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
+import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRISE;
+import static se.sundsvall.partyoverview.integration.db.model.PartyType.PRIVATE;
+import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
+import static se.sundsvall.partyoverview.integration.db.model.RoleClassification.UNCLASSIFIED;
+import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil.isNoAnswer;
+import static se.sundsvall.partyoverview.integration.util.LegalIdUtil.isPersonalIdentityNumber;
+
+/**
+ * Applies the messages about errands, assets and contracts.
+ * <p>
+ * The message is validated, and its parties are looked up in Citizen and LegalEntity outside any transaction, so that
+ * a slow integration holds no locks in the database. {@link MessageWriter} then writes the message in a transaction
+ * that {@link DeadlockRetry} runs again on a deadlock, a lock timeout or a duplicate key.
+ * <ul>
+ * <li>A legalId is mapped to a partyId for every party except those whose roles are all {@code IGNORED}. A legalId that
+ * Citizen or LegalEntity does not know, or that has the wrong format, skips the party. A failure to look it up is
+ * thrown, so that the message is tried again.</li>
+ * <li>A role that the source has not classified is saved as {@code UNCLASSIFIED} in a transaction of its own.</li>
+ * <li>A new company customer, and a company contact person that is not a customer, is checked for being a sole trader,
+ * whose owner's protection is fetched from the population register. A new company customer also gets its profile and
+ * officers from LegalEntity.</li>
+ * <li>The population register's status is fetched for every person that a new customer, a contact person or an officer
+ * points at, and that is missing in {@code registry_person} or has {@code UNKNOWN}.</li>
+ * </ul>
+ * When Citizen or LegalEntity does not answer one of the last two, the message is applied anyway, with an unknown or
+ * unverified protection, or without a profile. A 401 from Citizen, and every other {@code ClientProblem}, is thrown.
+ * Nothing that Citizen or LegalEntity answers is logged, and no log line has a legalId or a partyId.
+ */
+@Service
+@Validated
+public class MessageService {
+
+	private static final Logger LOG = LoggerFactory.getLogger(MessageService.class);
+	private static final Set<ObjectType> OBJECT_TYPES = Set.of(ERRAND, ASSET, CONTRACT);
+	private static final Set<String> PERSON_IDENTITY_TYPES = Set.of("PERSONNUMMER", "SAMORDNINGSNUMMER");
+	private static final Set<String> ORGANIZATION_IDENTITY_TYPES = Set.of("ORGANISATIONSNUMMER");
+
+	private final PartyRoleRepository partyRoleRepository;
+	private final CustomerRepository customerRepository;
+	private final RegistryPersonRepository registryPersonRepository;
+	private final CitizenIntegration citizenIntegration;
+	private final LegalEntityIntegration legalEntityIntegration;
+	private final DeadlockRetry deadlockRetry;
+	private final MessageWriter messageWriter;
+
+	public MessageService(final PartyRoleRepository partyRoleRepository, final CustomerRepository customerRepository, final RegistryPersonRepository registryPersonRepository,
+		final CitizenIntegration citizenIntegration, final LegalEntityIntegration legalEntityIntegration, final DeadlockRetry deadlockRetry,
+		final MessageWriter messageWriter) {
+		this.partyRoleRepository = partyRoleRepository;
+		this.customerRepository = customerRepository;
+		this.registryPersonRepository = registryPersonRepository;
+		this.citizenIntegration = citizenIntegration;
+		this.legalEntityIntegration = legalEntityIntegration;
+		this.deadlockRetry = deadlockRetry;
+		this.messageWriter = messageWriter;
+	}
+
+	/**
+	 * Applies a message about an errand, an asset or a contract. Must not be called in a transaction.
+	 *
+	 * @param  source                   the source, from the queue the message came on
+	 * @param  messageId                the message's {@code message-id}
+	 * @param  message                  the message, which is validated
+	 * @throws IllegalArgumentException if the message is about another object type
+	 */
+	public void handle(final String source, final String messageId, @Valid final ObjectMessage message) {
+		final var change = ObjectChangeMapper.toObjectChange(source, messageId, RequestId.get(), message);
+		if (!OBJECT_TYPES.contains(change.objectType())) {
+			throw new IllegalArgumentException("MessageService applies errands, assets and contracts, not " + change.objectType());
+		}
+		final var prepared = change.operation() == DELETE ? PreparedMessage.withoutParties(change) : prepare(change);
+		deadlockRetry.execute(() -> {
+			messageWriter.apply(prepared);
+			return null;
+		});
+	}
+
+	private PreparedMessage prepare(final ObjectChange change) {
+		final var roleRows = partyRoleRepository.findByMunicipalityIdAndSource(change.municipalityId(), change.source());
+		final var classifier = new PartyClassifier(change.objectType(), change.namespace(), RoleClassifications.of(roleRows));
+		final var classified = classifier.classify(mapLegalIds(change, classifier));
+		saveMissingRoles(change, classifier.missingRoles(change.parties()));
+		return lookUpParties(change, classified);
+	}
+
+	/**
+	 * @return the parties that are applied: those with a partyId, those whose legalId could be mapped, and those without
+	 *         either. A party whose roles are all {@code IGNORED} is left out without its legalId being mapped.
+	 */
+	private List<PartyChange> mapLegalIds(final ObjectChange change, final PartyClassifier classifier) {
+		final var toMap = change.parties().stream()
+			.filter(party -> party.partyId() == null && party.legalId() != null)
+			.filter(party -> !classifier.summarize(party.roles()).ignoredOnly())
+			.collect(Collectors.toSet());
+		final var personalIdentityNumbers = toMap.stream()
+			.filter(party -> party.partyType() == PRIVATE)
+			.map(PartyChange::legalId)
+			.toList();
+		// A sole trader's number is also its owner's, so the partyIds are kept per party type
+		final Map<String, String> personPartyIds = personalIdentityNumbers.isEmpty() ? Map.of()
+			: citizenIntegration.getPartyIds(change.municipalityId(), personalIdentityNumbers);
+		final var enterprisePartyIds = new HashMap<String, String>();
+		toMap.stream()
+			.filter(party -> party.partyType() == ENTERPRISE)
+			.map(PartyChange::legalId)
+			.distinct()
+			.forEach(number -> legalEntityIntegration.getPartyId(change.municipalityId(), number).ifPresent(partyId -> enterprisePartyIds.put(number, partyId)));
+
+		final var mapped = new ArrayList<PartyChange>();
+		for (final var party : change.parties()) {
+			if (party.partyId() != null || party.legalId() == null) {
+				mapped.add(party);
+			} else if (toMap.contains(party)) {
+				final var partyIds = party.partyType() == PRIVATE ? personPartyIds : enterprisePartyIds;
+				Optional.ofNullable(partyIds.get(party.legalId())).ifPresentOrElse(
+					partyId -> mapped.add(party.withPartyId(partyId)),
+					() -> LOG.warn("A party of the object {} from {} is skipped, since its legalId is not known or has the wrong format", change.objectId(),
+						change.source()));
+			}
+		}
+		return mapped;
+	}
+
+	private void saveMissingRoles(final ObjectChange change, final List<String> missingRoles) {
+		if (missingRoles.isEmpty()) {
+			return;
+		}
+		missingRoles.forEach(role -> LOG.warn("{} has no classification of the role '{}' in party_role", change.source(), role));
+		final var namespaceKey = requireNonNullElse(change.namespace(), "");
+		deadlockRetry.execute(() -> {
+			missingRoles.stream()
+				.filter(role -> !partyRoleRepository.existsByKey(change.municipalityId(), change.source(), namespaceKey, role))
+				.forEach(role -> partyRoleRepository.saveAndFlush(PartyRoleEntity.create()
+					.withMunicipalityId(change.municipalityId())
+					.withSource(change.source())
+					.withNamespace(change.namespace())
+					.withRole(role)
+					.withClassification(UNCLASSIFIED)));
+			return null;
+		});
+	}
+
+	/**
+	 * Looks up what is needed to create the new customers and to check the contact persons' protection, and the
+	 * population register's status of the persons they point at.
+	 */
+	private PreparedMessage lookUpParties(final ObjectChange change, final ClassifiedParties classified) {
+		final var municipalityId = change.municipalityId();
+		final var partyIds = new LinkedHashSet<String>();
+		classified.customers().forEach(party -> partyIds.add(party.partyId()));
+		classified.contactPersons().stream().map(contact -> contact.party().partyId()).filter(Objects::nonNull).forEach(partyIds::add);
+		final Map<String, CustomerEntity> existing = partyIds.isEmpty() ? Map.of()
+			: customerRepository.findByMunicipalityIdAndPartyIdIn(municipalityId, partyIds).stream()
+				.collect(Collectors.toMap(CustomerEntity::getPartyId, Function.identity()));
+
+		final var registryPartyIds = new LinkedHashSet<String>();
+		final var customers = new ArrayList<CustomerParty>();
+		for (final var party : classified.customers()) {
+			final var newCustomer = existing.containsKey(party.partyId()) ? null : newCustomer(municipalityId, party);
+			if (newCustomer != null) {
+				Optional.ofNullable(newCustomer.registryPartyId()).ifPresent(registryPartyIds::add);
+				Optional.ofNullable(newCustomer.profile()).ifPresent(profile -> profile.officers().stream()
+					.map(officer -> officer.protection().registryPartyId())
+					.filter(Objects::nonNull)
+					.forEach(registryPartyIds::add));
+			}
+			customers.add(new CustomerParty(party, newCustomer));
+		}
+
+		final var contactPersons = new ArrayList<ContactPerson>();
+		for (final var candidate : classified.contactPersons()) {
+			final var protection = contactProtection(municipalityId, candidate.party(), existing);
+			Optional.ofNullable(protection.registryPartyId()).ifPresent(registryPartyIds::add);
+			contactPersons.add(new ContactPerson(candidate.party(), candidate.role(), protection));
+		}
+
+		return new PreparedMessage(change, customers, contactPersons, classified.retainablePartyIds(), registryAnswers(change, registryPartyIds));
+	}
+
+	private NewCustomer newCustomer(final String municipalityId, final PartyChange party) {
+		if (party.partyType() != ENTERPRISE) {
+			return new NewCustomer(party.partyId(), false, null);
+		}
+		final var fetched = OffsetDateTime.now();
+		final Optional<LegalEntity> legalEntity = noAnswerAsEmpty(() -> legalEntityIntegration.getLegalEntity(municipalityId, party.partyId()));
+		final var kind = party.legalId() != null ? kindOf(party.legalId()) : legalEntity.map(LegalEntity::kind).orElse(Kind.UNKNOWN);
+		final var organizationNumber = party.legalId() != null ? party.legalId() : legalEntity.map(LegalEntity::organizationNumber).orElse(null);
+
+		final NewCustomer withoutProfile = switch (kind) {
+			case COMPANY -> new NewCustomer(null, false, null);
+			case UNKNOWN -> new NewCustomer(null, true, null);
+			case SOLE_TRADER -> ownerPartyId(municipalityId, organizationNumber)
+				.map(owner -> new NewCustomer(owner, false, null))
+				.orElseGet(() -> new NewCustomer(null, true, null));
+		};
+		final var profile = legalEntity
+			.filter(answer -> answer.profile() != null)
+			.flatMap(answer -> officers(municipalityId, kind == Kind.SOLE_TRADER ? null : answer.organizationNumber())
+				.map(officers -> new FetchedProfile(answer.profile(), officers, fetched)));
+		return new NewCustomer(withoutProfile.registryPartyId(), withoutProfile.registryPartyUnknown(), profile.orElse(null));
+	}
+
+	/**
+	 * @param  organizationNumber the company's number, or null for a sole trader, which has no officers
+	 * @return                    the officers with their numbers looked up, or empty when Citizen or LegalEntity did not
+	 *                            answer, so that no profile is written
+	 */
+	private Optional<List<OfficerContact>> officers(final String municipalityId, final String organizationNumber) {
+		if (organizationNumber == null) {
+			return Optional.of(List.of());
+		}
+		return noAnswerAsEmpty(() -> {
+			final var officers = legalEntityIntegration.getOfficers(municipalityId, organizationNumber);
+			final var personalIdentityNumbers = officers.stream()
+				.filter(officer -> identityTypeIn(officer, PERSON_IDENTITY_TYPES) && isPersonalIdentityNumber(officer.identityCode()))
+				.map(officer -> LegalIdUtil.toTwelveDigits(officer.identityCode(), LocalDate.now()))
+				.toList();
+			final var personPartyIds = citizenIntegration.getPartyIds(municipalityId, personalIdentityNumbers);
+			return Optional.of(officers.stream().map(officer -> toOfficerContact(municipalityId, officer, personPartyIds)).toList());
+		});
+	}
+
+	private OfficerContact toOfficerContact(final String municipalityId, final Officer officer, final Map<String, String> personPartyIds) {
+		if (identityTypeIn(officer, PERSON_IDENTITY_TYPES)) {
+			final var partyId = isPersonalIdentityNumber(officer.identityCode())
+				? personPartyIds.get(LegalIdUtil.toTwelveDigits(officer.identityCode(), LocalDate.now()))
+				: null;
+			return new OfficerContact(officer.name(), officer.function(), partyId,
+				partyId == null ? ContactProtection.unverified() : ContactProtection.registry(partyId));
+		}
+		if (identityTypeIn(officer, ORGANIZATION_IDENTITY_TYPES)) {
+			final var partyId = legalEntityIntegration.getPartyId(municipalityId, officer.identityCode()).orElse(null);
+			return new OfficerContact(officer.name(), officer.function(), partyId,
+				partyId == null ? ContactProtection.unverified() : enterpriseProtection(municipalityId, partyId, officer.identityCode()));
+		}
+		return new OfficerContact(officer.name(), officer.function(), null, ContactProtection.unverified());
+	}
+
+	private static boolean identityTypeIn(final Officer officer, final Set<String> types) {
+		return officer.identityCode() != null && officer.identityType() != null && types.contains(officer.identityType().toUpperCase(Locale.ROOT));
+	}
+
+	private ContactProtection contactProtection(final String municipalityId, final PartyChange party, final Map<String, CustomerEntity> existing) {
+		if (party.partyId() == null) {
+			return ContactProtection.unverified();
+		}
+		if (party.partyType() != ENTERPRISE) {
+			return ContactProtection.registry(party.partyId());
+		}
+		final var customer = existing.get(party.partyId());
+		if (customer != null && !customer.isRegistryPartyUnknown()) {
+			return customer.getRegistryPartyId() != null ? ContactProtection.registry(customer.getRegistryPartyId()) : ContactProtection.company();
+		}
+		return enterpriseProtection(municipalityId, party.partyId(), party.legalId());
+	}
+
+	/**
+	 * Checks a company that is no customer, or whose ownership is unknown, as a new company customer.
+	 *
+	 * @param  organizationNumber the number from the message, or null to fetch it from LegalEntity
+	 * @return                    the owner for a sole trader, {@code NONE} for another company, and {@code UNVERIFIED}
+	 *                            when it cannot be told which it is or who owns it
+	 */
+	private ContactProtection enterpriseProtection(final String municipalityId, final String partyId, final String organizationNumber) {
+		var number = organizationNumber;
+		if (number == null) {
+			final var legalEntity = noAnswerAsEmpty(() -> legalEntityIntegration.getLegalEntity(municipalityId, partyId));
+			if (legalEntity.map(LegalEntity::kind).orElse(Kind.UNKNOWN) == Kind.UNKNOWN) {
+				return ContactProtection.unverified();
+			}
+			number = legalEntity.get().organizationNumber();
+		}
+		if (kindOf(number) == Kind.COMPANY) {
+			return ContactProtection.company();
+		}
+		return ownerPartyId(municipalityId, number).map(ContactProtection::registry).orElseGet(ContactProtection::unverified);
+	}
+
+	private static Kind kindOf(final String organizationNumber) {
+		return isPersonalIdentityNumber(organizationNumber) ? Kind.SOLE_TRADER : Kind.COMPANY;
+	}
+
+	/**
+	 * @return the partyId of a sole trader's owner, or empty when Citizen does not know the owner or did not answer
+	 */
+	private Optional<String> ownerPartyId(final String municipalityId, final String organizationNumber) {
+		final var number = LegalIdUtil.toTwelveDigits(organizationNumber, LocalDate.now());
+		return noAnswerAsEmpty(() -> Optional.ofNullable(citizenIntegration.getPartyIds(municipalityId, List.of(number)).get(number)));
+	}
+
+	/**
+	 * Fetches the population register's status of the persons that are missing in {@code registry_person} or have
+	 * {@code UNKNOWN}. A person that Citizen has no record for gets an answer with {@code UNKNOWN}.
+	 *
+	 * @return the answers by partyId, or no answers when Citizen did not answer
+	 */
+	private Map<String, RegistryAnswer> registryAnswers(final ObjectChange change, final Collection<String> partyIds) {
+		if (partyIds.isEmpty()) {
+			return Map.of();
+		}
+		final var storedLevels = new HashMap<String, ProtectionLevel>();
+		registryPersonRepository.findByPartyIdIn(partyIds).forEach(person -> storedLevels.put(person.getPartyId(), person.getProtection()));
+		final var toFetch = partyIds.stream()
+			.filter(partyId -> storedLevels.getOrDefault(partyId, UNKNOWN) == UNKNOWN)
+			.toList();
+		if (toFetch.isEmpty()) {
+			return Map.of();
+		}
+		final var checked = OffsetDateTime.now();
+		final var citizens = noAnswerAsEmpty(() -> Optional.of(citizenIntegration.getCitizens(change.municipalityId(), toFetch)));
+		if (citizens.isEmpty()) {
+			LOG.warn("Citizen did not answer for the protection of {} persons in a message from {}, whose status stays unknown", toFetch.size(), change.source());
+			return Map.of();
+		}
+		final var answers = new LinkedHashMap<String, RegistryAnswer>();
+		toFetch.forEach(partyId -> answers.put(partyId, Optional.ofNullable(citizens.get().get(partyId))
+			.map(citizen -> RegistryAnswer.of(citizen, checked))
+			.orElseGet(() -> RegistryAnswer.noRecord(checked))));
+		return answers;
+	}
+
+	/**
+	 * @return the call's answer, or empty when the integration gave no answer. A {@code ClientProblem} is thrown.
+	 */
+	private static <T> Optional<T> noAnswerAsEmpty(final Supplier<Optional<T>> call) {
+		try {
+			return call.get();
+		} catch (final RuntimeException e) {
+			if (!isNoAnswer(e)) {
+				throw e;
+			}
+			return Optional.empty();
+		}
+	}
+}

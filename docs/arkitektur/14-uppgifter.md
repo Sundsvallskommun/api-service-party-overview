@@ -319,6 +319,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   kolumnen ([§5.5]).
 - Klassningen av parter, med roller som saknas sparade som `UNCLASSIFIED`, och kontaktuppgifterna ([§5.3]), "nyast
   vinner" ([§5.2]) och skrivningen av den tekniska loggen ([§8.1]).
+- Valet av privatkundens adress från Citizen, där den särskilda postadressen går före folkbokföringsadressen
+  ([§7.2]), och att ett meddelande inte raderar den ([§5.2]).
 - Ännu ingen lyssnare.
 
 **Acceptans:**
@@ -381,9 +383,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Ingen kontaktrad uppdateras när en kunds eller en persons nivå ändras. Kontaktraderna ersätts bara som helhet av
   meddelandena ([§5.3]).
 - En automatisk radering av kunden raderar partens kontaktrader från källornas objekt hos andra kunder i kommunen, men
-  inte partens kontaktpersoner från REST eller rader som funktionär. Varje kund som förlorar rader loggas som
-  `CONTACT_REMOVED`, med en rad per källa, och markeras för omindexering ([§3.6]). När objektet sedan ändras i källan
-  och fortfarande anger personen som kontaktperson kommer raden tillbaka.
+  inte partens kontaktpersoner från REST, rader som funktionär eller raderna som meddelandet just har skrivit på
+  objektets engagemang. Varje kund som förlorar rader loggas som `CONTACT_REMOVED`, med en rad per källa, och markeras
+  för omindexering ([§3.6]). När objektet sedan ändras i källan och fortfarande anger personen som kontaktperson kommer
+  raden tillbaka.
 - En ny `ENTERPRISE`-kund vars organisationsnummer är ett personnummer, med 10 eller 12 siffror, får ägarens partyId
   som `registry_party_id` och ägarens skydd från Citizen. Firman och ägaren blir två olika kunder. Ett vanligt
   organisationsnummer ger `registry_party_id = null` ([§5.4]).
@@ -415,8 +418,11 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - En kund som förekommer två gånger blir en rad, och rollerna slås ihop. Med rollerna `Applicant`, `APPLICANT ` och
   `APPLICANT` får engagemanget raderna `Applicant` och `APPLICANT` i `engagement_role`, utan fel ([§3.5]).
 - Ett nyare `sourceModified` ersätter namn och adresser som helhet, men ett äldre gör det inte. Ett nyare meddelande
-  med färre adresser tar bort de övriga, och ett med namn men utan adresser tömmer adresserna ([§5.2]).
+  med färre adresser tar bort de övriga, och ett med namn men utan adresser tömmer adresserna. En adress från
+  Citizen, av typen `POPULATION_REGISTRATION_ADDRESS` eller `SEPARATE_ADDRESS`, står kvar i båda fallen ([§5.2]).
 - Identiska adresser i ett meddelande sparas en gång, och en adress där alla fält utom typen är tomma sparas inte.
+- En person från Citizen får den första särskilda postadressen som inte är tom, med typen `SEPARATE_ADDRESS`, och
+  annars den första folkbokföringsadressen som inte är tom. Andra adresser i svaret tas inte med ([§7.2]).
 - En part med en tom postadress följd av en besöksadress ger en kontaktperson med besöksadressen ([§5.3]).
 - En kund som blir skyddad i samma meddelande som den har adresser får nivån och behåller namn och adresser från
   meddelandet efter commit. Barnraderna ersätts utan att kunden kopplas loss ([§4.2]).
@@ -583,7 +589,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   och ingenting sparas ([§6]).
 - En notering på en okänd kund skapar kunden:
   - en `PRIVATE`-kund när Citizen känner partyId:t, med skyddsstatus, Citizens värden för `classified` och
-    `protectedNR`, namn och folkbokföringsadress från Citizen, också när personen är skyddad
+    `protectedNR`, namn och adress från Citizen, också när personen är skyddad
   - en `ENTERPRISE`-kund när bara LegalEntity känner det, med namn, postadress, besöksadress och företagsprofil från
     LegalEntity, och för en enskild firma med ägarens skydd och värden från Citizen, också när ägaren är skyddad
 
@@ -694,11 +700,17 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - En batch som misslyckas väljs inte igen i samma körning.
 - En kund vars person har `UNKNOWN` får folkbokföringens nivå när Citizen svarar, och Citizens värden sparas i
   personens rad. Svarar Citizen inte förblir kunden `UNKNOWN`, och personens rad tas med nästa natt.
-- En privatkund vars `name_address_source_modified` är null får namn och folkbokföringsadress från Citizens svar och
+- En privatkund vars `name_address_source_modified` är null får namn och adress från Citizens svar och
   `name_address_source_modified` satt till nuvarande tid, också när den är skyddad. En privatkund som redan har namn
   eller adresser från ett meddelande eller en notering ändras inte, och en enskild firma får aldrig ägarens namn eller
   adress ([§5.4]). Ifyllnaden loggas som `NAME_ADDRESS_FILLED` med kanalen `SCHEDULER`, och kunden markeras för
   omindexering, också när nivån inte ändrades.
+- En privatkund vars adress från Citizen skiljer sig från svarets får svarets adress, också när den har namn och
+  adresser från meddelanden, som står kvar. En ny särskild postadress ersätter folkbokföringsadressen, en borttagen
+  ger folkbokföringsadressen tillbaka, och en person utan adress i svaret ger en kund utan adress från Citizen. Bytet
+  loggas som `CITIZEN_ADDRESS_UPDATED` med kanalen `SCHEDULER`, kunden markeras för omindexering och
+  `name_address_source_modified` ändras inte. En kund vars adress inte skiljer sig ger ingen rad, och en person som
+  Citizen saknar post för ändrar ingen adress ([§5.4]).
 - En företagskund vars `name_address_source_modified` är null tas med och får namn, postadress och besöksadress från
   LegalEntitys svar, loggat som `NAME_ADDRESS_FILLED`. En enskild firma får sina egna uppgifter från LegalEntity och
   aldrig ägarens från Citizen. En företagskund som har namn från ett meddelande ändras inte.
@@ -1237,8 +1249,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Ett meddelande om en person som varken är kund, äger en enskild firma som är kund eller finns i `registry_person`
   ger inget anrop till Citizen.
 - En privatkund som har fått skyddad folkbokföring får `PROTECTION_CHANGED` med kanalen `MESSAGE` och den nya nivån,
-  och Citizens värden sparas i personens rad. Namn, adresser och egna kontaktuppgifter står kvar, och kunden markeras
-  för omindexering.
+  och Citizens värden sparas i personens rad. Namn, källornas adresser och egna kontaktuppgifter står kvar, och kunden
+  markeras för omindexering.
+- En privatkund vars adress från Citizen har ändrats får den nya, loggat som `CITIZEN_ADDRESS_UPDATED` med kanalen
+  `MESSAGE`, som i den nattliga kontrollen ([§5.4]).
 - En enskild firma vars ägare har fått skydd får ägarens nivå och behåller sin företagsprofil.
 - Personen som kund i två kommuner och firman som personen äger får den nya nivån i samma transaktion som personens
   rad, och kunderna låses före raden ([§5.4]).

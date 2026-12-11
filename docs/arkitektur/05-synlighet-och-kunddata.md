@@ -40,18 +40,21 @@ En kund kan ha flera adresser, var och en med en typ ([beslut 57]):
 | `VISITING_ADDRESS`                | besöksadress         | meddelanden, och LegalEntitys `address`     |
 | `INVOICE_ADDRESS`                 | fakturaadress        | meddelanden                                 |
 | `POPULATION_REGISTRATION_ADDRESS` | folkbokföringsadress | Citizen, för en privatkund                  |
+| `SEPARATE_ADDRESS`                | särskild postadress  | Citizen, för en privatkund                  |
 
+- En privatkund har högst en adress från Citizen: den särskilda postadressen när personen har en, och annars
+  folkbokföringsadressen ([§7.2]). Den nattliga kontrollen och ändringskön håller den aktuell ([§5.4], [§5.5]).
 - Namn och adresser sätts från kundparten i varje tillämpat meddelande som har namn eller adresser. Det gäller bara om
   `customer.name_address_source_modified` är null eller ≤ meddelandets `sourceModified`. Då sätts
   `name_address_source_modified` till `sourceModified`.
-- Uppgifterna ersätts som helhet: kundens adresser raderas och meddelandets skrivs. Ett meddelande som har namn men
-  saknar adresser tömmer adresserna.
+- Uppgifterna ersätts som helhet: kundens adresser från källorna raderas och meddelandets skrivs. Ett meddelande som
+  har namn men saknar adresser tömmer dem. Ett meddelande raderar inte adressen från Citizen ([beslut 21]).
 - Adressfälten trimmas, och tomma fält blir null. Identiska adresser, med samma typ och samma fält, sparas en gång. En
   adress där alla fält utom typen är tomma sparas inte. Adresserna returneras i typernas ordning i tabellen ovan och
   sedan sorterade på gatuadress och `id`.
 - En kund som skapas av en notering får sina uppgifter från Citizen eller LegalEntity, med
   `name_address_source_modified` satt till nuvarande tid ([§4.2], [§7.2]). Detsamma gäller när den nattliga kontrollen
-  fyller i namn och folkbokföringsadress för en privatkund, eller namn och adresser för en företagskund, som aldrig har
+  fyller i namn och adress från Citizen för en privatkund, eller namn och adresser för en företagskund, som aldrig har
   fått några ([§5.4]).
 - Namn och adresser sparas på samma sätt för en skyddad kund ([§5.4]).
 
@@ -283,9 +286,9 @@ Värdena i `classified` och `protectedNR` sparas också som Citizen gav dem, i p
 tomt värde blir null. Ett värde som är längre än kolumnen kortas, och det loggas på WARN med värdets längd. Båda är
 null när Citizen saknar post för personen. När Citizen inte svarar lämnas de orörda.
 
-I övrigt hålls svaret från Citizen bara i minnet. Namn och folkbokföringsadress ur svaret används bara när en
-notering eller en kontaktperson från REST skapar en privatkund, och när den nattliga kontrollen fyller i dem ([§5.2]).
-Ingenting ur svaret loggas.
+I övrigt hålls svaret från Citizen bara i minnet. Namn och adress ur svaret används bara när en notering eller en
+kontaktperson från REST skapar en privatkund, och när den nattliga kontrollen eller ändringskön fyller i dem eller
+håller adressen aktuell ([§5.2]). Ingenting ur svaret loggas.
 
 **Okänd skyddsstatus (`UNKNOWN`).** Folkbokföringen ger kunden `UNKNOWN` när statusen inte går att få
 ([beslut 48]):
@@ -407,11 +410,18 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   `municipality_id`. Svaren skrivs med ordningsvakten i en transaktion per batch, med låsningen ovan: först kunderna som
   pekar på batchens personer, sedan personernas rader. Nivån räknas om för alla kunder som pekar på batchens personer,
   också när svaret inte ändrar raden, så att en kund som fick den gamla nivån medan raden skrevs får rätt nivå (se
-  ovan). Svarar Citizen inte lämnas raderna och kundernas nivå orörda.
+  ovan). Svarar Citizen inte lämnas raderna och kunderna orörda.
 - En privatkund som pekar på en person i batchen, och vars `name_address_source_modified` är null, får namn och
-  folkbokföringsadress från svaret, med `name_address_source_modified` satt till nuvarande tid ([§5.2]). Det gäller
-  t.ex. en kund som bara har skapats av meddelanden utan namn, eller som skapades med `UNKNOWN` när en notering skapade
-  den ([§7.2]). Ifyllnaden loggas som `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
+  adress från svaret, med `name_address_source_modified` satt till nuvarande tid ([§5.2]). Det gäller t.ex. en kund
+  som bara har skapats av meddelanden utan namn, eller som skapades med `UNKNOWN` när en notering skapade den
+  ([§7.2]). Ifyllnaden loggas som `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
+- Övriga privatkunder som pekar på en person i batchen får svarets adress när deras adress från Citizen skiljer sig
+  från den, också när namn och övriga adresser kommer från meddelanden ([§5.2]). Adresserna skiljer sig när typen
+  eller något fält skiljer, och när bara den ena finns. En ny särskild postadress ersätter alltså
+  folkbokföringsadressen, och när den tas bort kommer folkbokföringsadressen tillbaka. Har personen ingen adress i
+  svaret raderas kundens adress från Citizen, men har Citizen ingen post för personen ändras den inte. Bytet ändrar
+  inte `name_address_source_modified`. Det loggas som `CITIZEN_ADDRESS_UPDATED`, och kunden markeras för
+  omindexering ([§8.1]).
 - Ändringskön startar samma kontroll direkt för en person som har ändrats ([§5.5]).
 - En person som inte har kontrollerats i tid larmar, oavsett varför kontrollen uteblev ([§12.3], [beslut 97]).
 
@@ -502,9 +512,11 @@ företagskunden, och de visas i kundens `contactPersons[]` ([§5.3]).
   namespace. Namnet är postens `name`, och rollen är beskrivningarna i `relations[]`, i LegalEntitys ordning och med
   kommatecken emellan.
 - Numret i `identity.code` är ett personnummer, som slås upp till partyId via Citizen, eller ett organisationsnummer,
-  t.ex. för ett revisionsbolag, som slås upp via LegalEntity ([§7.1]). `identity.type` avgör vilket. Numret sparas
-  aldrig. `registry_party_id`, `fallback_protection` och raden i `registry_person` sätts som för andra kontaktpersoner,
-  och skyddsnivån räknas fram på samma sätt.
+  t.ex. för ett revisionsbolag, som slås upp via LegalEntity ([§7.1]). `identity.type` avgör vilket, utan hänsyn till
+  skiftläge: `PERSONNUMMER` och `SAMORDNINGSNUMMER` är ett personnummer, med 10 eller 12 siffror, och
+  `ORGANISATIONSNUMMER` ett organisationsnummer. Värdena bekräftas av verifieringen i [§13.1]. Numret sparas aldrig.
+  `registry_party_id`, `fallback_protection` och raden i `registry_person` sätts som för andra kontaktpersoner, och
+  skyddsnivån räknas fram på samma sätt.
 - Ett nummer som inte finns, och ett okänt värde i `identity.type`, ger en kontaktperson utan partyId, med `UNVERIFIED`.
 - 404 från engagemangsanropet ger en profil utan funktionärer. Anropet görs inte för en enskild firma, och dess profil
   har inga funktionärer.
@@ -589,8 +601,8 @@ Ett meddelande om en **person** startar kontrollen av skyddad identitet direkt, 
   personen, alltså personen som kund i varje kommun och de enskilda firmor som personen äger, och sedan personens rad i
   `registry_person`. Kundernas nivå räknas om, och den nya nivån gäller då också för personens alla kontaktrader
   ([§5.3]).
-- En privatkund vars `name_address_source_modified` är null får namn och folkbokföringsadress från svaret, som i den
-  nattliga kontrollen.
+- En privatkund vars `name_address_source_modified` är null får namn och adress från svaret, och övriga privatkunder
+  får svarets adress när deras adress från Citizen skiljer sig från den, som i den nattliga kontrollen.
 
 Meddelandet har ingen kommun, men både Citizen och LegalEntity tar en kommun i sökvägen. Anropet görs med kommunen för
 den första träffen i id-ordning, eftersom svaret är detsamma för alla kommuner.
@@ -735,4 +747,5 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [§12]: 12-drift.md
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
+[beslut 21]: 00-beslutslogg.md#beslut-21-namn-och-adress-nyast-vinner
 

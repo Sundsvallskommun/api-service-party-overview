@@ -233,7 +233,8 @@ MessageListener (alla köer)                          ingen transaktion
                (FOR UPDATE, och saveAndFlush om kunden saknas), och kunderna med engagemang i objektet,
                kontaktpersonerna som finns som kunder och kunderna som pekar på personerna med svar från
                steg 5 (bara FOR UPDATE)
-            d. tillämpa UPDATE eller DELETE (§3.5). Svaren från steg 5 skrivs i registry_person med
+            d. tillämpa UPDATE eller DELETE (§3.5). Kontaktraderna hos andra kunder raderas för de
+               kunder som ska raderas automatiskt (§3.6). Svaren från steg 5 skrivs i registry_person med
                ordningsvakten (§5.4), och en saknad rad skapas med UNKNOWN. Kontaktraderna
                sparas, och kundernas skyddsnivå räknas om (§5.4). Nya företagskunder får sin profil (§5.5).
             e. skriv teknisk logg för varje berörd kund och markera kunden för sökindexering
@@ -313,7 +314,8 @@ MessageListener (alla köer)                          ingen transaktion
 7. Radera de kunder från steg 5 som ska raderas automatiskt ([§3.6]).
 
 En kund som förekommer flera gånger i `parties` blir en enda rad, och rollerna slås ihop. Rollerna trimmas och jämförs
-skiftlägeskänsligt, som `engagement_role.role` gör ([§4.2]), så `Applicant` och `APPLICANT` blir två rader.
+skiftlägeskänsligt, som `engagement_role.role` gör ([§4.2]), så `Applicant` och `APPLICANT` blir två rader. Den tomma
+rollen `""` klassar bara en part utan roller ([§5.3]) och sparas inte i `engagement_role`.
 
 **DELETE för `ERRAND`, `ASSET` och `CONTRACT`**
 
@@ -372,8 +374,10 @@ för att kundens sista engagemang gör det.
 - Den tekniska loggraden `CUSTOMER_DELETED` skrivs i samma transaktion som raderingen.
 - Vid varje radering, också en automatisk, raderas personens kontaktrader från källornas objekt hos andra kunder i
   kommunen (`contact.party_id`, [§5.3]). Vid en automatisk radering är det raderna vars källa inte är `LEGAL_ENTITY`
-  eller `REST`. Anger källan fortfarande personen som kontaktperson kommer raden tillbaka nästa
-  gång objektet ändras i källan ([beslut 52]).
+  eller `REST`, utom raderna på engagemangen i det objekt som meddelandet gäller, eftersom meddelandet just har skrivit
+  dem. Anger källan fortfarande personen som kontaktperson kommer raden tillbaka nästa gång objektet ändras i källan
+  ([beslut 52]). Vid en automatisk radering raderas raderna före skrivningen i `registry_person`. Då låses de i samma
+  ordning som när ett annat meddelande skriver om kontaktraderna på ett engagemang, före personernas rader.
 - Personens rader som funktionär hos andra kunder (`contact` med `source = LEGAL_ENTITY`) raderas bara när personen
   raderas med `CUSTOMER DELETE` eller via REST ([§5.5], [beslut 70]).
 - Personens kontaktpersoner från REST hos andra kunder (`contact` med `source = REST`) raderas bara när personen

@@ -1,0 +1,266 @@
+package se.sundsvall.partyoverview.service.message;
+
+import generated.se.sundsvall.partyoverview.ObjectMessage;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import se.sundsvall.dept44.requestid.RequestId;
+import se.sundsvall.partyoverview.Application;
+import se.sundsvall.partyoverview.integration.citizen.CitizenIntegration;
+import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
+import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
+import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration;
+import se.sundsvall.partyoverview.integration.legalentity.model.LegalEntity;
+import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.MUNICIPALITY_ID;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.OTHER_SOURCE;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.SOURCE;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.TEST_PARTY_ID_PREFIX;
+
+/**
+ * Runs messages through {@link MessageService} against the database, with Citizen and LegalEntity answering from maps
+ * that each test fills.
+ */
+@SpringBootTest(classes = Application.class)
+@ActiveProfiles("junit")
+abstract class AbstractMessageFlowTest {
+
+	static final String REQUEST_ID = "the-request-id";
+
+	@MockitoBean
+	CitizenIntegration citizenIntegration;
+
+	@MockitoBean
+	LegalEntityIntegration legalEntityIntegration;
+
+	@Autowired
+	MessageService messageService;
+
+	@Autowired
+	JdbcTemplate jdbcTemplate;
+
+	/** Citizen's level per person. A person that is missing has no record. */
+	final Map<String, ProtectionLevel> citizenLevels = new HashMap<>();
+	/** The partyIds that Citizen maps personal identity numbers to */
+	final Map<String, String> personPartyIds = new HashMap<>();
+	/** The partyIds that LegalEntity maps organization numbers to */
+	final Map<String, String> enterprisePartyIds = new HashMap<>();
+	/** The companies that LegalEntity knows */
+	final Map<String, LegalEntity> legalEntities = new HashMap<>();
+	/** The officers per organization number */
+	final Map<String, List<Officer>> officers = new HashMap<>();
+
+	@BeforeEach
+	void setupFlow() {
+		emptyTables();
+		for (final var source : List.of(SOURCE, OTHER_SOURCE)) {
+			addRole(source, null, "APPLICANT", "CUSTOMER");
+			addRole(source, null, "CONTACT", "CONTACT_PERSON");
+			addRole(source, null, "OBSERVER", "IGNORED");
+		}
+		lenient().when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenAnswer(invocation -> {
+			final Collection<String> partyIds = invocation.getArgument(1);
+			final var answer = new LinkedHashMap<String, Citizen>();
+			partyIds.stream()
+				.filter(citizenLevels::containsKey)
+				.forEach(partyId -> answer.put(partyId, new Citizen(partyId, citizenLevels.get(partyId), null, null, null, List.of())));
+			return answer;
+		});
+		lenient().when(citizenIntegration.getPartyIds(anyString(), anyCollection())).thenAnswer(invocation -> {
+			final Collection<String> numbers = invocation.getArgument(1);
+			final var answer = new LinkedHashMap<String, String>();
+			numbers.stream().filter(personPartyIds::containsKey).forEach(number -> answer.put(number, personPartyIds.get(number)));
+			return answer;
+		});
+		lenient().when(legalEntityIntegration.getPartyId(anyString(), anyString()))
+			.thenAnswer(invocation -> Optional.ofNullable(enterprisePartyIds.get(invocation.<String>getArgument(1))));
+		lenient().when(legalEntityIntegration.getLegalEntity(anyString(), anyString()))
+			.thenAnswer(invocation -> Optional.ofNullable(legalEntities.get(invocation.<String>getArgument(1))));
+		lenient().when(legalEntityIntegration.getOfficers(anyString(), anyString()))
+			.thenAnswer(invocation -> officers.getOrDefault(invocation.<String>getArgument(1), List.of()));
+	}
+
+	@AfterEach
+	void tearDownFlow() {
+		emptyTables();
+	}
+
+	/**
+	 * Empties the tables that the flow writes in the tests' municipality, and removes the tests' customers and log rows
+	 * in other municipalities.
+	 */
+	private void emptyTables() {
+		jdbcTemplate.update("delete from search_index_queue");
+		jdbcTemplate.update("delete from customer where municipality_id = ? or party_id like ?", MUNICIPALITY_ID, TEST_PARTY_ID_PREFIX + "%");
+		jdbcTemplate.update("delete from source_object where municipality_id = ?", MUNICIPALITY_ID);
+		jdbcTemplate.update("delete from technical_log where municipality_id = ? or party_id like ?", MUNICIPALITY_ID, TEST_PARTY_ID_PREFIX + "%");
+		jdbcTemplate.update("delete from party_role where municipality_id = ?", MUNICIPALITY_ID);
+		jdbcTemplate.update("delete from registry_person");
+	}
+
+	void addRole(final String source, final String namespace, final String role, final String classification) {
+		jdbcTemplate.update("insert into party_role (id, municipality_id, source, namespace, role, classification, created) values (uuid(), ?, ?, ?, ?, ?, now())",
+			MUNICIPALITY_ID, source, namespace, role, classification);
+	}
+
+	/**
+	 * @return the message's id
+	 */
+	String handle(final ObjectMessage message) {
+		return handle(SOURCE, message);
+	}
+
+	/**
+	 * Handles the message with the request-id {@link #REQUEST_ID}.
+	 *
+	 * @return the message's id
+	 */
+	String handle(final String source, final ObjectMessage message) {
+		final var messageId = UUID.randomUUID().toString();
+		RequestId.init(REQUEST_ID);
+		try {
+			messageService.handle(source, messageId, message);
+		} finally {
+			RequestId.reset();
+		}
+		return messageId;
+	}
+
+	Map<String, Object> customer(final String partyId) {
+		return customer(MUNICIPALITY_ID, partyId);
+	}
+
+	Map<String, Object> customer(final String municipalityId, final String partyId) {
+		final var rows = jdbcTemplate.queryForList("select * from customer where municipality_id = ? and party_id = ?", municipalityId, partyId);
+		return rows.isEmpty() ? null : rows.getFirst();
+	}
+
+	String customerId(final String partyId) {
+		return (String) customer(partyId).get("id");
+	}
+
+	List<String> outcomes(final String partyId) {
+		return jdbcTemplate.queryForList("select outcome from technical_log where municipality_id = ? and party_id = ?", String.class, MUNICIPALITY_ID, partyId);
+	}
+
+	List<String> outcomes(final String partyId, final String messageId) {
+		return jdbcTemplate.queryForList("select outcome from technical_log where municipality_id = ? and party_id = ? and message_id = ?", String.class,
+			MUNICIPALITY_ID, partyId, messageId);
+	}
+
+	List<Map<String, Object>> logRows(final String municipalityId, final String partyId) {
+		return jdbcTemplate.queryForList("select * from technical_log where municipality_id = ? and party_id = ?", municipalityId, partyId);
+	}
+
+	Map<String, Object> engagement(final String partyId, final String source, final String objectId) {
+		final var rows = jdbcTemplate.queryForList("""
+			select e.* from engagement e join customer c on c.id = e.customer_id
+			where c.municipality_id = ? and c.party_id = ? and e.source = ? and e.object_id = ?
+			""", MUNICIPALITY_ID, partyId, source, objectId);
+		return rows.isEmpty() ? null : rows.getFirst();
+	}
+
+	List<String> roles(final String partyId, final String source, final String objectId) {
+		return jdbcTemplate.queryForList("select r.role from engagement_role r where r.engagement_id = ? order by r.role", String.class,
+			engagement(partyId, source, objectId).get("id"));
+	}
+
+	List<String> history(final String partyId, final String source, final String objectId) {
+		return jdbcTemplate.queryForList("select h.description from engagement_history h where h.engagement_id = ? order by h.occurred", String.class,
+			engagement(partyId, source, objectId).get("id"));
+	}
+
+	/**
+	 * @return the customer's contact rows, the customer's own first, then by the contact person's partyId and name
+	 */
+	List<Map<String, Object>> contacts(final String customerPartyId) {
+		return jdbcTemplate.queryForList("""
+			select c.* from contact c join customer cu on cu.id = c.customer_id
+			where cu.municipality_id = ? and cu.party_id = ?
+			order by c.contact_type desc, c.source, c.party_id, c.name
+			""", MUNICIPALITY_ID, customerPartyId);
+	}
+
+	List<String> channels(final Object contactId) {
+		return jdbcTemplate.queryForList("select concat(type, ':', value) from contact_channel where contact_id = ? order by type, value", String.class, contactId);
+	}
+
+	List<String> customerAddresses(final String partyId) {
+		return jdbcTemplate.queryForList("""
+			select concat(a.address_type, ':', coalesce(a.street, '')) from customer_address a join customer c on c.id = a.customer_id
+			where c.municipality_id = ? and c.party_id = ? order by a.address_type, a.street
+			""", String.class, MUNICIPALITY_ID, partyId);
+	}
+
+	Map<String, Object> registryPerson(final String partyId) {
+		final var rows = jdbcTemplate.queryForList("select * from registry_person where party_id = ?", partyId);
+		return rows.isEmpty() ? null : rows.getFirst();
+	}
+
+	Map<String, Object> sourceObject(final String source, final String objectId) {
+		final var rows = jdbcTemplate.queryForList("select * from source_object where municipality_id = ? and source = ? and object_id = ?", MUNICIPALITY_ID, source,
+			objectId);
+		return rows.isEmpty() ? null : rows.getFirst();
+	}
+
+	Map<String, Boolean> marks() {
+		final var marks = new LinkedHashMap<String, Boolean>();
+		jdbcTemplate.queryForList("select customer_id, prioritized from search_index_queue order by customer_id")
+			.forEach(row -> marks.put((String) row.get("customer_id"), (Boolean) row.get("prioritized")));
+		return marks;
+	}
+
+	List<Map<String, Object>> partyRoles(final String role) {
+		return new ArrayList<>(jdbcTemplate.queryForList("select * from party_role where municipality_id = ? and lower(role) = lower(?)", MUNICIPALITY_ID, role));
+	}
+
+	String insertCustomer(final String municipalityId, final String partyId, final String partyType, final ProtectionLevel level, final String registryPartyId) {
+		final var id = UUID.randomUUID().toString();
+		jdbcTemplate.update("""
+			insert into customer (id, municipality_id, party_id, party_type, protection_level, registry_party_id, registry_party_unknown, created)
+			values (?, ?, ?, ?, ?, ?, false, now(6))
+			""", id, municipalityId, partyId, partyType, level.name(), registryPartyId);
+		return id;
+	}
+
+	void insertRegistryPerson(final String partyId, final ProtectionLevel level) {
+		jdbcTemplate.update("insert into registry_person (id, party_id, municipality_id, protection, created) values (uuid(), ?, ?, ?, now(6))", partyId,
+			MUNICIPALITY_ID, level.name());
+	}
+
+	/**
+	 * Looks for the numbers in every text column of every table.
+	 */
+	void assertNoNumberIsStored(final String... numbers) {
+		final var columns = jdbcTemplate.queryForList("""
+			select table_name, column_name from information_schema.columns
+			where table_schema = database() and data_type in ('char', 'varchar', 'text', 'mediumtext', 'longtext')
+			""");
+		assertThat(columns).isNotEmpty();
+		for (final var column : columns) {
+			for (final var number : numbers) {
+				final var sql = "select count(*) from `%s` where `%s` like ?".formatted(column.get("table_name"), column.get("column_name"));
+				assertThat(jdbcTemplate.queryForObject(sql, Integer.class, "%" + number + "%"))
+					.as("%s.%s contains a number", column.get("table_name"), column.get("column_name"))
+					.isZero();
+			}
+		}
+	}
+}

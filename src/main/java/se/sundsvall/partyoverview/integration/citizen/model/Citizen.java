@@ -13,7 +13,8 @@ import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
  * @param classified      Citizen's {@code classified}, trimmed, or null when it is empty
  * @param protectedNr     Citizen's {@code protectedNR}, trimmed, or null when it is empty
  * @param name            the given name and the last name, or null when both are empty
- * @param addresses       the population registration address, when Citizen has one that is not empty
+ * @param addresses       the separate address, or else the population registration address, when Citizen has one that
+ *                        is not empty
  */
 public record Citizen(String partyId, ProtectionLevel protectionLevel, String classified, String protectedNr, String name, List<AddressEmbeddable> addresses) {
 
