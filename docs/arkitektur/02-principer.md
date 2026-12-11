@@ -7,8 +7,8 @@ Del av [arkitekturen för party-overview](README.md).
 2. **Inga personnummer eller organisationsnummer.** De lagras inte i någon tabell, skrivs inte till någon logg och
    hamnar inte i något undantagsmeddelande. Även partyId räknas som personuppgift i applikationsloggar, enligt
    `dept44/docs/pii-logging-policy.md`. partyId står i sökvägar, både i API:t och mot Citizen och LegalEntity, och
-   därför är dept44:s PII-maskning påslagen med alla kategorier ([§12]). Uppslaget av organisationsnummer mot
-   LegalEntity har numret i URL:en och undantas därför från payload-loggen ([§7.1]).
+   därför är dept44:s PII-maskning påslagen med alla kategorier ([§12]). Alla anrop till Citizen och LegalEntity
+   undantas från payload-loggen ([§7.1], [beslut 94]).
 3. **Källan är master.** Meddelanden innehåller alltid hela tillståndet, och party-overview gör upsert. party-overview
    äger bara noteringarna, kontaktpersonerna som läggs till via REST, etiketterna och konfigurationen av partsroller.
 4. **Allt som hör till en kund raderas med kunden.** Det gäller både via JPA och via `DELETE FROM customer` direkt i
@@ -48,4 +48,5 @@ Del av [arkitekturen för party-overview](README.md).
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
+[beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
 

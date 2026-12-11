@@ -1,7 +1,27 @@
 dept44:
   rabbitmq:
     enabled: false
+integration:
+  citizen:
+    url: http://localhost:${wiremock.server.port:}/citizen
+  legalentity:
+    url: http://localhost:${wiremock.server.port:}/legalentity
 spring:
+  security:
+    oauth2:
+      client:
+        provider:
+          citizen:
+            token-uri: http://localhost:${wiremock.server.port:}/api-gateway/token
+          legalentity:
+            token-uri: http://localhost:${wiremock.server.port:}/api-gateway/token
+        registration:
+          citizen:
+            client-id: the-client-id
+            client-secret: the-client-secret
+          legalentity:
+            client-id: the-client-id
+            client-secret: the-client-secret
   datasource:
     driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
     url: jdbc:tc:mariadb:10.6:///junittest

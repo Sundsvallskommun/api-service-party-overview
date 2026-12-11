@@ -1,0 +1,431 @@
+{
+	"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+	"organizationNumber": "5563793586",
+	"name": "SCA Forest Products Aktiebolag",
+	"legalForm": {
+		"legalFormId": "49",
+		"name": "Övriga aktiebolag"
+	},
+	"postAddress": {
+		"coAdress": null,
+		"country": null,
+		"postalCode": "85188",
+		"city": "SUNDSVALL",
+		"address1": null,
+		"address2": null
+	},
+	"address": {
+		"addressArea": "SKEPPARPLATSEN 1",
+		"adressNumber": null,
+		"city": "SUNDSVALL",
+		"postalCode": "85234",
+		"municipality": "Sundsvall",
+		"county": "Västernorrland"
+	},
+	"eMail": null,
+	"phoneNumber": null,
+	"countyMunicipalityCode": "2281",
+	"municipality": "Sundsvall kommun",
+	"county": "Västernorrlands län",
+	"acountingPeriodStart": "JAN.01",
+	"acountingPeriodEnded": "DEC.31",
+	"registerDate": "1989-12-15",
+	"unRegisterDate": null,
+	"unRegisterReason": null,
+	"unRegisterReasonCode": null,
+	"liquidationOrRestructuring": null,
+	"form": "Aktiebolag",
+	"formShort": "AB",
+	"shareCapital": 50000000,
+	"reportingCurrency": "SEK",
+	"totalShares": 50000,
+	"totalWorkplaces": 10,
+	"fullSignatureDescription": "Firman tecknas av styrelsen\nFirman tecknas två i förening av\n\tTolvansson, Tolvan\n\tTestsson, Test\nDessutom har verkställande direktören rätt att teckna firman\nbeträffande löpande förvaltningsåtgärder",
+	"businessDescription": "Bolaget skall äga och förvalta aktier och andra andelsbevis i\nindustriella företag, driva industriell och kommersiell rörelse,\nföreträdesvis omfattande skogsbruk och skogindustri,bedriva\nforsknings- och utvecklingsverksamhet inom skogsbruk och\nskogsindustri samt företagshälsovård, ävensom utöva annan därmed\nförenlig verksamhet.",
+	"officers": "styrelseledamot,verkställande direktör,styrelseordförande\n191212121212 Tolvansson, Tolvan, SUNDSVALL\nrevisor\n5500000000 Revisionsbyrån Exempel Aktiebolag, STOCKHOLM\n",
+	"annualRevenue": {
+		"annualRevenueId": "16",
+		"name": "100000 - 499999 tkr"
+	},
+	"revenueYear": 2024,
+	"employeeSize": {
+		"employeeSizeId": "8",
+		"name": "200–499 anställda"
+	},
+	"workplaces": [
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "31107162",
+			"name": "",
+			"mainWorkplace": true,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "85188",
+				"city": "SUNDSVALL",
+				"address1": "",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "SKEPPARPLATSEN 1",
+				"adressNumber": null,
+				"city": "SUNDSVALL",
+				"postalCode": "85234",
+				"municipality": "Sundsvall",
+				"county": "Västernorrland"
+			},
+			"phoneNumber": null,
+			"employeeSize": {
+				"employeeSizeId": "7",
+				"name": "100–199 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "31728876",
+			"name": "",
+			"mainWorkplace": false,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "85121",
+				"city": "SUNDSVALL",
+				"address1": "BOX 716",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "Sidsjövägen 2",
+				"adressNumber": null,
+				"city": "SUNDSVALL",
+				"postalCode": "85233",
+				"municipality": "Sundsvall",
+				"county": "Västernorrland"
+			},
+			"phoneNumber": null,
+			"employeeSize": {
+				"employeeSizeId": "6",
+				"name": "50–99 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				},
+				{
+					"sniId": "72190",
+					"name": "Annan naturvetenskaplig och teknisk forskning och utveckling"
+				}
+			]
+		},
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "47331574",
+			"name": "SCA-HÄLSAN",
+			"mainWorkplace": false,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "85121",
+				"city": "SUNDSVALL",
+				"address1": "BOX 728",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "Ortviksvägen 80",
+				"adressNumber": null,
+				"city": "SUNDSVALL",
+				"postalCode": "85633",
+				"municipality": "Sundsvall",
+				"county": "Västernorrland"
+			},
+			"phoneNumber": "060194100",
+			"employeeSize": {
+				"employeeSizeId": "3",
+				"name": "5–9 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "86212",
+					"name": "Annan allmän öppen hälso- och sjukvård, ej primärvård"
+				}
+			]
+		},
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "53616470",
+			"name": "Merlo",
+			"mainWorkplace": false,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "86134",
+				"city": "TIMRÅ",
+				"address1": "MERLOVÄGEN 5",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "MERLOVÄGEN 5",
+				"adressNumber": null,
+				"city": "TIMRÅ",
+				"postalCode": "86134",
+				"municipality": "Timrå",
+				"county": "Västernorrland"
+			},
+			"phoneNumber": "060594160",
+			"employeeSize": {
+				"employeeSizeId": "2",
+				"name": "1–4 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "91012",
+					"name": "Arkivverksamhet"
+				}
+			]
+		},
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "69427193",
+			"name": "Obbola",
+			"mainWorkplace": false,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "91380",
+				"city": "Obbola",
+				"address1": "",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "Linjevägen 33",
+				"adressNumber": null,
+				"city": "Obbola",
+				"postalCode": "91342",
+				"municipality": "Umeå",
+				"county": "Västerbotten"
+			},
+			"phoneNumber": "060193000",
+			"employeeSize": {
+				"employeeSizeId": "2",
+				"name": "1–4 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "69427201",
+			"name": "Munksunds pappersbruk",
+			"mainWorkplace": false,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "94187",
+				"city": "Piteå",
+				"address1": "",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "Munksundsvägen",
+				"adressNumber": null,
+				"city": "Piteå",
+				"postalCode": "94153",
+				"municipality": "Piteå",
+				"county": "Norrbotten"
+			},
+			"phoneNumber": "060193000",
+			"employeeSize": {
+				"employeeSizeId": "2",
+				"name": "1–4 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "69427219",
+			"name": "Tunadalshamnen",
+			"mainWorkplace": false,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "85123",
+				"city": "Sundsvall",
+				"address1": "Box 805",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "Sjöfartsvägen 7",
+				"adressNumber": null,
+				"city": "Sundsvall",
+				"postalCode": "85634",
+				"municipality": "Sundsvall",
+				"county": "Västernorrland"
+			},
+			"phoneNumber": "060193000",
+			"employeeSize": {
+				"employeeSizeId": "3",
+				"name": "5–9 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "69427227",
+			"name": "Umeå C",
+			"mainWorkplace": false,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "90326",
+				"city": "Umeå",
+				"address1": "Renmarkstorget 12 C",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "Renmarkstorget 12 C",
+				"adressNumber": null,
+				"city": "Umeå",
+				"postalCode": "90326",
+				"municipality": "Umeå",
+				"county": "Västerbotten"
+			},
+			"phoneNumber": "060193000",
+			"employeeSize": {
+				"employeeSizeId": "2",
+				"name": "1–4 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "69427235",
+			"name": "Bollsta sågverk",
+			"mainWorkplace": false,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "87330",
+				"city": "Bollstabruk",
+				"address1": "Bruksvägen 15",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "Bruksvägen 15",
+				"adressNumber": null,
+				"city": "Bollstabruk",
+				"postalCode": "87330",
+				"municipality": "Kramfors",
+				"county": "Västernorrland"
+			},
+			"phoneNumber": "060193000",
+			"employeeSize": {
+				"employeeSizeId": "2",
+				"name": "1–4 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"legalEntityId": "442530dc-97c7-48af-945f-e684a7211085",
+			"cfarNumber": "70847421",
+			"name": "Marieberg",
+			"mainWorkplace": false,
+			"postAddress": {
+				"coAdress": "",
+				"country": "Sverige",
+				"postalCode": "85641",
+				"city": "Sundsvall",
+				"address1": "Skönsbergsvägen 3",
+				"address2": null
+			},
+			"address": {
+				"addressArea": "Skönsbergsvägen 3",
+				"adressNumber": null,
+				"city": "Sundsvall",
+				"postalCode": "85641",
+				"municipality": "Sundsvall",
+				"county": "Västernorrland"
+			},
+			"phoneNumber": "060193000",
+			"employeeSize": {
+				"employeeSizeId": "6",
+				"name": "50–99 anställda"
+			},
+			"sniCodes": [
+				{
+					"sniId": "     ",
+					"name": ""
+				},
+				{
+					"sniId": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		}
+	]
+}

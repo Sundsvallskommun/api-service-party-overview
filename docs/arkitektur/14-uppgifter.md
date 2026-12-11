@@ -181,20 +181,24 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `LegalEntityClient`/`LegalEntityIntegration` med:
   - `getPartyId` (`GET /{municipalityId}/{organizationNumber}/guid`) för organisationsnummer → partyId ([§7.1])
   - `getLegalEntity` (`GET /{municipalityId}/{legalEntityId}`), som returnerar namn, postadress, besöksadress och
-    organisationsnummer, och företagsprofilen med arbetsställen och förfaranden, mappad av `EnterpriseProfileMapper`
+    organisationsnummer, och företagsprofilen med arbetsställen och förfaranden, mappad av `LegalEntityMapper`
     ([§5.5], [§7.2])
   - `getOfficers` (`GET /{municipalityId}/engagements/organization/{organizationNumber}`), som returnerar
     funktionärerna med namn, funktion och nummer ([§5.5], [§7.2])
 - `EnterpriseSniCodes`, en ren funktion som räknar fram företagets SNI-koder ur arbetsställenas sparade rader ([§5.5]).
   C7 och C12 använder den.
 - Partytypen för ett partyId avgörs med `getCitizen` och `getLegalEntity` ([§7.2]). En enskild firma känns igen på att
-  organisationsnumret är ett personnummer ([§5.4]). Numret sparas aldrig.
+  organisationsnumret är ett personnummer ([§5.4]). Numret sparas aldrig. `LegalEntity.kind()` skiljer en enskild
+  firma, ett annat företag och ett nummer som saknas eller har fel format eller kontrollsiffra, så att det okända
+  fallet inte tas för ett företag.
 - legalId valideras mot formatet i [§3.1], per partytyp och med kontrollsiffran, innan det skickas ([§7.1]).
 - Ett eget undantag utan URL för IO-fel ([§7.1]).
-- `logbook.excluded.paths` för LegalEntitys uppslag och engagemangsanrop med numret i URL:en ([§12]).
+- `logbook.excluded.paths` för alla anrop till Citizen och LegalEntity ([§12], [beslut 94]).
 - Konfiguration med OAuth2 och circuit breaker, där `ClientProblem` inte räknas som fel ([§12]). Instansnamnen är
   klienternas `CLIENT_ID`.
-- WireMock-stubbar för IT.
+- Svaret för SCA Forest Products, med påhittade personuppgifter, som testdata i `src/test/resources/legalentity/`.
+  Ett IT som anropar Citizen eller LegalEntity lägger sina WireMock-stubbar i sin egen katalog, eftersom dept44 laddar
+  stubbarna per IT-klass och testfall ([§10]).
 
 **Acceptans:**
 
@@ -205,11 +209,16 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   legalId med fel format eller fel kontrollsiffra skickas inte.
 - Ett `ENTERPRISE`-nummer slås upp mot LegalEntity och aldrig mot Citizen, också en enskild firmas nummer med 10 eller
   12 siffror. Ett `PRIVATE`-nummer slås upp mot Citizen.
+- `LegalEntity.kind()` ger `SOLE_TRADER` för ett personnummer med 10 eller 12 siffror, `COMPANY` för ett annat
+  organisationsnummer, och `UNKNOWN` när numret saknas eller har fel format eller kontrollsiffra, t.ex. `121212-1212`
+  ([§5.4]). Enhetstest.
 - Ett tiosiffrigt personnummer får århundradet enligt [§5.4]. Det testas med gränsfallen: dagens datum ger innevarande
   sekel, och morgondagens datum ger förra seklet.
 - En timeout mot LegalEntitys uppslag ger ett undantag vars meddelande och stacktrace saknar organisationsnumret, och
   startern klassar det som ett avbrott (`TransientFailures.isOutage`). Testet stubbar en fördröjning som är längre än
   read timeout.
+- Ett svar från LegalEntity som bryts av efter statusen är ett serverfel, som startern gör om men inte räknar som ett
+  avbrott (`TransientFailures.isTransient` men inte `isOutage`). Testet stubbar ett svar som bryts av ([§3.7]).
 - 429 och 408 görs om till ett avbrott när partyId slås upp. När skyddsstatus hämtas ger de samma resultat som när
   Citizen inte svarar ([§3.7]).
 - Inga legalId i några loggrader eller undantagsmeddelanden. Testet stubbar ett fel vars detail innehåller ett legalId
@@ -234,16 +243,17 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   Resultaten dokumenteras i README. Är `identity.code` inte funktionärens personnummer eller organisationsnummer
   stoppas uppgiften, och [beslut 70] tas upp igen.
 
-- Citizen anropas med `ShowClassified=true` i alla anrop som ger personuppgifter. Flaggorna tolkas enligt tabellen i
-  [§5.4], med ett testfall per rad. Integrationen returnerar också Citizens värden för `classified` och `protectedNR`,
-  trimmade och med ett tomt värde som null, och namn och adress även för en skyddad person.
+- Citizen anropas med `ShowClassified=true` i alla anrop, också `guid/batch` ([beslut 93]). Flaggorna tolkas enligt
+  tabellen i [§5.4], med ett testfall per rad. Integrationen returnerar också Citizens värden för `classified` och
+  `protectedNR`, trimmade och med ett tomt värde som null, och namn och adress även för en skyddad person.
 
 - Citizens folkbokföringsadress blir en adress av typen `POPULATION_REGISTRATION_ADDRESS`, och andra adresser i svaret
   tas inte med. LegalEntitys `postAddress` och `address` blir `POSTAL_ADDRESS` och `VISITING_ADDRESS` enligt [§7.2].
   En adress där alla fält är tomma tas inte med.
 
-- Företagsprofilen mappas enligt [§5.5]. Testet använder svaret för SCA Forest Products (organisationsnummer
-  5563793586) som stub och kontrollerar:
+- Företagsprofilen mappas enligt [§5.5], utom att ett värde som är längre än kolumnen kortas först när profilen
+  skrivs i C5. Testet använder svaret för SCA Forest Products (organisationsnummer 5563793586) som stub och
+  kontrollerar:
 
   - tio arbetsställen, där huvudarbetsstället har CFAR-nummer 31107162, och arbetsställenas SNI-koder utan de tomma
     elementen
@@ -301,7 +311,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `TechnicalLogService`, som markerar kunden i `search_index_queue` för varje rad utom `STALE_MESSAGE_IGNORED` ([§6.2]).
 - `MessageService` utan transaktion, som kör `MessageWriter` och sparandet av roller som saknas med `DeadlockRetry`
   från C2, enligt [§3.3]–[§3.6] för `ERRAND`, `ASSET` och `CONTRACT`.
-- `EnterpriseProfileService`, som skriver företagsprofilen under kundens lås ([§5.5]).
+- `EnterpriseProfileService`, som skriver företagsprofilen under kundens lås och kortar ett värde som är längre än
+  kolumnen ([§5.5]).
 - Klassningen av parter, med roller som saknas sparade som `UNCLASSIFIED`, och kontaktuppgifterna ([§5.3]), "nyast
   vinner" ([§5.2]) och skrivningen av den tekniska loggen ([§8.1]).
 - Ännu ingen lyssnare.
@@ -371,6 +382,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   organisationsnummer ger `registry_party_id = null` ([§5.4]).
 - Svarar LegalEntity eller Citizen inte när en ny företagskunds organisationsnummer eller ägare hämtas, får kunden
   `registry_party_unknown` och `UNKNOWN`, utan `registry_party_id`, och meddelandet tillämpas utan omförsök ([§3.7]).
+  Det gäller också när `LegalEntity.kind()` är `UNKNOWN` ([§5.4]).
 - En ny företagskund får sin profil från LegalEntity, också när organisationsnumret finns i meddelandet. Svarar
   LegalEntity inte skapas kunden utan profil, och organisationsnumret från meddelandet avgör ändå om det är en enskild
   firma. En skyddad företagskund får sin profil, och en kund som blir skyddad behåller sin ([§5.5]).
@@ -380,6 +392,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   eller loggrad. Ett nummer som inte finns, och ett okänt `identity.type`, ger en kontaktperson med `UNVERIFIED`. En
   ändrad funktionär ger ny `content_hash`, och funktionärerna ersätts med profilen. En enskild firma får inga
   funktionärer, och engagemangsanropet görs inte för den.
+- Ett värde ur LegalEntity som är längre än kolumnen kortas, också en funktionärs funktioner, som kan vara längre än
+  de 64 tecknen i `contact.role`. Ingenting ur svaret loggas ([§5.5]).
 - Svarar Citizen eller LegalEntity inte, eller med 5xx, när funktionärerna hämtas eller deras nummer slås upp för en ny
   företagskund, skapas kunden utan profil, och meddelandet tillämpas utan omförsök ([§3.7]).
 - En profil vars `fetched` är äldre än den sparade skriver inte över den. Det testas med två hämtningar som skrivs i
@@ -1777,4 +1791,6 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [§4.4]: 04-datamodell.md#44-flyway
 [beslut 91]: 00-beslutslogg.md#beslut-91-tidsstämplar-lagras-i-utc
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
+[beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
 

@@ -1420,6 +1420,31 @@ rader. En dubblerad nyckel kräver att två transaktioner läser samma saknade r
 är därför sällsynt och kostar då ett omförsök. Med `save` i stället för `saveAndFlush` skulle raden skrivas först vid
 commit och låsas efter de andra raderna, i fel ordning.
 
+## Beslut 93: Citizen anropas med ShowClassified=true i alla anrop
+
+Varje anrop till Citizen görs med `ShowClassified=true`, också `POST /{municipalityId}/guid/batch`, som inte har
+parametern i Citizens specifikation ([§7.2]).
+
+**Valdes bort:** Parametern bara i de anrop som ger personuppgifter.
+
+**Skäl:** Filtrerar Citizen bort skyddade personer även i `guid/batch` utan parametern, får deras nummer inget partyId,
+och just de skyddade personerna blir inte kunder. Med parametern i alla anrop betyder 401 samma sak i alla anrop: att
+behörigheten i Metakatalogen saknas ([§5.4]). C3 verifierar i testmiljön att `guid/batch` ger `personId` för personer
+med skyddade personuppgifter.
+
+## Beslut 94: Alla anrop till Citizen och LegalEntity undantas från payload-loggen
+
+`logbook.excluded.paths` undantar alla anrop till Citizen och LegalEntity, med deras URL:er från
+`integration.citizen.url` och `integration.legalentity.url` ([§12]). Tjänsten startar inte om en URL är skriven på
+ett annat sätt än Logbook skriver den, eftersom mönstret då inte skulle matcha anropen.
+
+**Valdes bort:** Att bara undanta de anrop som har ett nummer i URL:en, LegalEntitys uppslag och engagemangsanrop.
+
+**Skäl:** dept44 loggar Feign-anropens URL och kropp i loggern `se.sundsvall.dept44.payload`, som står på `TRACE`.
+Kropparna har personnummer, namn och adresser, också för personer med skyddade personuppgifter, och URL:erna har
+partyId. Inget ur Citizens eller LegalEntitys svar ska loggas ([§7.2]), och med anropen undantagna beror det inte på
+vad PII-maskningen känner igen.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
