@@ -287,17 +287,21 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `PUT` ersätter källans roller som en helhet, också de med `UNCLASSIFIED`: källans rader raderas och listan skrivs,
   så `created` och `created_by` visar den senaste ändringen. En tom lista tar bort alla.
 - Ett `PUT` som faller på deadlock görs om med `DeadlockRetry` från C2.
-- En källa som saknas i `integration.sources` ger 400. En roll över 64 tecken ger 400. Rollerna trimmas, och en tom
-  eller blank roll sparas som den tomma rollen `""`, som klassar parter utan roller ([§5.3]).
+- En källa som saknas i `integration.sources` ger 400, utom med en tom lista, som tar bort källans rader ([§12.2]). En
+  lista med fler än 10 000 roller ger 400. En roll över 64 tecken ger 400. Rollerna trimmas, och en tom eller blank roll
+  sparas som den tomma rollen `""`, som klassar parter utan roller ([§5.3]). En post utan `role`, eller med `role` null,
+  ger 400 ([beslut 95]).
 - `namespace` är valfritt och valideras med `@ValidNamespace(nullable = true)`. En roll utan namespace gäller källans
   alla namespaces.
 - Varje roll har `classification` `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED`. `UNCLASSIFIED`, ett annat värde och ett
-  saknat värde ger 400. Samma roll två gånger i listan med samma namespace ger 400, också när rollerna bara skiljer sig
-  i skiftläge. `GET` returnerar rollerna med namespace och klassning per källa, också de med `UNCLASSIFIED`.
+  saknat värde ger 400. Samma roll två gånger i listan med samma namespace ger 400, också när rollerna eller namespacena
+  bara skiljer sig i skiftläge.
+- `GET` returnerar alla roller i kommunen utan sidindelning, med `source` och `roles[]` per källa ([§6.1]). En roll har
+  namespace och klassning, och de med `UNCLASSIFIED` är med.
 - `created_by` sätts från `X-Sent-By`, och ett anrop utan den headern ger 400.
-- `UnclassifiedRoleHealthIndicator` är `UP` utan rader med `UNCLASSIFIED` och `DOWN` med dem, med antalet per kommun och
-  källa i detaljerna men utan rollkoderna. Den ingår inte i grupperna `liveness` och `readiness`, och ett `PUT` utan
-  rollen gör den `UP` igen ([§12.2]).
+- `UnclassifiedRoleHealthIndicator` är `UP` utan rader med `UNCLASSIFIED` och `RESTRICTED` med dem, med antalet per
+  kommun och källa i detaljerna men utan rollkoderna. Den ingår inte i grupperna `liveness` och `readiness`, och ett
+  `PUT` utan rollen gör den `UP` igen ([§12.2]).
 - Resource-test, failure-test och IT (happy case).
 
 ## C5 — Meddelandekärnan
@@ -334,7 +338,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
     transaktion. Samma meddelande två gånger ger en rad. En roll som har en klassning för objektets namespace eller
     utan namespace sparas inte.
   - En klassning för objektets namespace går före samma roll utan namespace, och en klassning utan namespace gäller i
-    alla namespaces. `Applicant` matchar `APPLICANT`. En rad med `UNCLASSIFIED` räknas som att rollen saknas.
+    alla namespaces. `Applicant` matchar `APPLICANT`, och namespacet `my_ns` matchar `MY_NS`. En rad med `UNCLASSIFIED`
+    räknas som att rollen saknas.
+  - Rollerna trimmas före klassningen. ` Applicant ` matchar `APPLICANT`, en blank roll klassas som den tomma rollen,
+    och en roll som saknas sparas trimmad.
   - En part utan roller klassas med den tomma rollen `""`. Utan en sådan rad hanteras den som en roll som saknas.
   - En kund som redan har ett engagemang i objektet, och nu bara har roller som saknas i `party_role` eller inga
     roller alls, behåller engagemanget och dess historik oförändrade. Med rollen klassad som `IGNORED` tas engagemanget
@@ -661,6 +668,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Passet över `registry_person`, med keyset på `id`: Citizen batch, låsningen av de kunder som pekar på personerna,
   omräkning av deras nivå, också när svaret inte ändrar raden, och ifyllnaden av namn och adress för privatkunder som
   saknar dem ([§5.4], [beslut 90]).
+- `ProtectionRefreshHealthIndicator` ([§12.3], [beslut 97]) och indexet `idx_registry_person_checked_created`, i en ny
+  migrering och i entiteten ([§4.3], [§4.4]).
 
 **Acceptans:**
 
@@ -734,6 +743,17 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Citizens värden som är längre än kolumnen kortas och loggas på WARN med längden, utan att batchen faller ([§5.4]).
 - En batch som faller på deadlock görs om med `DeadlockRetry` från C2.
 - En batch där Citizen svarar 5xx lämnar personernas `checked` och kundernas nivå orörda, och övriga batchar körs ändå.
+- `ProtectionRefreshHealthIndicator` är `UP` när alla personer har kontrollerats inom `protection.unhealthy-after` och
+  `DOWN` när någon inte har det, med antalet i detaljerna men utan partyId. En person utan `checked` räknas från
+  `created`. Testet har en person på var sida om gränsen av båda slagen. En person som Citizen saknar post för räknas
+  som kontrollerad. Indikatorn ingår inte i grupperna `liveness` och `readiness` ([§12.3]).
+- När Citizen svarar 401 eller 5xx på alla batchar ändras inte `checked`, och indikatorn blir `DOWN` när gränsen har
+  passerats, också när en partsroll är oklassad. Tjänstens samlade status är då `DOWN`. När en senare körning lyckas
+  blir indikatorn `UP`.
+- `EXPLAIN` i ett repository-test visar att indikatorns fråga gör en range-läsning på
+  `idx_registry_person_checked_created`.
+- Med jobbets cron-uttryck i `application.yml` och tidszonen Europe/Stockholm går det högst 25 timmar mellan två
+  starter, också nätterna då sommartiden börjar och slutar ([§12.3]). Enhetstest.
 - ShedLock förhindrar att två körningar pågår samtidigt.
 - Ett test med fler kunder än `batch-size` visar att alla behandlas.
 - Batchens kunder låses i partyId-ordning, och transaktionen körs med READ COMMITTED.
@@ -1793,4 +1813,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
 [beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
+[beslut 95]: 00-beslutslogg.md#beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 

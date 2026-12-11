@@ -1,0 +1,16 @@
+[
+	{
+		"role": " ",
+		"classification": "IGNORED"
+	},
+	{
+		"namespace": "CONTACTCENTER",
+		"role": "APPLICANT",
+		"classification": "CUSTOMER"
+	},
+	{
+		"namespace": "CONTACTCENTER",
+		"role": "NEW_ROLE",
+		"classification": "CONTACT_PERSON"
+	}
+]

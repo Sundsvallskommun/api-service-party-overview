@@ -29,7 +29,8 @@ se.sundsvall.partyoverview
 │  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), IntegrationFailureUtil (Citizens och
 │  │                            LegalEntitys fel utan svarets detail), IntegrationUrlUtil (URL:er som Logbook skriver
 │  │                            dem, beslut 94)
-│  ├─ db/                       repositories, DeadlockRetry (§3.6), UnclassifiedRoleHealthIndicator (§12.2)
+│  ├─ db/                       repositories, DeadlockRetry (§3.6), UnclassifiedRoleHealthIndicator (§12.2),
+│  │  │                         ProtectionRefreshHealthIndicator (§12.3)
 │  │  ├─ model/                 entiteter, AbstractHistoryEntity, AbstractAssignedIdEntity, inbäddade typer, enums
 │  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
 │  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (källa → kö),

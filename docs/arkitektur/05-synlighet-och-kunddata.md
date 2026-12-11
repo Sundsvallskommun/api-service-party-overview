@@ -62,7 +62,8 @@ Varje part i ett meddelande klassas efter sina roller, med partsrollerna i `part
 slås sedan ihop och klassas på sina sammanlagda roller. En part vars legalId inte går att mappa hoppas över, också när
 den har en kontaktroll ([§3.7]).
 
-- Rollerna jämförs utan hänsyn till skiftläge, som i SupportManagement.
+- Roller och namespace jämförs utan hänsyn till skiftläge, som i den unika nyckeln i `party_role` ([§4.3]).
+- Rollerna trimmas innan de jämförs och sparas, som i `PUT` ([§6.1]). En blank roll blir den tomma rollen `""`.
 - En roll slås först upp med objektets namespace och sedan utan namespace. En klassning utan namespace gäller källans
   alla namespaces ([§4.3]).
 - En part utan roller har den tomma rollen `""`, så att källan kan klassa parter utan roller.
@@ -351,7 +352,7 @@ om. En ändrad nivå loggas som `PROTECTION_CHANGED`, och kunden markeras för o
 låser i samma ordning, kunderna före `registry_person` ([§3.3]). En kund som skapas medan personens rad skrivs kan få
 den gamla nivån. Med READ COMMITTED låser den som skriver svaret bara de kunder som redan finns, och transaktionen som
 skapar kunden kan läsa personens rad innan svaret är skrivet. Den nattliga kontrollen räknar om nivån för alla kunder
-som pekar på batchens personer, också när svaret inte ändrar raden, så felet består högst ett dygn (se nedan och
+som pekar på batchens personer, också när svaret inte ändrar raden, så felet består till nästa kontroll (se nedan och
 [§13.3]). En rad som skapas för en ny kund eller kontaktrad ändrar ingen annan kunds nivå och kräver inga fler lås,
 eftersom en kund som pekar på personen redan har en rad. Undantaget är en kund som skrevs medan rensningen raderade
 personens rad. Rensningen skapar då raden på nytt, med samma låsning (se nedan).
@@ -412,6 +413,7 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   t.ex. en kund som bara har skapats av meddelanden utan namn, eller som skapades med `UNKNOWN` när en notering skapade
   den ([§7.2]). Ifyllnaden loggas som `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
 - Ändringskön startar samma kontroll direkt för en person som har ändrats ([§5.5]).
+- En person som inte har kontrollerats i tid larmar, oavsett varför kontrollen uteblev ([§12.3], [beslut 97]).
 
 ## 5.5 Företagsuppgifter
 
@@ -731,4 +733,6 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
 [§12]: 12-drift.md
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 

@@ -162,11 +162,11 @@ källa och roll via REST: `CUSTOMER`, `CONTACT_PERSON` eller `IGNORED` ([§5.3])
 - En part med en kontaktroll blir kontaktperson i objektet. Den visas på objektets engagemang hos varje kund, både
   privatkunder och företag, men aldrig på kunden, och blir aldrig själv kund.
 - En part utan någon av dem ignoreras. En roll som saknas i konfigurationen loggas på WARN.
-- Rollerna jämförs utan hänsyn till skiftläge. En klassning gäller ett namespace, eller källans alla namespaces när den
-  saknar namespace, och en klassning för objektets namespace går före.
+- Roller och namespace jämförs utan hänsyn till skiftläge. En klassning gäller ett namespace, eller källans alla
+  namespaces när den saknar namespace, och en klassning för objektets namespace går före.
 - En part utan roller klassas med den tomma rollen `""`.
 - En roll som saknas sparas med klassningen `UNCLASSIFIED`, och en hälsoindikator larmar tills den har klassats
-  ([§12.2]).
+  ([§12.2], [beslut 96]).
 
 Kundens egna kontaktpersoner är ett företags funktionärer från LegalEntity och de som läggs till via REST ([beslut 65],
 [beslut 70]).
@@ -182,6 +182,7 @@ byggr-integrator skickar bara roller på en vitlista, så en ny roll i ByggR nå
 - Att kontaktpersoner bara gäller företagskunder.
 - En lista i `application.yml`.
 - Partsroller utan namespace.
+- Att skilja på stora och små bokstäver i namespace.
 - Att en part utan roller alltid ignoreras.
 - Ett mätvärde för roller som saknas.
 
@@ -193,6 +194,10 @@ inte kräva en deploy. Med `IGNORED` ger en känd roll som inte ska med inget la
 saknas. I SupportManagement är rollen dessutom fritext när namespacet saknar rollvalidering, vilket är förvalet. En tom
 roll godkänns alltid, rollnamnen är unika bara inom ett namespace och de jämförs utan hänsyn till skiftläge. Samma namn
 kan alltså betyda olika saker i olika namespaces, och i ett namespace utan roller skulle annars ingen part bli kund.
+Två namespaces som bara skiljer sig i skiftläge är i praktiken samma namespace, skrivet på två sätt. Den unika nyckeln
+skiljer dem inte åt ([§4.3]), och sökindexet skriver namespace med gemener ([§6.2]). Skilde koden på dem skulle ett
+`PUT` med båda ge ett databasfel i stället för 400, och ett meddelande skulle varken hitta klassningen eller kunna spara
+rollen som `UNCLASSIFIED`.
 Medan en roll saknas står objektets engagemang still, så det måste märkas. dept44 exporterar inga mätvärden, men
 hälsoindikatorerna notifierar redan Slack via Spring Boot Admin ([§12.1]).
 
@@ -1377,7 +1382,7 @@ en rad per person skrivs varje svar en gång. Kundens nivå används i sökindex
 och leder till omindexering, så den lagras på kunden. Låsningen håller den aktuell när personens rad ändras. Kunderna
 låses före personens rad, som i meddelandeflödet, så att samma ordning gäller överallt. En andra läsning av kunderna
 efter personens rad skulle låsa i omvänd ordning och ge deadlocks med meddelandeflödet. En kund som skapas samtidigt är
-sällsynt, och den nattliga kontrollen rättar den inom ett dygn, samma fönster som för ett ändrat skydd utan ändringskön
+sällsynt, och nästa nattliga kontroll rättar den, samma fönster som för ett ändrat skydd utan ändringskön
 ([§13.3]). Personens rad hålls aktuell av den nattliga kontrollen och ändringskön, så en ny kund får samma status som
 personens övriga kunder och kontaktrader, utan ett eget anrop. Meddelandets eller anropets källa, objekt och handläggare
 gäller dess egna kunder och loggas inte för andra kunder, som kan finnas i en annan kommun.
@@ -1444,6 +1449,77 @@ ett annat sätt än Logbook skriver den, eftersom mönstret då inte skulle matc
 Kropparna har personnummer, namn och adresser, också för personer med skyddade personuppgifter, och URL:erna har
 partyId. Inget ur Citizens eller LegalEntitys svar ska loggas ([§7.2]), och med anropen undantagna beror det inte på
 vad PII-maskningen känner igen.
+
+## Beslut 95: Partsrollerna läses och ersätts som hela listor
+
+`GET /{municipalityId}/party-roles` returnerar kommunens alla partsroller utan sidindelning, grupperade per källa. Varje
+källas `roles[]` har samma form som kroppen till `PUT /{municipalityId}/party-roles/{source}`, som ersätter källans alla
+roller ([§6.1]). `role` krävs i varje post. Den tomma rollen `""` måste skrivas ut, och en post utan `role` ger 400.
+Listan har högst 10 000 roller. En tom lista godtas också för en källa som inte finns i `integration.sources`.
+
+**Valdes bort:**
+
+- `Page<T>`, som för andra listor.
+- En platt lista med källan på varje roll.
+- Att en post utan `role` räknas som den tomma rollen.
+- Att en post med ett okänt fält ger 400.
+- Ett lås per källa, så att två samtidiga `PUT` aldrig blandas.
+- Att `UnclassifiedRoleHealthIndicator` bara räknar källor som finns i `integration.sources`.
+
+**Skäl:** Den som klassar en roll läser källans roller, ändrar klassningen och skickar tillbaka listan ([§12.2]). Med
+sidor skulle den som skickar tillbaka en enda sida radera resten av källans roller. Grupperad per källa går listan att
+skicka tillbaka som den är, när varje `UNCLASSIFIED` har bytts ut. Listan är konfiguration och så kort att den inte
+behöver delas upp. Den tomma rollen klassar alla parter utan roller. Ett felstavat fältnamn skulle annars tyst kunna
+göra dem alla till kunder, med uppgifter som sparas och blir sökbara. Ett felstavat `namespace` ignoreras däremot, som
+andra okända fält i dept44, och klassningen gäller då källans alla namespaces. Det accepteras, eftersom det syns i `GET`
+och ett nytt `PUT` rättar klassningen. Två samtidiga `PUT` för samma källa kan lämna kvar roller från båda listorna, om
+det andra börjar radera innan det första har skrivit sin lista. Ibland ger det en dubblerad nyckel, och då görs det ena
+om ([beslut 92]), men inte alltid. Det accepteras, eftersom rollerna ändras sällan och av få personer, resultatet syns i
+`GET` och ett nytt `PUT` rättar det. Taket på 10 000 roller gör antagandet om en kort lista till en regel. En källa med
+90 namespaces har något tusental roller. En källa som har tagits bort ur konfigurationen kan ha lämnat oklassade roller,
+som annars skulle hålla tjänsten `RESTRICTED` tills någon ändrade i databasen ([§12.2]). En tom lista kan bara radera,
+så den godtas för vilken källa som helst. Räknade indikatorn bara konfigurerade källor skulle raderna ligga kvar i `GET`
+utan att gå att ta bort.
+
+## Beslut 96: En oklassad partsroll ger RESTRICTED
+
+`UnclassifiedRoleHealthIndicator` är `RESTRICTED`, inte `DOWN`, så länge någon partsroll är oklassad ([§12.2]).
+
+**Valdes bort:** `DOWN`, som för dead letters ([beslut 31]).
+
+**Skäl:** Spring Boot Admin notifierar bara när tjänstens samlade status ändras. En oklassad roll kan vänta i dagar på
+att verksamheten klassar den. Vore tjänsten `DOWN` under tiden skulle ett dead letter eller en broker som inte svarar
+inte ändra statusen, och inget larm skulle gå till Slack. dept44 rankar `RESTRICTED` under `DOWN`, så den första
+oklassade rollen larmar, och ett allvarligare fel larmar också. Tjänsten fungerar dessutom som den ska medan rollen
+väntar, och dept44 använder `RESTRICTED` för sådant som behöver ses över, t.ex. ett schemalagt jobb som har misslyckats.
+Nackdelen är att det som också ger `RESTRICTED` inte larmar för sig medan en roll är oklassad: en ny oklassad roll, ett
+misslyckat jobb eller en öppen circuit breaker. Det syns i `/actuator/health`, och det accepteras, eftersom `DOWN`
+skulle dölja både det och de allvarligare felen. Den nattliga kontrollen av skyddad identitet har ett eget larm, som ger
+`DOWN` ([beslut 97]).
+
+## Beslut 97: Den nattliga kontrollen har ett eget larm
+
+`ProtectionRefreshHealthIndicator` är `DOWN` när någon person i `registry_person` inte har kontrollerats mot
+folkbokföringen inom `protection.unhealthy-after`, 30 timmar som förval ([§12.3]).
+
+**Valdes bort:**
+
+- Att lita på den status som dept44 ger det schemalagda jobbet.
+- Att jobbet kastar ett undantag i slutet om någon batch har misslyckats.
+- Att jobbet kör om misslyckade batchar i slutet av körningen.
+- `RESTRICTED`, som för oklassade partsroller ([beslut 96]).
+
+**Skäl:** Den som får skyddad identitet visas som oskyddad tills kontrollen har körts, så det måste märkas om den inte
+fungerar. dept44 ger jobbet `RESTRICTED` bara när det kastar ett undantag eller tar för lång tid. En batch som
+misslyckas loggas, och resten körs vidare ([§7.2]), så jobbet skulle se friskt ut också när alla batchar faller, t.ex.
+för att behörigheten till Citizen saknas. Ett undantag i slutet av jobbet skulle visa det, men inte att jobbet aldrig
+startar. Statusen finns dessutom bara i minnet i den pod som körde jobbet. Åldern på den senaste kontrollen visar alla
+de felen, och också en enskild batch som faller. Det är ett fel som ska åtgärdas, inte något som väntar på ett beslut,
+så indikatorn är `DOWN` och larmar också medan en partsroll är oklassad. Nackdelen är att det räcker att en batch faller
+en natt för att tjänsten ska vara `DOWN` till nästa natt. Under tiden larmar inte ett annat fel som också ger `DOWN`,
+t.ex. ett dead letter. Det accepteras. Blir det ett problem kan jobbet köra om de misslyckade batcharna. Ett företag där
+det inte gick att avgöra vem som äger det har ingen person att kontrollera och omfattas inte. Det har `UNKNOWN` och
+hanteras som skyddat ([§5.4]).
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
@@ -1521,5 +1597,9 @@ vad PII-maskningen känner igen.
 [beslut 83]: #beslut-83-byggr-integrator-skickar-bara-intressenter-med-roller-på-en-vitlista
 [beslut 90]: #beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 92]: #beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[beslut 31]: #beslut-31-dead-letter-köer-utan-ttl-med-larm
+[beslut 96]: #beslut-96-en-oklassad-partsroll-ger-restricted
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
+[beslut 97]: #beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 

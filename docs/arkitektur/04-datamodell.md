@@ -399,7 +399,8 @@ ingen FK, eftersom statusen gäller personen i alla kommuner. En rad som saknas 
 | `checked`             | datetime(6) | ja     | När anropet till Citizen startade, för det svar som gäller. null när Citizen inte har svarat. Ett svar skrivs bara om anropet startade senare ([§5.4]).                                          |
 | `created`, `modified` | datetime(6) | nej/ja |                                                                                                                                                                                                  |
 
-Index: `uq_registry_person_party_id`.
+Index: `uq_registry_person_party_id` och `idx_registry_person_checked_created (checked, created)`, som hittar personer
+som inte har kontrollerats i tid ([§12.3]). C10 lägger till det andra.
 
 **`contact_setting`**: kontaktinställningar från ContactSettings, en rad per kommun och partyId ([§5.6], [beslut 71]).
 Tabellen har ingen FK, eftersom raden finns också när personen inte är kund.
@@ -489,14 +490,15 @@ raderas bara via REST eller direkt i databasen.
 | `municipality_id`       | varchar(8)                | nej  |                                                                                     |
 | `namespace`             | varchar(32)               | ja   | null betyder globalt                                                                |
 | `name`                  | varchar(64)               | nej  | Trimmat, som det skrevs när etiketten skapades                                      |
-| `namespace_key`         | varchar(32)               | ja   | Genererad: `coalesce(namespace, '')`, `persistent`. Aldrig null.                    |
+| `namespace_key`         | varchar(32)               | ja   | Genererad som `name_key`, av `coalesce(namespace, '')`. Aldrig null.                |
 | `name_key`              | varchar(64)               | ja   | Genererad: `lower(name)`, `persistent`, med kollationen `utf8mb4_bin`. Aldrig null. |
 | `created`, `created_by` | datetime(6), varchar(255) | nej  | `created_by` från `X-Sent-By`                                                       |
 
 Index: `uq_label_municipality_id_namespace_key_name_key (municipality_id, namespace_key, name_key)`, en etikett per
 kommun, namespace och namn utan hänsyn till stora och små bokstäver. MariaDB räknar varje null som ett eget värde i en
-unik nyckel, så nyckeln har `namespace_key` och inte `namespace`. `utf8mb4_bin` gör att `Hög` och `Hog` är olika
-etiketter, oavsett serverns kollation. Förslagen läser kommunens etiketter med nyckelns början ([§5.7]).
+unik nyckel, så nyckeln har `namespace_key` och inte `namespace`. `lower` och `utf8mb4_bin` i båda nycklarna gör att
+`VIP` och `vip` är samma etikett och `Hög` och `Hog` olika, oavsett serverns kollation. En fråga på nycklarna jämför med
+`lower` av namespace och namn. Förslagen läser kommunens etiketter med nyckelns början ([§5.7]).
 
 `namespace_key` och `name_key` mappas i `LabelEntity` med `insertable = false, updatable = false` och uttrycket i
 `columnDefinition`, så att `schema.sql` får samma kolumner som Flyway.
@@ -563,16 +565,18 @@ kontaktperson ([§5.3], [beslut 15]).
 | `source`          | varchar(64)  | nej  |                                                                                        |
 | `namespace`       | varchar(32)  | ja   | null betyder källans alla namespaces                                                   |
 | `role`            | varchar(64)  | nej  | Källans rollkod, trimmad. Den tomma rollen `""` gäller parter utan roller ([§5.3]).    |
-| `namespace_key`   | varchar(32)  | ja   | Genererad: `coalesce(namespace, '')`, `persistent`. Aldrig null.                       |
+| `namespace_key`   | varchar(32)  | ja   | Genererad som `role_key`, av `coalesce(namespace, '')`. Aldrig null.                   |
 | `role_key`        | varchar(64)  | ja   | Genererad: `lower(role)`, `persistent`, med kollationen `utf8mb4_bin`. Aldrig null.    |
 | `classification`  | varchar(32)  | nej  | `CUSTOMER`, `CONTACT_PERSON`, `IGNORED` eller `UNCLASSIFIED`                           |
 | `created`         | datetime(6)  | nej  |                                                                                        |
 | `created_by`      | varchar(255) | ja   | Från `X-Sent-By`. null för en roll som meddelandeflödet har sparat som `UNCLASSIFIED`. |
 
 Index: `uq_party_role_municipality_id_source_namespace_key_role_key (municipality_id, source, namespace_key, role_key)`,
-en klassning per kommun, källa, namespace och roll utan hänsyn till stora och små bokstäver, som i SupportManagement.
-Nyckeln har `namespace_key` och inte `namespace`, eftersom MariaDB räknar varje null som ett eget värde i en unik
-nyckel. `namespace_key` och `role_key` mappas i `PartyRoleEntity` som i `LabelEntity`.
+en klassning per kommun, källa, namespace och roll. Varken namespace eller roll skiljer på stora och små bokstäver
+([beslut 15]). Båda nycklarna har `lower` och kollationen `utf8mb4_bin`, så det beror inte på databasens förvalda
+kollation. En fråga på nycklarna jämför med `lower` av namespace och roll. Nyckeln har `namespace_key` och inte
+`namespace`, eftersom MariaDB räknar varje null som ett eget värde i en unik nyckel. `namespace_key` och `role_key`
+mappas i `PartyRoleEntity` som i `LabelEntity`.
 
 **`search_index_queue`**: kunder som ska indexeras om eller tas bort ur sökindexet ([§6.2]). Tabellen har ingen FK, så
 att en raderad kund finns kvar i kön tills den har tagits bort ur indexet.
@@ -646,4 +650,5 @@ Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Rela
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 91]: 00-beslutslogg.md#beslut-91-tidsstämplar-lagras-i-utc
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 

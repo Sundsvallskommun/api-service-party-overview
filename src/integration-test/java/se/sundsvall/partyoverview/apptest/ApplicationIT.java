@@ -14,6 +14,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
 import se.sundsvall.partyoverview.Application;
 import se.sundsvall.partyoverview.integration.rabbitmq.SourceProperties;
 
@@ -32,6 +33,8 @@ import static org.springframework.http.HttpStatus.OK;
 	})
 @AutoConfigureTestRestTemplate
 @ExtendWith(OutputCaptureExtension.class)
+// The database is shared with the other integration tests, and an unclassified party role from them restricts the health
+@Sql("/db/scripts/truncate.sql")
 class ApplicationIT {
 
 	@Autowired

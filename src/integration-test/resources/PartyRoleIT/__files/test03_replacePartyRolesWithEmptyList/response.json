@@ -1,0 +1,11 @@
+[
+	{
+		"source": "CASE_DATA",
+		"roles": [
+			{
+				"role": "APPLICANT",
+				"classification": "CUSTOMER"
+			}
+		]
+	}
+]

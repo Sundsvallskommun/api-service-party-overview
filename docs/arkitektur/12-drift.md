@@ -43,6 +43,7 @@ protection:
   batch-size: 100
   legal-entity-not-found-backoff: P7D # uppehåll efter 404 från LegalEntity i den nattliga kontrollen (§5.4)
   profile-refresh-interval: P30D # hela dagar. Varje profil hämtas om en gång per intervall utan ändringskö (beslut 59)
+  unhealthy-after: PT30H         # larm när en person inte har kontrollerats på så länge (§12.3)
 search:
   timeout: PT5S
   relay:
@@ -52,7 +53,7 @@ search:
     lock-at-most-for: PT5M       # förlängs av KeepAliveLockProvider medan ombyggnaden pågår
 scheduler:
   protection-refresh:
-    cron: "0 0 2 * * *"
+    cron: "0 0 1 * * *"          # inte 02:00, som saknas natten då sommartiden börjar (§12.3)
     shedlock-lock-at-most-for: PT3H
     maximum-execution-time: PT3H # förvalet i @Dept44Scheduled är PT2M
   technical-log-retention:
@@ -153,13 +154,14 @@ resilience4j:
   exchanges ligger i deras egen driftkonfiguration.
 - En ny källa kräver en rad under `integration.sources`, kön och dead letter-kön i driftkonfigurationen och, om den
   publicerar objekt med parter, partsroller via REST. Kön ska finnas innan raden driftsätts. Annars försöker lyssnaren
-  igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden. Källans namn har bara versaler A till Z,
-  siffror och understreck, börjar med en bokstav och har högst 64 tecken, som kolumnerna `source` ([§4.3]). Raden
-  sätts i YAML. Spring Boot gör om nycklarna i en map till gemener när de kommer från miljövariabler, så en källa som
-  sätts med en miljövariabel stoppar starten. En källa kan inte heta `LEGAL_ENTITY` eller `REST`, eftersom de namnen
-  används för funktionärerna och kontaktpersonerna från REST ([§4.3]). Två källor får inte heller ha samma kö, eftersom
-  källan slås upp från kön. Köer som bara skiljer sig i skiftläge är olika köer i RabbitMQ, men de stoppas också,
-  eftersom sådana namn bara förvirrar.
+  igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden. Rollerna sätts när raden är driftsatt men
+  innan källan börjar publicera. Före driftsättningen ger `PUT` 400 för källan, och efter den tillämpar lyssnaren
+  meddelandena direkt. Källans namn har bara versaler A till Z, siffror och understreck, börjar med en bokstav och har
+  högst 64 tecken, som kolumnerna `source` ([§4.3]). Raden sätts i YAML. Spring Boot gör om nycklarna i en map till
+  gemener när de kommer från miljövariabler, så en källa som sätts med en miljövariabel stoppar starten. En källa kan
+  inte heta `LEGAL_ENTITY` eller `REST`, eftersom de namnen används för funktionärerna och kontaktpersonerna från REST
+  ([§4.3]). Två källor får inte heller ha samma kö, eftersom källan slås upp från kön. Köer som bara skiljer sig i
+  skiftläge är olika köer i RabbitMQ, men de stoppas också, eftersom sådana namn bara förvirrar.
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
   `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
   `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund. Varje
@@ -208,12 +210,34 @@ resilience4j:
 
 - `UnclassifiedRoleHealthIndicator` räknar raderna i `party_role` med `classification = UNCLASSIFIED`, per kommun och
   källa ([§5.3]).
-- Indikatorn blir `DOWN` så länge någon sådan rad finns, med antalen i detaljerna men utan rollkoderna. Spring Boot
-  Admin notifierar då till Slack, som för dead letters ([§12.1]).
+- Indikatorn är `RESTRICTED` så länge någon sådan rad finns, med antalen i detaljerna men utan rollkoderna
+  ([beslut 96]). Spring Boot Admin notifierar till Slack när tjänsten går från `UP` till `RESTRICTED`, och igen om något
+  annat, t.ex. ett dead letter ([§12.1]), gör den `DOWN`. Går raderna inte att läsa är indikatorn `DOWN`.
 - Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
 - Rollerna läses med `GET /{municipalityId}/party-roles` och klassas med `PUT`, som ersätter källans rader, också de
   med `UNCLASSIFIED` ([§6.1]). Objekten med rollen räknas om vid nästa ändring i källan eller vid en grundladdning, men
   aktiviteterna från tiden innan kommer inte tillbaka ([§13.3]). README beskriver det.
+- Innan en källa tas bort ur `integration.sources` stoppas dess publicering, och dess kö ska vara tom. När källan är
+  borttagen töms rollerna med ett `PUT` med en tom lista, i varje kommun där källan har roller. En tom lista godtas för
+  en källa som inte finns i konfigurationen, eftersom den bara kan radera ([beslut 95]).
+
+## 12.3 Larm för den nattliga kontrollen
+
+- `ProtectionRefreshHealthIndicator` räknar de personer i `registry_person` som inte har kontrollerats inom
+  `protection.unhealthy-after` ([§5.4], [beslut 97]). Tiden räknas från `checked`, och från `created` för en person som
+  aldrig har kontrollerats.
+- Indikatorn är `DOWN` så länge någon sådan person finns, med antalet i detaljerna men utan partyId. Spring Boot Admin
+  notifierar då till Slack, som för dead letters ([§12.1]), också när en oklassad partsroll redan har gjort tjänsten
+  `RESTRICTED` ([§12.2]).
+- Förvalet är 30 timmar. Jobbet startar 01:00 och ska vara klart inom tre timmar. Då går det högst 28 timmar mellan två
+  kontroller av samma person, också natten då sommartiden slutar. Ett jobb som tar längre tid avbryts inte, men ger
+  `RESTRICTED`. En natt som uteblir larmar samma förmiddag. Ändras jobbets tider ändras gränsen med dem.
+- Jobbet startar inte mellan 02:00 och 03:00. Den timmen saknas natten då sommartiden börjar, och Spring hoppar då över
+  körningen. Det skulle gå 47 timmar till nästa, och larmet skulle gå varje vår. Natten då sommartiden slutar skulle
+  jobbet köras två gånger.
+- Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
+- Den blir `UP` när alla personer har kontrollerats igen, normalt natten efter att felet har åtgärdats. README beskriver
+  vad som ska kontrolleras: loggen från jobbet, att Citizen svarar och behörigheten i Metakatalogen ([§7.2]).
 
 [§9]: 09-kodstruktur.md
 [§13.2]: 13-risker-och-oppna-fragor.md#132-förutsättningar-före-driftsättning
@@ -235,4 +259,9 @@ resilience4j:
 [beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
 [§3.7]: 03-meddelanden.md#37-felhantering
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
+[beslut 96]: 00-beslutslogg.md#beslut-96-en-oklassad-partsroll-ger-restricted
+[beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
+[§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
+[§7.2]: 07-integrationer.md#72-citizen-och-legalentity
+[beslut 95]: 00-beslutslogg.md#beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
 

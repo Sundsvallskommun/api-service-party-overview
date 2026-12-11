@@ -88,11 +88,12 @@ Del av [arkitekturen för party-overview](README.md).
 - Om skyddet tillkommer i folkbokföringen för en befintlig kund eller kontaktperson, ser party-overview det först när
   ändringskön säger att personen har ändrats, eller vid nästa nattliga kontroll. Fram till dess visas den gamla nivån.
 
-  **Hantering:** Med ändringskön är fönstret några minuter, och utan den högst ett dygn, eftersom kontrollen tar med
-  alla privatkunder, enskilda firmor och kontaktpersoner varje natt ([§5.4], [§5.5]). Ingen publicerare skickar i dag
-  `protection`, så skyddet kommer bara från folkbokföringen ([§11.1]). En kund som skapas medan personens rad skrivs kan
-  få den gamla nivån till nästa natt, också med ändringskön, eftersom bara de kunder som redan finns låses. Kontrollen
-  räknar om nivån för alla kunder som pekar på personen ([§5.4]).
+  **Hantering:** Med ändringskön är fönstret några minuter. Utan den är det ungefär ett dygn, och högst 28 timmar när
+  jobbet blir klart i tid ([§12.3]), eftersom kontrollen tar med alla privatkunder, enskilda firmor och kontaktpersoner
+  varje natt ([§5.4], [§5.5]). Uteblir kontrollen av en person larmar `ProtectionRefreshHealthIndicator` ([§12.3]).
+  Ingen publicerare skickar i dag `protection`, så skyddet kommer bara från folkbokföringen ([§11.1]). En kund som
+  skapas medan personens rad skrivs kan få den gamla nivån till nästa natt, också med ändringskön, eftersom bara de
+  kunder som redan finns låses. Kontrollen räknar om nivån för alla kunder som pekar på personen ([§5.4]).
 
 - När opt-in stängs av för ett namespace i SM eller Casedata, eller en asset-typ tas bort från party-assets vitlista,
   ligger engagemangen kvar i party-overview.
@@ -223,8 +224,9 @@ Del av [arkitekturen för party-overview](README.md).
   tillbaka. Det gäller särskilt SupportManagement, där rollen är fritext i namespaces utan rollvalidering och
   verksamheterna kan börja använda nya roller ([beslut 15]).
 
-  **Hantering:** Varje roll som saknas sparas som `UNCLASSIFIED`, och `UnclassifiedRoleHealthIndicator` larmar till
-  Slack tills den har klassats ([§12.2]). T5 klassar rollerna som finns i produktionen innan lyssnarna slås på. När
+  **Hantering:** Varje roll som saknas sparas som `UNCLASSIFIED`, och `UnclassifiedRoleHealthIndicator` är `RESTRICTED`
+  tills den har klassats. Larmet till Slack går när tjänstens status ändras, så en ny roll larmar inte för sig medan en
+  annan väntar ([§12.2]). T5 klassar rollerna som finns i produktionen innan lyssnarna slås på. När
   rollen har klassats räknas objektet om vid nästa ändring i källan eller vid en grundladdning ([§5.3]).
 
 - En kontaktperson i en privatpersons ärende, t.ex. en anhörig eller ett ombud, sparas och är sökbar. En sökning på
@@ -478,4 +480,5 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 86]: 00-beslutslogg.md#beslut-86-byggrs-sourcemodified-är-ärendets-datum
 [beslut 87]: 00-beslutslogg.md#beslut-87-byggr-integrators-outbox-avviker-från-111
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
+[§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 

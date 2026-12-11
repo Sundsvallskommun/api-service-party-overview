@@ -8,7 +8,7 @@ Dokumentationen beskriver lösningen i party-overview och de ändringar som publ
 contract, Casedata, ContactSettings och byggr-integrator, som publicerar ByggR:s ärenden) behöver göra. All utveckling
 ska utgå från den. [§14] delar upp arbetet i uppgifter med acceptanskriterier som kan klistras in i Jira.
 
-**Status:** fastställd design, version 1.12 (2026-12-09). Det gemensamma meddelandeformatet definieras i ett
+**Status:** fastställd design, version 1.13 (2026-12-10). Det gemensamma meddelandeformatet definieras i ett
 AsyncAPI-dokument i party-overview ([§3.1]).
 
 ## Innehåll
@@ -27,7 +27,7 @@ AsyncAPI-dokument i party-overview ([§3.1]).
 | 9  | [Kodstruktur och konventioner](09-kodstruktur.md)                       | Paketstruktur och kodkonventioner                                                                                                   |
 | 10 | [Teststrategi](10-teststrategi.md)                                      | Vad varje testnivå täcker                                                                                                           |
 | 11 | [Publicerarna](11-publicerare.md)                                       | Gemensamma krav och ändringarna i SupportManagement, party-assets, contract, Casedata, ContactSettings och byggr-integrator         |
-| 12 | [Drift och konfiguration](12-drift.md)                                  | Konfiguration, driftsättning och larm för dead letter-köer och oklassade partsroller                                                |
+| 12 | [Drift och konfiguration](12-drift.md)                                  | Konfiguration, driftsättning och larm för dead letter-köer, oklassade partsroller och den nattliga kontrollen                       |
 | 13 | [Risker och öppna frågor](13-risker-och-oppna-fragor.md)                | Öppna frågor, förutsättningar före driftsättning och risker                                                                         |
 | 14 | [Uppgifter att bygga](14-uppgifter.md)                                  | Uppgifterna att bygga, med acceptanskriterier                                                                                       |
 

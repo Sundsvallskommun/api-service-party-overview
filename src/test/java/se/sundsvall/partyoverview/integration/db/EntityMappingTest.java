@@ -263,7 +263,7 @@ class EntityMappingTest {
 
 		assertThat(global.getNamespaceKey()).isEmpty();
 		assertThat(global.getNameKey()).isEqualTo("vip");
-		assertThat(inNamespace.getNamespaceKey()).isEqualTo("NS1");
+		assertThat(inNamespace.getNamespaceKey()).isEqualTo("ns1");
 		assertThat(inNamespace.getNameKey()).isEqualTo("hög");
 		assertThat(role.getNamespaceKey()).isEmpty();
 		assertThat(role.getRoleKey()).isEqualTo("applicant");
@@ -295,6 +295,22 @@ class EntityMappingTest {
 	void partyRoleIsUniqueRegardlessOfCase(final String namespace) {
 		entityManager.persist(partyRole(namespace, "Applicant"));
 		entityManager.persist(partyRole(namespace, "APPLICANT"));
+
+		assertThatThrownBy(entityManager::flush).isInstanceOf(ConstraintViolationException.class);
+	}
+
+	@Test
+	void labelIsUniqueRegardlessOfCaseInNamespace() {
+		entityManager.persist(label("NS1", "VIP"));
+		entityManager.persist(label("ns1", "VIP"));
+
+		assertThatThrownBy(entityManager::flush).isInstanceOf(ConstraintViolationException.class);
+	}
+
+	@Test
+	void partyRoleIsUniqueRegardlessOfCaseInNamespace() {
+		entityManager.persist(partyRole("NS1", "APPLICANT"));
+		entityManager.persist(partyRole("ns1", "APPLICANT"));
 
 		assertThatThrownBy(entityManager::flush).isInstanceOf(ConstraintViolationException.class);
 	}
