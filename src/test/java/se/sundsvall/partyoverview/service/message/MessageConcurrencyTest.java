@@ -87,9 +87,10 @@ class MessageConcurrencyTest extends AbstractMessageFlowTest {
 		assertThat(customer(P1)).isNotNull();
 		assertThat(engagement(P1, OTHER_SOURCE, OBJECT_ID)).isNotNull();
 		assertThat(engagement(P1, SOURCE, OBJECT_ID)).isNull();
-		assertThat(sourceObject(SOURCE, OBJECT_ID).get("deleted")).isEqualTo(true);
-		assertThat(customer(P1).get("registry_party_id")).isEqualTo(P1);
-		assertThat(customer(P1).get("protection_level")).isEqualTo("NONE");
+		assertThat(sourceObject(SOURCE, OBJECT_ID)).containsEntry("deleted", true);
+		assertThat(customer(P1))
+			.containsEntry("registry_party_id", P1)
+			.containsEntry("protection_level", "NONE");
 		// The log shows the order: a delete that came first deleted the customer, which the update created again
 		if ("DELETE".equals(first)) {
 			assertThat(outcomes(P1)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED", "ENGAGEMENT_REMOVED", "CUSTOMER_DELETED", "CUSTOMER_CREATED",
@@ -157,7 +158,7 @@ class MessageConcurrencyTest extends AbstractMessageFlowTest {
 		assertThat(customer(P2)).isNull();
 		assertThat(contacts(P3)).isEmpty();
 		assertThat(outcomes(P3, messageId)).containsExactly("CONTACT_REMOVED");
-		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row.get("party_id")).isEqualTo(P4));
+		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row).containsEntry("party_id", P4));
 	}
 
 	/**
@@ -186,11 +187,12 @@ class MessageConcurrencyTest extends AbstractMessageFlowTest {
 		}
 
 		assertThat(output).doesNotContain("The transaction failed");
-		assertThat(customer(P1).get("protection_level")).isEqualTo("SECRECY_MARKING");
-		assertThat(customer(OTHER_MUNICIPALITY_ID, P1).get("protection_level")).isEqualTo("SECRECY_MARKING");
+		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
+		assertThat(customer(OTHER_MUNICIPALITY_ID, P1)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(logRows(OTHER_MUNICIPALITY_ID, P1)).singleElement().satisfies(row -> {
-			assertThat(row.get("outcome")).isEqualTo("PROTECTION_CHANGED");
-			assertThat(row.get("message_id")).isEqualTo(messageId);
+			assertThat(row)
+				.containsEntry("outcome", "PROTECTION_CHANGED")
+				.containsEntry("message_id", messageId);
 		});
 	}
 

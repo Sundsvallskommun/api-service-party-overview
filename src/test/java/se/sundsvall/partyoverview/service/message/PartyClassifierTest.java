@@ -88,13 +88,13 @@ class PartyClassifierTest {
 
 	@Test
 	void aPartyWithoutRolesIsClassifiedByTheEmptyRole() {
-		final var classifier = new PartyClassifier(ERRAND, null, RoleClassifications.of(List.of(row(null, "", RoleClassification.CUSTOMER))));
+		final var emptyRoleClassifier = new PartyClassifier(ERRAND, null, RoleClassifications.of(List.of(row(null, "", RoleClassification.CUSTOMER))));
 
-		assertThat(classifier.classify(List.of(party(PARTY_ID, List.of())))).satisfies(classified -> {
+		assertThat(emptyRoleClassifier.classify(List.of(party(PARTY_ID, List.of())))).satisfies(classified -> {
 			assertThat(classified.customers()).hasSize(1);
 			assertThat(classified.retainablePartyIds()).isEmpty();
 		});
-		assertThat(classifier.missingRoles(List.of(party(PARTY_ID, List.of()), party(null, List.of(""))))).isEmpty();
+		assertThat(emptyRoleClassifier.missingRoles(List.of(party(PARTY_ID, List.of()), party(null, List.of(""))))).isEmpty();
 	}
 
 	@Test

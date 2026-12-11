@@ -105,8 +105,9 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		final var messageId = handle("UPDATE".equals(operation) ? update(version, privateParty(P1, "APPLICANT")) : delete(version));
 
 		assertThat(sourceObject(SOURCE, OBJECT_ID)).satisfies(row -> {
-			assertThat(row.get("version")).isEqualTo(storedVersion);
-			assertThat(row.get("deleted")).isEqualTo(deleted);
+			assertThat(row)
+				.containsEntry("version", storedVersion)
+				.containsEntry("deleted", deleted);
 		});
 		assertThat(engagement(P1, SOURCE, OBJECT_ID) != null).isEqualTo(hasEngagement);
 		assertThat(outcomes(P1, messageId)).containsExactlyInAnyOrderElementsOf(outcomes);
@@ -127,7 +128,7 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 
 		handle(update(2, privateParty(P1, "APPLICANT")));
 		assertThat(history(P1, SOURCE, OBJECT_ID)).containsExactly("Status 1", "Status 2");
-		assertThat(engagement(P1, SOURCE, OBJECT_ID).get("title")).isEqualTo("Title 2");
+		assertThat(engagement(P1, SOURCE, OBJECT_ID)).containsEntry("title", "Title 2");
 	}
 
 	@Test
@@ -182,32 +183,34 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		final var p1Contacts = contacts(P1);
 		assertThat(p1Contacts).hasSize(2);
 		assertThat(p1Contacts.getFirst()).satisfies(own -> {
-			assertThat(own.get("contact_type")).isEqualTo("CUSTOMER");
-			assertThat(own.get("namespace")).isEqualTo("MY_NS");
-			assertThat(own.get("source")).isEqualTo(SOURCE);
-			assertThat(own.get("party_id")).isNull();
-			assertThat(own.get("registry_party_id")).isNull();
-			assertThat(own.get("fallback_protection")).isNull();
-			assertThat(own.get("address_type")).isNull();
-			assertThat(own.get("street")).isNull();
+			assertThat(own)
+				.containsEntry("contact_type", "CUSTOMER")
+				.containsEntry("namespace", "MY_NS")
+				.containsEntry("source", SOURCE)
+				.containsEntry("party_id", null)
+				.containsEntry("registry_party_id", null)
+				.containsEntry("fallback_protection", null)
+				.containsEntry("address_type", null)
+				.containsEntry("street", null);
 			assertThat(channels(own.get("id"))).containsExactly("EMAIL:p1@x.se");
 		});
 		assertThat(p1Contacts.get(1)).satisfies(row -> {
-			assertThat(row.get("contact_type")).isEqualTo("CONTACT_PERSON");
-			assertThat(row.get("engagement_id")).isEqualTo(engagement(P1, SOURCE, OBJECT_ID).get("id"));
-			assertThat(row.get("namespace")).isEqualTo("MY_NS");
-			assertThat(row.get("party_id")).isEqualTo(P3);
-			assertThat(row.get("registry_party_id")).isEqualTo(P3);
-			assertThat(row.get("fallback_protection")).isNull();
-			assertThat(row.get("party_protection")).isEqualTo("SECRECY_MARKING");
-			assertThat(row.get("name")).isEqualTo("Anna Andersson");
-			assertThat(row.get("role")).isEqualTo("CONTACT");
-			assertThat(row.get("address_type")).isEqualTo("POSTAL_ADDRESS");
-			assertThat(row.get("street")).isEqualTo("Box 1");
-			assertThat(row.get("version")).isEqualTo(0L);
+			assertThat(row)
+				.containsEntry("contact_type", "CONTACT_PERSON")
+				.containsEntry("engagement_id", engagement(P1, SOURCE, OBJECT_ID).get("id"))
+				.containsEntry("namespace", "MY_NS")
+				.containsEntry("party_id", P3)
+				.containsEntry("registry_party_id", P3)
+				.containsEntry("fallback_protection", null)
+				.containsEntry("party_protection", "SECRECY_MARKING")
+				.containsEntry("name", "Anna Andersson")
+				.containsEntry("role", "CONTACT")
+				.containsEntry("address_type", "POSTAL_ADDRESS")
+				.containsEntry("street", "Box 1")
+				.containsEntry("version", 0L);
 			assertThat(channels(row.get("id"))).containsExactly("EMAIL:Anna@x.se", "EMAIL:anna@x.se", "PHONE:x");
 		});
-		assertThat(contacts(COMPANY)).singleElement().satisfies(row -> assertThat(row.get("party_id")).isEqualTo(P3));
+		assertThat(contacts(COMPANY)).singleElement().satisfies(row -> assertThat(row).containsEntry("party_id", P3));
 		assertThat(registryPerson(P3)).isNotNull();
 	}
 
@@ -239,12 +242,13 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		handle(update(1, privateParty(P1, "APPLICANT"), partyWithoutId("CONTACT").withAddresses(new ArrayList<>(addresses))));
 
 		assertThat(contacts(P1)).singleElement().satisfies(row -> {
-			assertThat(row.get("address_type")).isEqualTo(type);
-			assertThat(row.get("street")).isEqualTo(street);
-			assertThat(row.get("city")).isEqualTo(type == null ? null : "Timrå");
-			assertThat(row.get("party_id")).isNull();
-			assertThat(row.get("registry_party_id")).isNull();
-			assertThat(row.get("fallback_protection")).isEqualTo("UNVERIFIED");
+			assertThat(row)
+				.containsEntry("address_type", type)
+				.containsEntry("street", street)
+				.containsEntry("city", type == null ? null : "Timrå")
+				.containsEntry("party_id", null)
+				.containsEntry("registry_party_id", null)
+				.containsEntry("fallback_protection", "UNVERIFIED");
 		});
 	}
 
@@ -265,11 +269,12 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		handle(message);
 
 		assertThat(partyRoles("Helper")).singleElement().satisfies(row -> {
-			assertThat(row.get("role")).isEqualTo("Helper");
-			assertThat(row.get("namespace")).isEqualTo("MY_NS");
-			assertThat(row.get("source")).isEqualTo(SOURCE);
-			assertThat(row.get("classification")).isEqualTo("UNCLASSIFIED");
-			assertThat(row.get("created_by")).isNull();
+			assertThat(row)
+				.containsEntry("role", "Helper")
+				.containsEntry("namespace", "MY_NS")
+				.containsEntry("source", SOURCE)
+				.containsEntry("classification", "UNCLASSIFIED")
+				.containsEntry("created_by", null);
 		});
 		assertThat(partyRoles("APPLICANT")).hasSize(2);
 		assertThat(customer(P1)).isNull();
@@ -283,7 +288,7 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 
 		assertThatExceptionOfType(ClientProblem.class).isThrownBy(() -> handle(message));
 
-		assertThat(partyRoles("Helper")).singleElement().satisfies(row -> assertThat(row.get("classification")).isEqualTo("UNCLASSIFIED"));
+		assertThat(partyRoles("Helper")).singleElement().satisfies(row -> assertThat(row).containsEntry("classification", "UNCLASSIFIED"));
 		assertThat(sourceObject(SOURCE, OBJECT_ID)).isNull();
 		assertThat(customer(P2)).isNull();
 	}
@@ -295,7 +300,7 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		handle(update(1, privateParty(P1, "APPLICANT"), privateParty(P2, "REFEREE")));
 
 		assertThat(partyRoles("REFEREE")).hasSize(1);
-		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row.get("role")).isEqualTo("REFEREE"));
+		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row).containsEntry("role", "REFEREE"));
 	}
 
 	@Test
@@ -310,7 +315,7 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		assertThat(engagement(P2, SOURCE, OBJECT_ID)).isEqualTo(before);
 		assertThat(history(P2, SOURCE, OBJECT_ID)).containsExactly("Status 1");
 		assertThat(roles(P2, SOURCE, OBJECT_ID)).containsExactly("APPLICANT");
-		assertThat(contacts(P2)).singleElement().satisfies(row -> assertThat(row.get("contact_type")).isEqualTo("CUSTOMER"));
+		assertThat(contacts(P2)).singleElement().satisfies(row -> assertThat(row).containsEntry("contact_type", "CUSTOMER"));
 		assertThat(contacts(P1)).isEmpty();
 
 		handle(update(4, privateParty(P1, "APPLICANT"), privateParty(P2, "OBSERVER")));
@@ -348,7 +353,7 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		handle(update(1, privateParty(P1, "APPLICANT"), legalIdParty(PartyType.PRIVATE, UNKNOWN_PERSONAL_NUMBER, "CONTACT"),
 			legalIdParty(PartyType.PRIVATE, PERSONAL_NUMBER, "CONTACT")));
 
-		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row.get("party_id")).isEqualTo(P3));
+		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row).containsEntry("party_id", P3));
 	}
 
 	@Test
@@ -369,8 +374,9 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		handle(update(1, privateParty(P1, "APPLICANT"), legalIdParty(PartyType.PRIVATE, "  ", "CONTACT")));
 
 		assertThat(contacts(P1)).singleElement().satisfies(row -> {
-			assertThat(row.get("party_id")).isNull();
-			assertThat(row.get("fallback_protection")).isEqualTo("UNVERIFIED");
+			assertThat(row)
+				.containsEntry("party_id", null)
+				.containsEntry("fallback_protection", "UNVERIFIED");
 		});
 		verify(citizenIntegration, never()).getPartyIds(anyString(), anyCollection());
 	}
@@ -388,22 +394,22 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		handle(update(2, privateParty(P1, "APPLICANT").withName("Name 2")
 			.withAddresses(new ArrayList<>(List.of(address(POSTAL_ADDRESS, "Post 1"), address(POSTAL_ADDRESS, "Post 1"), address(VISITING_ADDRESS, "Besök 1"),
 				new Address().withType(INVOICE_ADDRESS).withStreet(" ").withCity(""))))));
-		assertThat(customer(P1).get("name")).isEqualTo("Name 2");
+		assertThat(customer(P1)).containsEntry("name", "Name 2");
 		assertThat(customerAddresses(P1)).containsExactly("POSTAL_ADDRESS:Post 1", "VISITING_ADDRESS:Besök 1");
 
 		handle(OTHER_SOURCE, update(1, privateParty(P1, "APPLICANT").withName("Older").withAddresses(new ArrayList<>(List.of(address(POSTAL_ADDRESS, "Old"))))));
-		assertThat(customer(P1).get("name")).isEqualTo("Name 2");
+		assertThat(customer(P1)).containsEntry("name", "Name 2");
 		assertThat(customerAddresses(P1)).containsExactly("POSTAL_ADDRESS:Post 1", "VISITING_ADDRESS:Besök 1");
 
 		handle(update(3, privateParty(P1, "APPLICANT").withName("Name 3").withAddresses(new ArrayList<>(List.of(address(VISITING_ADDRESS, "Besök 1"))))));
-		assertThat(customer(P1).get("name")).isEqualTo("Name 3");
+		assertThat(customer(P1)).containsEntry("name", "Name 3");
 		assertThat(customerAddresses(P1)).containsExactly("VISITING_ADDRESS:Besök 1");
 
 		handle(update(4, privateParty(P1, "APPLICANT")));
 		assertThat(customerAddresses(P1)).containsExactly("VISITING_ADDRESS:Besök 1");
 
 		handle(update(5, privateParty(P1, "APPLICANT").withName("Name 5")));
-		assertThat(customer(P1).get("name")).isEqualTo("Name 5");
+		assertThat(customer(P1)).containsEntry("name", "Name 5");
 		assertThat(customerAddresses(P1)).isEmpty();
 	}
 
@@ -432,20 +438,22 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 			.withAddresses(new ArrayList<>(List.of(address(POSTAL_ADDRESS, "Post 1"))))
 			.withContactChannels(new ArrayList<>(List.of(channel(EMAIL, "anna@x.se"))))));
 
-		assertThat(customer(P1).get("protection_level")).isEqualTo("PROTECTED_REGISTRATION");
-		assertThat(customer(P1).get("name")).isEqualTo("Anna");
+		assertThat(customer(P1))
+			.containsEntry("protection_level", "PROTECTED_REGISTRATION")
+			.containsEntry("name", "Anna");
 		assertThat(customerAddresses(P1)).containsExactly("POSTAL_ADDRESS:Post 1");
 		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(channels(row.get("id"))).containsExactly("EMAIL:anna@x.se"));
-		assertThat(engagement(P1, SOURCE, OBJECT_ID).get("party_protection")).isEqualTo("PROTECTED_REGISTRATION");
+		assertThat(engagement(P1, SOURCE, OBJECT_ID)).containsEntry("party_protection", "PROTECTED_REGISTRATION");
 		assertThat(logRows(MUNICIPALITY_ID, P1)).filteredOn(row -> messageId.equals(row.get("message_id")) && "PROTECTION_CHANGED".equals(row.get("outcome")))
 			.singleElement().satisfies(row -> {
-				assertThat(row.get("protection_level")).isEqualTo("PROTECTED_REGISTRATION");
-				assertThat(row.get("source")).isEqualTo(SOURCE);
-				assertThat(row.get("object_id")).isEqualTo(OBJECT_ID);
+				assertThat(row)
+					.containsEntry("protection_level", "PROTECTED_REGISTRATION")
+					.containsEntry("source", SOURCE)
+					.containsEntry("object_id", OBJECT_ID);
 			});
 
 		final var ended = handle(update(3, privateParty(P1, "APPLICANT")));
-		assertThat(customer(P1).get("protection_level")).isEqualTo("NONE");
+		assertThat(customer(P1)).containsEntry("protection_level", "NONE");
 		assertThat(outcomes(P1, ended)).contains("PROTECTION_CHANGED");
 	}
 
@@ -459,17 +467,17 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		handle(OTHER_SOURCE, update(1, privateParty(P1, "APPLICANT").withName("Anna").withAddresses(new ArrayList<>(List.of(address(POSTAL_ADDRESS, "Post 1"))))
 			.withContactChannels(new ArrayList<>(List.of(channel(EMAIL, "anna@x.se"))))));
 		final Runnable dataIsKept = () -> {
-			assertThat(customer(P1).get("name")).isEqualTo("Anna");
+			assertThat(customer(P1)).containsEntry("name", "Anna");
 			assertThat(customerAddresses(P1)).containsExactly("POSTAL_ADDRESS:Post 1");
 			assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(channels(row.get("id"))).containsExactly("EMAIL:anna@x.se"));
 		};
 
 		handle(update(1, privateParty(P1, "APPLICANT").withProtection(Protection.SECRECY_MARKING)));
-		assertThat(customer(P1).get("protection_level")).isEqualTo("SECRECY_MARKING");
+		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
 		dataIsKept.run();
 
 		handle(update(2, privateParty(P1, "APPLICANT")));
-		assertThat(customer(P1).get("protection_level")).isEqualTo("NONE");
+		assertThat(customer(P1)).containsEntry("protection_level", "NONE");
 		dataIsKept.run();
 	}
 
@@ -480,19 +488,19 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		handle(OTHER_SOURCE, update(1, privateParty(P1, "APPLICANT").withProtection(Protection.SECRECY_MARKING)));
 
 		handle(update(2, privateParty(P1, "APPLICANT")));
-		assertThat(customer(P1).get("protection_level")).isEqualTo("SECRECY_MARKING");
+		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
 
 		handle(OTHER_SOURCE, update(2, privateParty(P1, "APPLICANT")));
-		assertThat(customer(P1).get("protection_level")).isEqualTo("NONE");
+		assertThat(customer(P1)).containsEntry("protection_level", "NONE");
 	}
 
 	@Test
 	void anUnknownStatusFromThePopulationRegisterIsOverriddenOnlyByASourcesProtection() {
 		handle(update(1, privateParty(P1, "APPLICANT"), privateParty(P2, "APPLICANT").withProtection(Protection.SECRECY_MARKING)));
 
-		assertThat(customer(P1).get("protection_level")).isEqualTo("UNKNOWN");
-		assertThat(customer(P2).get("protection_level")).isEqualTo("SECRECY_MARKING");
-		assertThat(registryPerson(P1).get("protection")).isEqualTo("UNKNOWN");
+		assertThat(customer(P1)).containsEntry("protection_level", "UNKNOWN");
+		assertThat(customer(P2)).containsEntry("protection_level", "SECRECY_MARKING");
+		assertThat(registryPerson(P1)).containsEntry("protection", "UNKNOWN");
 		assertThat(registryPerson(P1).get("checked")).isNotNull();
 	}
 
@@ -501,14 +509,15 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		final var messageId = handle(update(1, privateParty(P1, "APPLICANT"), privateParty(P2, "APPLICANT").withProtection(Protection.SECRECY_MARKING)));
 
 		assertThat(jdbcTemplate.queryForList("select * from technical_log where municipality_id = ?", MUNICIPALITY_ID)).isNotEmpty().allSatisfy(row -> {
-			assertThat(row.get("message_id")).isEqualTo(messageId);
-			assertThat(row.get("request_id")).isEqualTo(REQUEST_ID);
-			assertThat(row.get("channel")).isEqualTo("MESSAGE");
-			assertThat(row.get("source")).isEqualTo(SOURCE);
-			assertThat(row.get("source_version")).isEqualTo(1L);
-			assertThat(row.get("operation")).isEqualTo("UPDATE");
-			assertThat(row.get("object_type")).isEqualTo("ERRAND");
-			assertThat(row.get("object_id")).isEqualTo(OBJECT_ID);
+			assertThat(row)
+				.containsEntry("message_id", messageId)
+				.containsEntry("request_id", REQUEST_ID)
+				.containsEntry("channel", "MESSAGE")
+				.containsEntry("source", SOURCE)
+				.containsEntry("source_version", 1L)
+				.containsEntry("operation", "UPDATE")
+				.containsEntry("object_type", "ERRAND")
+				.containsEntry("object_id", OBJECT_ID);
 		});
 		assertThat(marks()).containsOnlyKeys(customerId(P1), customerId(P2));
 
@@ -530,10 +539,11 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 
 		assertThat(customer(P1)).isNull();
 		assertThat(sourceObject(SOURCE, OBJECT_ID)).satisfies(row -> {
-			assertThat(row.get("deleted")).isEqualTo(true);
-			assertThat(row.get("version")).isEqualTo(2L);
+			assertThat(row)
+				.containsEntry("deleted", true)
+				.containsEntry("version", 2L);
 		});
-		assertThat(customer(P2).get("protection_level")).isEqualTo("NONE");
+		assertThat(customer(P2)).containsEntry("protection_level", "NONE");
 		assertThat(outcomes(P2, messageId)).containsExactlyInAnyOrder("ENGAGEMENT_REMOVED", "PROTECTION_CHANGED");
 	}
 

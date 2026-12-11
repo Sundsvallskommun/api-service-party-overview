@@ -64,12 +64,13 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 		verify(citizenIntegration).getCitizens(eq(MUNICIPALITY_ID), asked.capture());
 		assertThat(asked.getValue()).containsExactlyInAnyOrder(P2, P3, P4);
 		assertThat(List.of(P1, P2, P3, P4)).allSatisfy(partyId -> assertThat(registryPerson(partyId)).isNotNull());
-		assertThat(registryPerson(P2).get("protection")).isEqualTo("NONE");
-		assertThat(registryPerson(P4).get("protection")).isEqualTo("UNKNOWN");
-		assertThat(customer(P1).get("protection_level")).isEqualTo("NONE");
-		assertThat(customer(P2).get("protection_level")).isEqualTo("NONE");
-		assertThat(customer(P3).get("protection_level")).isEqualTo("NONE");
-		assertThat(customer(P3).get("registry_party_id")).isEqualTo(P3);
+		assertThat(registryPerson(P2)).containsEntry("protection", "NONE");
+		assertThat(registryPerson(P4)).containsEntry("protection", "UNKNOWN");
+		assertThat(customer(P1)).containsEntry("protection_level", "NONE");
+		assertThat(customer(P2)).containsEntry("protection_level", "NONE");
+		assertThat(customer(P3))
+			.containsEntry("protection_level", "NONE")
+			.containsEntry("registry_party_id", P3);
 	}
 
 	@Test
@@ -80,12 +81,13 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 		final var messageId = handle(update(1, privateParty(P1, "APPLICANT")));
 
 		assertThat(registryPerson(P1)).satisfies(row -> {
-			assertThat(row.get("protection")).isEqualTo("SECRECY_MARKING");
-			assertThat(row.get("classified")).isEqualTo("J");
-			assertThat(row.get("protected_nr")).isEqualTo("N");
+			assertThat(row)
+				.containsEntry("protection", "SECRECY_MARKING")
+				.containsEntry("classified", "J")
+				.containsEntry("protected_nr", "N");
 			assertThat(row.get("checked")).isNotNull();
 		});
-		assertThat(customer(P1).get("protection_level")).isEqualTo("SECRECY_MARKING");
+		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(outcomes(P1, messageId)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED");
 	}
 
@@ -99,15 +101,17 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 
 		verify(citizenIntegration, times(1)).getCitizens(anyString(), anyCollection());
 		assertThat(customer(P1)).satisfies(row -> {
-			assertThat(row.get("protection_level")).isEqualTo("UNKNOWN");
-			assertThat(row.get("name")).isEqualTo("Anna");
-			assertThat(row.get("registry_party_id")).isEqualTo(P1);
+			assertThat(row)
+				.containsEntry("protection_level", "UNKNOWN")
+				.containsEntry("name", "Anna")
+				.containsEntry("registry_party_id", P1);
 		});
 		assertThat(customerAddresses(P1)).containsExactly("POSTAL_ADDRESS:Post 1");
 		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(channels(row.get("id"))).containsExactly("EMAIL:anna@x.se"));
 		assertThat(registryPerson(P1)).satisfies(row -> {
-			assertThat(row.get("protection")).isEqualTo("UNKNOWN");
-			assertThat(row.get("checked")).isNull();
+			assertThat(row)
+				.containsEntry("protection", "UNKNOWN")
+				.containsEntry("checked", null);
 		});
 		assertThat(output).contains("Citizen did not answer for the protection of 1 persons in a message from CASE_DATA").doesNotContain(P1);
 	}
@@ -121,24 +125,25 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 
 		final var messageId = handle(update(1, privateParty(P1, "APPLICANT")));
 
-		assertThat(customer(P1).get("protection_level")).isEqualTo("SECRECY_MARKING");
+		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(outcomes(P1, messageId)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED");
-		assertThat(customer(OTHER_MUNICIPALITY_ID, P1).get("protection_level")).isEqualTo("SECRECY_MARKING");
-		assertThat(customer(OTHER_MUNICIPALITY_ID, SOLE_TRADER).get("protection_level")).isEqualTo("SECRECY_MARKING");
+		assertThat(customer(OTHER_MUNICIPALITY_ID, P1)).containsEntry("protection_level", "SECRECY_MARKING");
+		assertThat(customer(OTHER_MUNICIPALITY_ID, SOLE_TRADER)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(logRows(OTHER_MUNICIPALITY_ID, P1)).singleElement().satisfies(row -> {
-			assertThat(row.get("outcome")).isEqualTo("PROTECTION_CHANGED");
-			assertThat(row.get("protection_level")).isEqualTo("SECRECY_MARKING");
-			assertThat(row.get("channel")).isEqualTo("MESSAGE");
-			assertThat(row.get("message_id")).isEqualTo(messageId);
-			assertThat(row.get("request_id")).isEqualTo(REQUEST_ID);
-			assertThat(row.get("source")).isNull();
-			assertThat(row.get("object_type")).isNull();
-			assertThat(row.get("object_id")).isNull();
-			assertThat(row.get("operation")).isNull();
-			assertThat(row.get("source_version")).isNull();
-			assertThat(row.get("performed_by")).isNull();
+			assertThat(row)
+				.containsEntry("outcome", "PROTECTION_CHANGED")
+				.containsEntry("protection_level", "SECRECY_MARKING")
+				.containsEntry("channel", "MESSAGE")
+				.containsEntry("message_id", messageId)
+				.containsEntry("request_id", REQUEST_ID)
+				.containsEntry("source", null)
+				.containsEntry("object_type", null)
+				.containsEntry("object_id", null)
+				.containsEntry("operation", null)
+				.containsEntry("source_version", null)
+				.containsEntry("performed_by", null);
 		});
-		assertThat(logRows(OTHER_MUNICIPALITY_ID, SOLE_TRADER)).singleElement().satisfies(row -> assertThat(row.get("outcome")).isEqualTo("PROTECTION_CHANGED"));
+		assertThat(logRows(OTHER_MUNICIPALITY_ID, SOLE_TRADER)).singleElement().satisfies(row -> assertThat(row).containsEntry("outcome", "PROTECTION_CHANGED"));
 		assertThat(marks()).containsKeys(customerId(P1), otherId, soleTraderId);
 	}
 
@@ -146,15 +151,15 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 	void contactRowsAreNotUpdatedWhenThePersonsLevelChanges() {
 		handle(update(1, privateParty(P1, "APPLICANT"), privateParty(P3, "CONTACT").withName("Anna")));
 		final var before = contacts(P1);
-		assertThat(registryPerson(P3).get("protection")).isEqualTo("UNKNOWN");
+		assertThat(registryPerson(P3)).containsEntry("protection", "UNKNOWN");
 
 		citizenLevels.put(P3, SECRECY_MARKING);
 		handle(update(1, privateParty(P3, "APPLICANT")).withObjectId(OTHER_OBJECT_ID));
 
-		assertThat(registryPerson(P3).get("protection")).isEqualTo("SECRECY_MARKING");
-		assertThat(customer(P3).get("protection_level")).isEqualTo("SECRECY_MARKING");
+		assertThat(registryPerson(P3)).containsEntry("protection", "SECRECY_MARKING");
+		assertThat(customer(P3)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(contacts(P1)).isEqualTo(before);
-		assertThat(customer(P1).get("protection_level")).isEqualTo("UNKNOWN");
+		assertThat(customer(P1)).containsEntry("protection_level", "UNKNOWN");
 	}
 
 	/**
@@ -185,11 +190,12 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 		first.get(30, SECONDS);
 
 		assertThat(registryPerson(P1)).satisfies(row -> {
-			assertThat(row.get("protection")).isEqualTo("SECRECY_MARKING");
-			assertThat(row.get("classified")).isEqualTo("J");
-			assertThat(row.get("protected_nr")).isEqualTo("J");
+			assertThat(row)
+				.containsEntry("protection", "SECRECY_MARKING")
+				.containsEntry("classified", "J")
+				.containsEntry("protected_nr", "J");
 		});
-		assertThat(customer(P1).get("protection_level")).isEqualTo("SECRECY_MARKING");
-		assertThat(outcomes(P1)).doesNotContain("PROTECTION_CHANGED");
+		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
+		assertThat(outcomes(P1)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED", "ENGAGEMENT_CREATED");
 	}
 }

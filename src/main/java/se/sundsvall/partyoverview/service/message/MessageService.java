@@ -49,6 +49,7 @@ import se.sundsvall.partyoverview.service.model.OfficerContact;
 import se.sundsvall.partyoverview.service.model.PartyChange;
 import se.sundsvall.partyoverview.service.model.RegistryAnswer;
 
+import static java.time.ZoneId.systemDefault;
 import static java.util.Objects.requireNonNullElse;
 import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ASSET;
 import static se.sundsvall.partyoverview.integration.db.model.ObjectType.CONTRACT;
@@ -237,7 +238,7 @@ public class MessageService {
 		if (party.partyType() != ENTERPRISE) {
 			return new NewCustomer(party.partyId(), false, null);
 		}
-		final var fetched = OffsetDateTime.now();
+		final var fetched = OffsetDateTime.now(systemDefault());
 		final Optional<LegalEntity> legalEntity = noAnswerAsEmpty(() -> legalEntityIntegration.getLegalEntity(municipalityId, party.partyId()));
 		final var kind = party.legalId() != null ? kindOf(party.legalId()) : legalEntity.map(LegalEntity::kind).orElse(Kind.UNKNOWN);
 		final var organizationNumber = party.legalId() != null ? party.legalId() : legalEntity.map(LegalEntity::organizationNumber).orElse(null);
@@ -269,7 +270,7 @@ public class MessageService {
 			final var officers = legalEntityIntegration.getOfficers(municipalityId, organizationNumber);
 			final var personalIdentityNumbers = officers.stream()
 				.filter(officer -> identityTypeIn(officer, PERSON_IDENTITY_TYPES) && isPersonalIdentityNumber(officer.identityCode()))
-				.map(officer -> LegalIdUtil.toTwelveDigits(officer.identityCode(), LocalDate.now()))
+				.map(officer -> LegalIdUtil.toTwelveDigits(officer.identityCode(), LocalDate.now(systemDefault())))
 				.toList();
 			final var personPartyIds = citizenIntegration.getPartyIds(municipalityId, personalIdentityNumbers);
 			return Optional.of(officers.stream().map(officer -> toOfficerContact(municipalityId, officer, personPartyIds)).toList());
@@ -279,7 +280,7 @@ public class MessageService {
 	private OfficerContact toOfficerContact(final String municipalityId, final Officer officer, final Map<String, String> personPartyIds) {
 		if (identityTypeIn(officer, PERSON_IDENTITY_TYPES)) {
 			final var partyId = isPersonalIdentityNumber(officer.identityCode())
-				? personPartyIds.get(LegalIdUtil.toTwelveDigits(officer.identityCode(), LocalDate.now()))
+				? personPartyIds.get(LegalIdUtil.toTwelveDigits(officer.identityCode(), LocalDate.now(systemDefault())))
 				: null;
 			return new OfficerContact(officer.name(), officer.function(), partyId,
 				partyId == null ? ContactProtection.unverified() : ContactProtection.registry(partyId));
@@ -340,7 +341,7 @@ public class MessageService {
 	 * @return the partyId of a sole trader's owner, or empty when Citizen does not know the owner or did not answer
 	 */
 	private Optional<String> ownerPartyId(final String municipalityId, final String organizationNumber) {
-		final var number = LegalIdUtil.toTwelveDigits(organizationNumber, LocalDate.now());
+		final var number = LegalIdUtil.toTwelveDigits(organizationNumber, LocalDate.now(systemDefault()));
 		return noAnswerAsEmpty(() -> Optional.ofNullable(citizenIntegration.getPartyIds(municipalityId, List.of(number)).get(number)));
 	}
 
@@ -362,7 +363,7 @@ public class MessageService {
 		if (toFetch.isEmpty()) {
 			return Map.of();
 		}
-		final var checked = OffsetDateTime.now();
+		final var checked = OffsetDateTime.now(systemDefault());
 		final var citizens = noAnswerAsEmpty(() -> Optional.of(citizenIntegration.getCitizens(change.municipalityId(), toFetch)));
 		if (citizens.isEmpty()) {
 			LOG.warn("Citizen did not answer for the protection of {} persons in a message from {}, whose status stays unknown", toFetch.size(), change.source());

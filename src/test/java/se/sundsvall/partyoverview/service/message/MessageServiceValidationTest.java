@@ -87,6 +87,6 @@ class MessageServiceValidationTest extends AbstractMessageFlowTest {
 	void aPartyWithoutIdNeedsNoPartyType() {
 		handle(update(1, privateParty(P1, "APPLICANT"), partyWithoutId("CONTACT").withName("Anna")));
 
-		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row.get("name")).isEqualTo("Anna"));
+		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row).containsEntry("name", "Anna"));
 	}
 }

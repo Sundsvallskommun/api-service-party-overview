@@ -111,8 +111,9 @@ class EnterpriseProfileServiceTest {
 		write(profile, FETCHED.plusDays(1), officers);
 
 		final var after = storedProfile();
-		assertThat(after.get("content_hash")).isEqualTo(before.get("content_hash"));
-		assertThat(after.get("fetched")).isNotEqualTo(before.get("fetched"));
+		assertThat(after)
+			.containsEntry("content_hash", before.get("content_hash"))
+			.doesNotContainEntry("fetched", before.get("fetched"));
 		assertThat(workplaceIds()).isEqualTo(workplaceIds);
 		assertThat(contactIds()).isEqualTo(contactIds);
 	}
@@ -129,7 +130,7 @@ class EnterpriseProfileServiceTest {
 
 		write(profile("Företaget AB"), FETCHED.plusDays(1), List.of(officer("Anna", "Ordförande")));
 
-		assertThat(storedProfile().get("content_hash")).isNotEqualTo(before.get("content_hash"));
+		assertThat(storedProfile()).doesNotContainEntry("content_hash", before.get("content_hash"));
 		assertThat(jdbcTemplate.queryForList("select concat(source, ':', name, ':', coalesce(role, '')) from contact where customer_id = ? order by source, name",
 			String.class, customerId)).containsExactly("LEGAL_ENTITY:Anna:Ordförande", "REST:Kept:");
 		assertThat(workplaceIds()).hasSize(1).doesNotContainAnyElementsOf(workplaceIds);
@@ -146,7 +147,7 @@ class EnterpriseProfileServiceTest {
 		write(profile, FETCHED, List.of(new OfficerContact("n".repeat(300), LONG_FUNCTION, null, ContactProtection.unverified())));
 
 		final var stored = storedProfile();
-		assertThat(stored.get("legal_form_code")).isEqualTo("12345678");
+		assertThat(stored).containsEntry("legal_form_code", "12345678");
 		assertThat((String) stored.get("legal_form_name")).hasSize(255);
 		assertThat((String) stored.get("company_form")).hasSize(64);
 		assertThat((String) stored.get("deregistration_reason_code")).hasSize(32);
@@ -164,7 +165,7 @@ class EnterpriseProfileServiceTest {
 			""", String.class, customerId)).hasSize(16);
 		assertThat(jdbcTemplate.queryForMap("select name, role from contact where customer_id = ?", customerId)).satisfies(row -> {
 			assertThat((String) row.get("name")).hasSize(255);
-			assertThat(row.get("role")).isEqualTo(LONG_FUNCTION.substring(0, 64));
+			assertThat(row).containsEntry("role", LONG_FUNCTION.substring(0, 64));
 		});
 	}
 

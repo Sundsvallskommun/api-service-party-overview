@@ -48,23 +48,25 @@ class MessageFlowDeletionTest extends AbstractMessageFlowTest {
 
 		assertThat(customer(P2)).isNull();
 		assertThat(outcomes(P2, messageId)).containsExactlyInAnyOrder("ENGAGEMENT_REMOVED", "CUSTOMER_DELETED");
-		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row.get("source")).isEqualTo("REST"));
+		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row).containsEntry("source", "REST"));
 		assertThat(jdbcTemplate.queryForObject("select count(*) from contact_channel where contact_id not in (select id from contact)", Integer.class)).isZero();
-		assertThat(contacts(P3)).singleElement().satisfies(row -> assertThat(row.get("source")).isEqualTo("LEGAL_ENTITY"));
+		assertThat(contacts(P3)).singleElement().satisfies(row -> assertThat(row).containsEntry("source", "LEGAL_ENTITY"));
 		assertThat(contacts(P4)).singleElement().satisfies(row -> {
-			assertThat(row.get("party_id")).isEqualTo(P2);
-			assertThat(row.get("engagement_id")).isEqualTo(engagement(P4, SOURCE, OBJECT_ID).get("id"));
+			assertThat(row)
+				.containsEntry("party_id", P2)
+				.containsEntry("engagement_id", engagement(P4, SOURCE, OBJECT_ID).get("id"));
 		});
 		assertThat(jdbcTemplate.queryForObject("select count(*) from contact where customer_id = ?", Integer.class, otherMunicipality)).isEqualTo(1);
 
 		assertThat(logRows(MUNICIPALITY_ID, P1)).filteredOn(row -> messageId.equals(row.get("message_id"))).hasSize(2).allSatisfy(row -> {
-			assertThat(row.get("outcome")).isEqualTo("CONTACT_REMOVED");
-			assertThat(row.get("channel")).isEqualTo("MESSAGE");
-			assertThat(row.get("request_id")).isEqualTo(REQUEST_ID);
-			assertThat(row.get("object_type")).isNull();
-			assertThat(row.get("object_id")).isNull();
-			assertThat(row.get("operation")).isNull();
-			assertThat(row.get("source_version")).isNull();
+			assertThat(row)
+				.containsEntry("outcome", "CONTACT_REMOVED")
+				.containsEntry("channel", "MESSAGE")
+				.containsEntry("request_id", REQUEST_ID)
+				.containsEntry("object_type", null)
+				.containsEntry("object_id", null)
+				.containsEntry("operation", null)
+				.containsEntry("source_version", null);
 		}).extracting(row -> row.get("source")).containsExactlyInAnyOrder(SOURCE, OTHER_SOURCE);
 		assertThat(logRows(MUNICIPALITY_ID, P3)).isEmpty();
 		assertThat(marks()).containsEntry(p1, true).doesNotContainKeys(p3, otherMunicipality);

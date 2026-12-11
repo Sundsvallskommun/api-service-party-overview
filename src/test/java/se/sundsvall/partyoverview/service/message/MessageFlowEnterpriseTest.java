@@ -73,14 +73,16 @@ class MessageFlowEnterpriseTest extends AbstractMessageFlowTest {
 		final var messageId = handle(update(1, enterpriseParty(COMPANY, "APPLICANT")));
 
 		assertThat(customer(COMPANY)).satisfies(row -> {
-			assertThat(row.get("party_type")).isEqualTo("ENTERPRISE");
-			assertThat(row.get("registry_party_id")).isNull();
-			assertThat(row.get("registry_party_unknown")).isEqualTo(false);
-			assertThat(row.get("protection_level")).isEqualTo("NONE");
+			assertThat(row)
+				.containsEntry("party_type", "ENTERPRISE")
+				.containsEntry("registry_party_id", null)
+				.containsEntry("registry_party_unknown", false)
+				.containsEntry("protection_level", "NONE");
 		});
 		assertThat(profile(COMPANY)).satisfies(row -> {
-			assertThat(row.get("legal_form_code")).isEqualTo("49");
-			assertThat(row.get("employee_size_name")).isEqualTo("200–499 anställda");
+			assertThat(row)
+				.containsEntry("legal_form_code", "49")
+				.containsEntry("employee_size_name", "200–499 anställda");
 			assertThat(row.get("content_hash")).asString().hasSize(64);
 			assertThat(row.get("fetched")).isNotNull();
 		});
@@ -90,7 +92,7 @@ class MessageFlowEnterpriseTest extends AbstractMessageFlowTest {
 			Map.of("name", "Dina Dahl", "role", LONG_FUNCTION.substring(0, 64), "party_id", "", "registry_party_id", "",
 				"fallback_protection", "UNVERIFIED"),
 			Map.of("name", "Revisorn AB", "role", "Revisor", "party_id", OTHER_COMPANY, "registry_party_id", "", "fallback_protection", "NONE"));
-		assertThat(registryPerson(P4).get("protection")).isEqualTo("SECRECY_MARKING");
+		assertThat(registryPerson(P4)).containsEntry("protection", "SECRECY_MARKING");
 		assertThat(customer(P4)).isNull();
 		assertThat(outcomes(COMPANY, messageId)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED");
 		assertNoNumberIsStored(PERSONAL_NUMBER.substring(2), ORGANIZATION_NUMBER, OTHER_ORGANIZATION_NUMBER, UNKNOWN_PERSONAL_NUMBER.substring(2));
@@ -114,13 +116,15 @@ class MessageFlowEnterpriseTest extends AbstractMessageFlowTest {
 		handle(update(1, legalIdParty(PartyType.ENTERPRISE, soleTraderNumber, "APPLICANT"), privateParty(OWNER, "APPLICANT")));
 
 		assertThat(customer(SOLE_TRADER)).satisfies(row -> {
-			assertThat(row.get("registry_party_id")).isEqualTo(OWNER);
-			assertThat(row.get("registry_party_unknown")).isEqualTo(false);
-			assertThat(row.get("protection_level")).isEqualTo("SECRECY_MARKING");
+			assertThat(row)
+				.containsEntry("registry_party_id", OWNER)
+				.containsEntry("registry_party_unknown", false)
+				.containsEntry("protection_level", "SECRECY_MARKING");
 		});
 		assertThat(customer(OWNER)).satisfies(row -> {
-			assertThat(row.get("registry_party_id")).isEqualTo(OWNER);
-			assertThat(row.get("protection_level")).isEqualTo("SECRECY_MARKING");
+			assertThat(row)
+				.containsEntry("registry_party_id", OWNER)
+				.containsEntry("protection_level", "SECRECY_MARKING");
 		});
 		assertThat(profile(SOLE_TRADER)).isNotNull();
 		assertThat(officerRows(SOLE_TRADER)).isEmpty();
@@ -136,8 +140,9 @@ class MessageFlowEnterpriseTest extends AbstractMessageFlowTest {
 
 		handle(update(1, enterpriseParty(SOLE_TRADER, "APPLICANT")));
 
-		assertThat(customer(SOLE_TRADER).get("registry_party_id")).isEqualTo(OWNER);
-		assertThat(customer(SOLE_TRADER).get("protection_level")).isEqualTo("NONE");
+		assertThat(customer(SOLE_TRADER))
+			.containsEntry("registry_party_id", OWNER)
+			.containsEntry("protection_level", "NONE");
 		assertThat(customer(OWNER)).isNull();
 		assertThat(registryPerson(OWNER)).isNotNull();
 	}
@@ -168,9 +173,10 @@ class MessageFlowEnterpriseTest extends AbstractMessageFlowTest {
 		handle(update(1, enterpriseParty(COMPANY, "APPLICANT")));
 
 		assertThat(customer(COMPANY)).satisfies(row -> {
-			assertThat(row.get("registry_party_id")).isNull();
-			assertThat(row.get("registry_party_unknown")).isEqualTo(true);
-			assertThat(row.get("protection_level")).isEqualTo("UNKNOWN");
+			assertThat(row)
+				.containsEntry("registry_party_id", null)
+				.containsEntry("registry_party_unknown", true)
+				.containsEntry("protection_level", "UNKNOWN");
 		});
 	}
 
@@ -185,11 +191,12 @@ class MessageFlowEnterpriseTest extends AbstractMessageFlowTest {
 		handle(update(1, legalIdParty(PartyType.ENTERPRISE, ORGANIZATION_NUMBER, "APPLICANT"), legalIdParty(PartyType.ENTERPRISE, SOLE_TRADER_NUMBER, "APPLICANT")));
 
 		assertThat(customer(COMPANY)).satisfies(row -> {
-			assertThat(row.get("registry_party_id")).isNull();
-			assertThat(row.get("registry_party_unknown")).isEqualTo(false);
-			assertThat(row.get("protection_level")).isEqualTo("NONE");
+			assertThat(row)
+				.containsEntry("registry_party_id", null)
+				.containsEntry("registry_party_unknown", false)
+				.containsEntry("protection_level", "NONE");
 		});
-		assertThat(customer(SOLE_TRADER).get("registry_party_id")).isEqualTo(OWNER);
+		assertThat(customer(SOLE_TRADER)).containsEntry("registry_party_id", OWNER);
 		assertThat(profile(COMPANY)).isNull();
 		assertThat(profile(SOLE_TRADER)).isNull();
 	}
@@ -201,7 +208,7 @@ class MessageFlowEnterpriseTest extends AbstractMessageFlowTest {
 
 		handle(update(1, enterpriseParty(COMPANY, "APPLICANT")));
 
-		assertThat(customer(COMPANY).get("registry_party_unknown")).isEqualTo(false);
+		assertThat(customer(COMPANY)).containsEntry("registry_party_unknown", false);
 		assertThat(profile(COMPANY)).isNull();
 		assertThat(officerRows(COMPANY)).isEmpty();
 	}
@@ -212,11 +219,11 @@ class MessageFlowEnterpriseTest extends AbstractMessageFlowTest {
 		legalEntities.put(OTHER_COMPANY, legalEntity(OTHER_COMPANY, OTHER_ORGANIZATION_NUMBER));
 
 		handle(update(1, enterpriseParty(COMPANY, "APPLICANT").withProtection(Protection.SECRECY_MARKING), enterpriseParty(OTHER_COMPANY, "APPLICANT")));
-		assertThat(customer(COMPANY).get("protection_level")).isEqualTo("SECRECY_MARKING");
+		assertThat(customer(COMPANY)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(profile(COMPANY)).isNotNull();
 
 		handle(update(2, enterpriseParty(COMPANY, "APPLICANT"), enterpriseParty(OTHER_COMPANY, "APPLICANT").withProtection(Protection.SECRECY_MARKING)));
-		assertThat(customer(OTHER_COMPANY).get("protection_level")).isEqualTo("SECRECY_MARKING");
+		assertThat(customer(OTHER_COMPANY)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(profile(OTHER_COMPANY)).isNotNull();
 		verify(legalEntityIntegration).getLegalEntity(MUNICIPALITY_ID, OTHER_COMPANY);
 	}
