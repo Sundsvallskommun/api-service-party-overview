@@ -43,18 +43,18 @@ the exception: a message without them is ignored, not rejected.
 ### Publishing in the contract
 
 A source copies the file into its own repository and generates its models from it with the ZenWave SDK Maven
-plugin and these options:
+plugin and these options. `zenwave-sdk.version` is a property in the source's own `pom.xml`:
 
 ```xml
 <plugin>
 	<groupId>io.zenwave360.sdk</groupId>
 	<artifactId>zenwave-sdk-maven-plugin</artifactId>
-	<version>2.8.1</version>
+	<version>${zenwave-sdk.version}</version>
 	<dependencies>
 		<dependency>
 			<groupId>io.zenwave360.sdk.plugins</groupId>
 			<artifactId>asyncapi-jsonschema2pojo</artifactId>
-			<version>2.8.1</version>
+			<version>${zenwave-sdk.version}</version>
 		</dependency>
 	</dependencies>
 	<executions>
@@ -85,10 +85,12 @@ plugin and these options:
 ```
 
 The date options give `OffsetDateTime` and `LocalDate`, and `formatTypeMapping` makes `version` a `Long`.
-party-overview generates the same classes, and `MessageModelTest` checks that a message with every field set passes
-through them unchanged. It also compares the plugin, the generator dependency, the generator and the options above
-with `pom.xml`. It reads only the first dependency and the first execution, so an extra one in `pom.xml` goes
-unnoticed.
+The plugin and the generator must have the same version, since the generator runs on the SDK classes that the plugin
+brings. party-overview uses the version in its own `pom.xml`, which Dependabot keeps current, and a source keeps its
+own version current.
+
+party-overview generates its classes with the same options, and `MessageModelTest` checks that a message with every
+field set passes through them unchanged and that the classes behave as the options below require.
 
 `initializeCollections` must be `false`. By default jsonschema2pojo starts every list as an empty list, and the models
 then write `"parties": []` when the source forgets to set the parties. In an `UPDATE` that means the object has no

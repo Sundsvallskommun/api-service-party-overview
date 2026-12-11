@@ -44,10 +44,11 @@ se.sundsvall.partyoverview
     generatorn `spring` och `interfaceOnly`, `useSpringBoot4`, `useJackson3` och `dateLibrary` `java8`, men utan API:er,
     stödfiler, bean validation, Swagger-annotationer och `openApiNullable`.
   - Meddelandemodellen genereras från `party-overview-messages.yaml` till `generated.se.sundsvall.partyoverview` med
-    ZenWave SDK (`zenwave-sdk-maven-plugin` med `asyncapi-jsonschema2pojo`, 2.8.1), med samma inställningar som
-    publicerarna ([§3.1]). `MessageValidationConfiguration` lägger till de regler som de genererade klasserna saknar.
-    `MessageModelTest` kontrollerar att ett meddelande med alla fält går oförändrat genom klasserna, och att
-    inställningarna i `pom.xml` är desamma som i README.
+    ZenWave SDK (`zenwave-sdk-maven-plugin` med `asyncapi-jsonschema2pojo` i samma version), med samma inställningar
+    som publicerarna ([§3.1]). Versionen står i `pom.xml` och hålls aktuell av Dependabot, och publicerarna håller sin
+    egen version aktuell. `MessageValidationConfiguration` lägger till de regler som de genererade klasserna saknar.
+    `MessageModelTest` kontrollerar att ett meddelande med alla fält går oförändrat genom klasserna, och att klasserna
+    saknar `toString()` och `@JsonAnySetter` och utelämnar en lista som inte är satt.
 - **Entiteter:** ingen Lombok. Varje entitet har en statisk `create()`, en `withX()` per fält som returnerar `this` och
   egna `equals`, `hashCode` och `toString`. En referens till en annan entitet jämförs och skrivs ut med sitt id, så att
   den inte laddas, och entitetens egna `@ElementCollection` är inte med, eftersom de är lata.
