@@ -16,10 +16,12 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import se.sundsvall.partyoverview.integration.db.ContactRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
+import se.sundsvall.partyoverview.integration.db.CustomerAssertedProtectionRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.EngagementHistoryRepository;
 import se.sundsvall.partyoverview.integration.db.EngagementRepository;
@@ -31,12 +33,14 @@ import se.sundsvall.partyoverview.integration.db.model.AddressType;
 import se.sundsvall.partyoverview.integration.db.model.ChannelEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ContactEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
+import se.sundsvall.partyoverview.integration.db.model.CustomerAssertedProtectionEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.EngagementEntity;
 import se.sundsvall.partyoverview.integration.db.model.EngagementHistoryEntity;
 import se.sundsvall.partyoverview.integration.db.model.EngagementRoleEntity;
 import se.sundsvall.partyoverview.integration.db.model.EngagementRoleId;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
+import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
 import se.sundsvall.partyoverview.service.TechnicalLogService;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileService;
@@ -63,6 +67,7 @@ import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CONTACT_REMOVED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_CREATED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_DELETED;
+import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_UPDATED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.ENGAGEMENT_CREATED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.ENGAGEMENT_REMOVED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.ENGAGEMENT_UPDATED;
@@ -77,8 +82,9 @@ import static se.sundsvall.partyoverview.service.message.VersionDecision.REMOVE;
 import static se.sundsvall.partyoverview.service.message.VersionDecision.STALE;
 
 /**
- * Writes a prepared message about an errand, an asset or a contract, in a transaction that the caller has started
- * with READ COMMITTED. Calls no integration.
+ * Writes a prepared message, in a transaction that the caller has started with READ COMMITTED. Calls no integration.
+ * <p>
+ * A message about an errand, an asset or a contract:
  * <ol>
  * <li>The object's row in {@code source_object} is locked, or created when it is missing, and the version matrix
  * decides what the message does. A stale message only writes {@code STALE_MESSAGE_IGNORED}.</li>
@@ -99,6 +105,11 @@ import static se.sundsvall.partyoverview.service.message.VersionDecision.STALE;
  * be deleted is calculated again.</li>
  * <li>Last, the customers that are to be deleted are deleted.</li>
  * </ol>
+ * A {@code CUSTOMER} message is about its only party, the customer, and its version is kept under the customer's
+ * partyId. An {@code UPDATE} creates or updates the customer with the source's protection, name and addresses, and own
+ * contact row. A {@code DELETE} deletes the customer, every source's row for it in {@code source_object} and the
+ * person's contact rows at other customers, from every source.
+ * <p>
  * Every outcome is written in the technical log, which marks the customer for indexing.
  */
 @Component
@@ -118,6 +129,7 @@ class MessageWriter {
 	private final EngagementHistoryRepository engagementHistoryRepository;
 	private final ContactRepository contactRepository;
 	private final NoteRepository noteRepository;
+	private final CustomerAssertedProtectionRepository customerAssertedProtectionRepository;
 	private final ProtectionService protectionService;
 	private final EnterpriseProfileService enterpriseProfileService;
 	private final TechnicalLogService technicalLogService;
@@ -126,7 +138,8 @@ class MessageWriter {
 	MessageWriter(final SourceObjectRepository sourceObjectRepository, final CustomerRepository customerRepository,
 		final CustomerAddressRepository customerAddressRepository, final EngagementRepository engagementRepository,
 		final EngagementRoleRepository engagementRoleRepository, final EngagementHistoryRepository engagementHistoryRepository,
-		final ContactRepository contactRepository, final NoteRepository noteRepository, final ProtectionService protectionService,
+		final ContactRepository contactRepository, final NoteRepository noteRepository,
+		final CustomerAssertedProtectionRepository customerAssertedProtectionRepository, final ProtectionService protectionService,
 		final EnterpriseProfileService enterpriseProfileService, final TechnicalLogService technicalLogService, final EntityManager entityManager) {
 		this.sourceObjectRepository = sourceObjectRepository;
 		this.customerRepository = customerRepository;
@@ -136,6 +149,7 @@ class MessageWriter {
 		this.engagementHistoryRepository = engagementHistoryRepository;
 		this.contactRepository = contactRepository;
 		this.noteRepository = noteRepository;
+		this.customerAssertedProtectionRepository = customerAssertedProtectionRepository;
 		this.protectionService = protectionService;
 		this.enterpriseProfileService = enterpriseProfileService;
 		this.technicalLogService = technicalLogService;
@@ -150,6 +164,17 @@ class MessageWriter {
 	 */
 	public void apply(final PreparedMessage prepared) {
 		final var change = prepared.change();
+		if (change.objectType() != ObjectType.CUSTOMER) {
+			applyObject(prepared);
+		} else if (change.operation() == DELETE) {
+			deleteCustomer(prepared);
+		} else {
+			updateCustomer(prepared);
+		}
+	}
+
+	private void applyObject(final PreparedMessage prepared) {
+		final var change = prepared.change();
 		final var stored = sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdAndSource(change.municipalityId(), change.objectType(),
 			change.objectId(), change.source());
 		final var decision = VersionDecision.decide(stored.orElse(null), change.operation(), change.version());
@@ -158,13 +183,7 @@ class MessageWriter {
 			logStale(write);
 			return;
 		}
-		final var sourceObject = stored.orElseGet(() -> sourceObjectRepository.saveAndFlush(SourceObjectEntity.create()
-			.withMunicipalityId(change.municipalityId())
-			.withObjectType(change.objectType())
-			.withObjectId(change.objectId())
-			.withSource(change.source())
-			.withVersion(change.version())
-			.withDeleted(change.operation() == DELETE)));
+		final var sourceObject = stored.orElseGet(() -> createSourceObject(change, change.objectId()));
 		if (decision == MARK_DELETED) {
 			sourceObject.setVersion(change.version());
 			sourceObject.setDeleted(true);
@@ -193,9 +212,115 @@ class MessageWriter {
 		deleteCustomers(write, deletable);
 	}
 
+	/**
+	 * Writes a {@code CUSTOMER UPDATE}, whose version is kept in {@code source_object} under the customer's partyId. The
+	 * customer is locked, or created when it is missing. The source's protection, the name and addresses when the message
+	 * is newer, and the customer's own contact row from the source are written before the protection level is calculated
+	 * again.
+	 */
+	private void updateCustomer(final PreparedMessage prepared) {
+		final var change = prepared.change();
+		final var party = prepared.customers().getFirst().party();
+		final var stored = sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdAndSource(change.municipalityId(), ObjectType.CUSTOMER,
+			party.partyId(), change.source());
+		final var write = new WriteState(prepared, LogContext.of(change));
+		if (VersionDecision.decide(stored.orElse(null), change.operation(), change.version()) == STALE) {
+			logStale(write);
+			return;
+		}
+		final var sourceObject = stored.orElseGet(() -> createSourceObject(change, party.partyId()));
+
+		lockCustomers(write);
+		final var customer = write.customersByPartyId.get(party.partyId());
+		writeAssertedProtection(customer, change.source(), party.protection());
+		writeNameAndAddresses(write, customer, party);
+		replaceOwnContactRow(write, customer, party);
+		technicalLogService.log(write.context, customer, CUSTOMER_UPDATED);
+		writePersons(write);
+		writeProfiles(write);
+
+		entityManager.flush();
+		recalculateProtection(write, List.of());
+		sourceObject.setVersion(change.version());
+		sourceObject.setDeleted(false);
+	}
+
+	/**
+	 * Writes a {@code CUSTOMER DELETE}. Every source's row for the customer in {@code source_object} is locked before the
+	 * customer, and the version guard uses the row of the message's source. A {@code DELETE} that is not stale deletes the
+	 * person's contact rows at the other customers in the municipality, from every source, also when the person is no
+	 * customer, then the locked rows, so that no tombstone is kept, and last the customer, if it exists.
+	 *
+	 * @throws PessimisticLockingFailureException if another source's row for the customer was committed after the rows
+	 *                                            were locked, so that {@code DeadlockRetry} runs the transaction again
+	 *                                            and locks that row too
+	 */
+	private void deleteCustomer(final PreparedMessage prepared) {
+		final var change = prepared.change();
+		final var partyId = prepared.customers().getFirst().party().partyId();
+		final var sourceObjects = sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(change.municipalityId(),
+			ObjectType.CUSTOMER, partyId);
+		final var stored = sourceObjects.stream().filter(row -> change.source().equals(row.getSource())).findFirst();
+		final var write = new WriteState(prepared, LogContext.of(change));
+		if (VersionDecision.decide(stored.orElse(null), change.operation(), change.version()) == STALE) {
+			logStale(write);
+			return;
+		}
+		final var customer = customerRepository.findForUpdateByMunicipalityIdAndPartyId(change.municipalityId(), partyId);
+		if (sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId(change.municipalityId(), ObjectType.CUSTOMER, partyId) != sourceObjects.size()) {
+			throw new PessimisticLockingFailureException("Another source's CUSTOMER row was committed while the customer was being deleted");
+		}
+		removeContactRows(write, contactRepository.findRowsOfPersonAtOtherCustomers(partyId, change.municipalityId()));
+		sourceObjectRepository.deleteAll(sourceObjects);
+		customer.ifPresent(deleted -> deleteCustomers(write, List.of(deleted)));
+	}
+
+	private SourceObjectEntity createSourceObject(final ObjectChange change, final String objectId) {
+		return sourceObjectRepository.saveAndFlush(SourceObjectEntity.create()
+			.withMunicipalityId(change.municipalityId())
+			.withObjectType(change.objectType())
+			.withObjectId(objectId)
+			.withSource(change.source())
+			.withVersion(change.version())
+			.withDeleted(change.operation() == DELETE));
+	}
+
+	/**
+	 * Sets the source's row in {@code customer_asserted_protection} to the protection, or deletes the row when the
+	 * message states none. Another source's row is left as it is.
+	 */
+	private void writeAssertedProtection(final CustomerEntity customer, final String source, final ProtectionLevel protection) {
+		final var existing = customerAssertedProtectionRepository.findByCustomerIdAndSource(customer.getId(), source);
+		if (protection == null) {
+			existing.ifPresent(customerAssertedProtectionRepository::delete);
+			return;
+		}
+		existing.ifPresentOrElse(row -> row.setProtection(protection), () -> customerAssertedProtectionRepository.save(CustomerAssertedProtectionEntity.create()
+			.withCustomer(customer)
+			.withSource(source)
+			.withProtection(protection)));
+	}
+
+	/**
+	 * Replaces the customer's own contact row from the message's source, the one without an engagement, with a row that
+	 * has the party's channels and the message's namespace, or none when the party has no channels. The rows of the
+	 * engagements, of other sources, of LegalEntity and from REST are left as they are.
+	 */
+	private void replaceOwnContactRow(final WriteState write, final CustomerEntity customer, final PartyChange party) {
+		contactRepository.deleteAllByCustomerIdAndSourceWithoutEngagement(customer.getId(), write.change.source());
+		if (!party.channels().isEmpty()) {
+			contactRepository.save(ContactEntity.create()
+				.withCustomer(customer)
+				.withNamespace(write.change.namespace())
+				.withSource(write.change.source())
+				.withContactType(CUSTOMER)
+				.withChannels(copyOf(party.channels())));
+		}
+	}
+
 	private void logStale(final WriteState write) {
 		final var change = write.change;
-		if (change.operation() == DELETE) {
+		if (change.operation() == DELETE && change.objectType() != ObjectType.CUSTOMER) {
 			engagementRepository.findCustomerKeysByObject(change.municipalityId(), change.objectType(), change.objectId(), change.source())
 				.forEach(key -> technicalLogService.log(write.context, null, key.getMunicipalityId(), key.getPartyId(), STALE_MESSAGE_IGNORED, null));
 			return;
@@ -212,8 +337,10 @@ class MessageWriter {
 
 		final var keys = new TreeSet<>(LOCK_ORDER);
 		keys.addAll(customerParties.keySet());
-		engagementRepository.findCustomerKeysByObject(municipalityId, change.objectType(), change.objectId(), change.source())
-			.forEach(key -> keys.add(new LockKey(key.getMunicipalityId(), key.getPartyId())));
+		if (change.objectType() != ObjectType.CUSTOMER) {
+			engagementRepository.findCustomerKeysByObject(municipalityId, change.objectType(), change.objectId(), change.source())
+				.forEach(key -> keys.add(new LockKey(key.getMunicipalityId(), key.getPartyId())));
+		}
 		write.prepared.contactPersons().stream()
 			.map(contact -> contact.party().partyId())
 			.filter(Objects::nonNull)
@@ -488,15 +615,22 @@ class MessageWriter {
 		final var change = write.change;
 		final var customerIds = deletable.stream().map(CustomerEntity::getId).toList();
 		final var partyIds = deletable.stream().map(CustomerEntity::getPartyId).toList();
-		final var rows = contactRepository.findRowsOfPersons(partyIds, change.municipalityId(), KEPT_CONTACT_SOURCES, customerIds, change.objectType(),
-			change.objectId(), change.source());
+		removeContactRows(write, contactRepository.findRowsOfPersons(partyIds, change.municipalityId(), KEPT_CONTACT_SOURCES, customerIds, change.objectType(),
+			change.objectId(), change.source()));
+	}
+
+	/**
+	 * Deletes contact rows of deleted persons, and logs {@code CONTACT_REMOVED} once per customer that loses rows and
+	 * source of the rows, without the object.
+	 */
+	private void removeContactRows(final WriteState write, final List<ContactRepository.ContactRow> rows) {
 		if (rows.isEmpty()) {
 			return;
 		}
 		final var removed = new TreeMap<String, Map<String, String>>();
 		rows.forEach(row -> removed.computeIfAbsent(row.getCustomerId(), id -> new LinkedHashMap<>()).put(row.getSource(), row.getCustomerPartyId()));
 		removed.forEach((customerId, sources) -> sources.forEach((source, partyId) -> technicalLogService.log(write.context.forContactRemoved(source),
-			customerId, change.municipalityId(), partyId, CONTACT_REMOVED, null)));
+			customerId, write.change.municipalityId(), partyId, CONTACT_REMOVED, null)));
 		contactRepository.deleteAllByIdIn(rows.stream().map(ContactRepository.ContactRow::getId).toList());
 	}
 

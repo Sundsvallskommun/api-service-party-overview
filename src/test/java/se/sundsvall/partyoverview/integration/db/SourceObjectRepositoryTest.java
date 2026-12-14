@@ -2,6 +2,7 @@ package se.sundsvall.partyoverview.integration.db;
 
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.exception.ConstraintViolationException.ConstraintKind.UNIQUE;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
+import static org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED;
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
 import static se.sundsvall.partyoverview.integration.db.LockProbe.isLocked;
 import static se.sundsvall.partyoverview.integration.db.model.ObjectType.CUSTOMER;
@@ -120,6 +122,34 @@ class SourceObjectRepositoryTest {
 			assertThat(isLocked(jdbcTemplate, "source_object", id)).isFalse();
 		} finally {
 			jdbcTemplate.update("delete from source_object where object_id = ?", objectId);
+		}
+	}
+
+	@Test
+	@Transactional(propagation = NOT_SUPPORTED)
+	void findForUpdateOfEverySourceLocksTheObjectsRowsInSourceOrder() {
+		final var partyId = randomUUID().toString();
+		final var template = new TransactionTemplate(transactionManager);
+		final var rows = template.execute(_ -> List.of(
+			sourceObjectRepository.saveAndFlush(sourceObject(partyId).withObjectType(CUSTOMER).withSource("SUPPORT_MANAGEMENT")),
+			sourceObjectRepository.saveAndFlush(sourceObject(partyId).withObjectType(CUSTOMER)),
+			sourceObjectRepository.saveAndFlush(sourceObject(partyId))));
+		final var readCommitted = new TransactionTemplate(transactionManager);
+		readCommitted.setIsolationLevel(ISOLATION_READ_COMMITTED);
+
+		try {
+			readCommitted.executeWithoutResult(_ -> {
+				final var found = sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(MUNICIPALITY_ID, CUSTOMER, partyId);
+
+				assertThat(found).extracting(SourceObjectEntity::getSource).containsExactly(SOURCE, "SUPPORT_MANAGEMENT");
+				assertThat(isLocked(jdbcTemplate, "source_object", rows.get(0).getId())).isTrue();
+				assertThat(isLocked(jdbcTemplate, "source_object", rows.get(1).getId())).isTrue();
+				assertThat(isLocked(jdbcTemplate, "source_object", rows.get(2).getId())).isFalse();
+			});
+
+			assertThat(isLocked(jdbcTemplate, "source_object", rows.get(0).getId())).isFalse();
+		} finally {
+			jdbcTemplate.update("delete from source_object where object_id = ?", partyId);
 		}
 	}
 

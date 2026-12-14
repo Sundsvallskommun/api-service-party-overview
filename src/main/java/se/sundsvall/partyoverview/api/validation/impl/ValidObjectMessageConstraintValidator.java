@@ -94,7 +94,7 @@ public class ValidObjectMessageConstraintValidator implements ConstraintValidato
 
 	/**
 	 * CUSTOMER: objectId may be left out, and there is exactly one party, the customer, also for DELETE. The party has a
-	 * partyType when it has an id. A party without ids passes, and the mapping ignores the message (C6).
+	 * partyType when it has an id. A party without ids passes, and the service ignores the message.
 	 */
 	private static boolean customerRulesHold(final ObjectMessage message, final ConstraintValidatorContext context) {
 		final var parties = message.getParties();

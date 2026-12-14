@@ -32,6 +32,8 @@ import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
  * <td>{@code v ≤ s} stale, {@code v > s} the version is raised</td>
  * </tr>
  * </table>
+ * For {@code CUSTOMER}, the object is the customer, keyed on its partyId. A {@code DELETE} that is not stale deletes
+ * the customer and every source's row for it, so no tombstone is kept.
  */
 enum VersionDecision {
 

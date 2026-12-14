@@ -67,6 +67,8 @@ import static se.sundsvall.partyoverview.service.message.MessageTestData.SOLE_TR
 import static se.sundsvall.partyoverview.service.message.MessageTestData.SOLE_TRADER_NUMBER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.SOURCE;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.UNKNOWN_PERSONAL_NUMBER;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.customerDelete;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.customerUpdate;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.delete;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.enterpriseParty;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.legalEntity;
@@ -130,7 +132,7 @@ class MessageServiceTest {
 
 	@ParameterizedTest
 	@EnumSource(mode = EXCLUDE, names = {
-		"ERRAND", "ASSET", "CONTRACT"
+		"ERRAND", "ASSET", "CONTRACT", "CUSTOMER"
 	})
 	void anotherObjectTypeIsRejected(final ObjectType objectType) {
 		final var message = update(1).withObjectType(objectType);
@@ -418,6 +420,46 @@ class MessageServiceTest {
 			.containsExactly(ContactProtection.unverified(), ContactProtection.unverified(), ContactProtection.unverified());
 		assertThat(output).contains("LegalEntity did not answer in a message from CASE_DATA. Customers concerned: 0, contact persons concerned: 1")
 			.doesNotContain("Citizen did not answer", COMPANY);
+	}
+
+	@Test
+	void aCustomerUpdateIsAboutItsPartyWhateverItsRoles() {
+		service.handle(SOURCE, MESSAGE_ID, customerUpdate(1, privateParty(P1, "OBSERVER", "Helper", "CONTACT")));
+
+		final var prepared = prepared();
+		assertThat(prepared.customers()).singleElement().satisfies(customer -> {
+			assertThat(customer.party().partyId()).isEqualTo(P1);
+			assertThat(customer.newCustomer()).isEqualTo(new PreparedMessage.NewCustomer(P1, false, null));
+		});
+		assertThat(prepared.contactPersons()).isEmpty();
+		assertThat(prepared.retainablePartyIds()).isEmpty();
+		assertThat(prepared.registryAnswers()).containsOnlyKeys(P1);
+		verifyNoInteractions(partyRoleRepository);
+	}
+
+	@Test
+	void aCustomerDeleteMapsTheLegalIdAndLooksUpNothingElse() {
+		when(citizenIntegration.getPartyIds(MUNICIPALITY_ID, List.of(PERSONAL_NUMBER))).thenReturn(Map.of(PERSONAL_NUMBER, P1));
+
+		service.handle(SOURCE, MESSAGE_ID, customerDelete(1, legalIdParty(PartyType.PRIVATE, PERSONAL_NUMBER)));
+
+		final var prepared = prepared();
+		assertThat(prepared.customers()).singleElement().satisfies(customer -> {
+			assertThat(customer.party().partyId()).isEqualTo(P1);
+			assertThat(customer.newCustomer()).isNull();
+		});
+		assertThat(prepared.registryAnswers()).isEmpty();
+		verify(citizenIntegration, never()).getCitizens(anyString(), anyCollection());
+		verifyNoInteractions(partyRoleRepository, customerRepository, legalEntityIntegration);
+	}
+
+	@Test
+	void aFailureToMapTheCustomersLegalIdIsThrown() {
+		when(citizenIntegration.getPartyIds(anyString(), anyCollection())).thenThrow(new IntegrationOutageException("Citizen did not answer"));
+		final var message = customerDelete(1, legalIdParty(PartyType.PRIVATE, PERSONAL_NUMBER));
+
+		assertThatExceptionOfType(IntegrationOutageException.class).isThrownBy(() -> service.handle(SOURCE, MESSAGE_ID, message));
+		verifyNoInteractions(messageWriter);
 	}
 
 	private PreparedMessage prepared() {

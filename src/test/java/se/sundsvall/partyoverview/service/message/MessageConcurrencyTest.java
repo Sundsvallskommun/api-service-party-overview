@@ -1,5 +1,6 @@
 package se.sundsvall.partyoverview.service.message;
 
+import generated.se.sundsvall.partyoverview.Protection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -17,6 +18,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
+import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -35,6 +37,8 @@ import static se.sundsvall.partyoverview.service.message.MessageTestData.P2;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.P3;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.P4;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.SOURCE;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.customerDelete;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.customerUpdate;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.delete;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.privateParty;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.update;
@@ -54,6 +58,9 @@ class MessageConcurrencyTest extends AbstractMessageFlowTest {
 
 	@Autowired
 	private CustomerRepository customerRepository;
+
+	@Autowired
+	private SourceObjectRepository sourceObjectRepository;
 
 	/**
 	 * The object is deleted in its source while a message from another source gives the customer a new engagement. Both
@@ -227,6 +234,39 @@ class MessageConcurrencyTest extends AbstractMessageFlowTest {
 		assertThat(outcomes(P1, messageId)).containsExactly("ENGAGEMENT_CREATED");
 		assertThat(jdbcTemplate.queryForObject("select count(*) from customer where municipality_id = ? and party_id = ?", Integer.class, MUNICIPALITY_ID, P1))
 			.isOne();
+	}
+
+	/**
+	 * Another source's {@code CUSTOMER UPDATE} creates its row in {@code source_object} and commits after the
+	 * {@code CUSTOMER DELETE} has locked the customer's rows, but before it locks the customer. The second attempt locks
+	 * that row too and deletes it with the customer.
+	 */
+	@Test
+	void aCustomerRowCommittedWhileTheCustomerIsDeletedIsDeletedWithIt(final CapturedOutput output) {
+		citizenLevels.put(P1, NONE);
+		handle(customerUpdate(1, privateParty(P1)));
+		final var raced = new AtomicBoolean();
+		final MethodInterceptor updateElsewhere = invocation -> {
+			final var result = invocation.proceed();
+			if ("findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource".equals(invocation.getMethod().getName()) && raced.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(() -> handle(OTHER_SOURCE, customerUpdate(1, privateParty(P1).withProtection(Protection.SECRECY_MARKING)))).join();
+			}
+			return result;
+		};
+		final var advised = (Advised) sourceObjectRepository;
+		advised.addAdvice(0, updateElsewhere);
+		final String messageId;
+		try {
+			messageId = handle(customerDelete(2, privateParty(P1)));
+		} finally {
+			advised.removeAdvice(updateElsewhere);
+		}
+
+		assertThat(raced).isTrue();
+		assertThat(output).contains("The transaction failed in attempt 1 of 3 (PessimisticLockingFailureException)");
+		assertThat(customer(P1)).isNull();
+		assertThat(customerSourceObjectCount(P1)).isZero();
+		assertThat(outcomes(P1, messageId)).containsExactly("CUSTOMER_DELETED");
 	}
 
 	/**

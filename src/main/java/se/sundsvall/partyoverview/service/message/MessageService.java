@@ -33,7 +33,6 @@ import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.PartyRoleRepository;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
-import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.PartyRoleEntity;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration;
@@ -55,9 +54,6 @@ import se.sundsvall.partyoverview.service.model.RegistryAnswer;
 
 import static java.time.ZoneId.systemDefault;
 import static java.util.Objects.requireNonNullElse;
-import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ASSET;
-import static se.sundsvall.partyoverview.integration.db.model.ObjectType.CONTRACT;
-import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ERRAND;
 import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
 import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRISE;
 import static se.sundsvall.partyoverview.integration.db.model.PartyType.PRIVATE;
@@ -67,7 +63,7 @@ import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil
 import static se.sundsvall.partyoverview.integration.util.LegalIdUtil.isPersonalIdentityNumber;
 
 /**
- * Applies the messages about errands, assets and contracts.
+ * Applies the messages about errands, assets, contracts and customers.
  * <p>
  * The message is validated, and its parties are looked up in Citizen and LegalEntity outside any transaction, so that
  * a slow integration holds no locks in the database. {@link MessageWriter} then writes the message in a transaction
@@ -87,13 +83,16 @@ import static se.sundsvall.partyoverview.integration.util.LegalIdUtil.isPersonal
  * unverified protection, or without a profile, and one WARN per integration gives the message's source and the number
  * of customers and contact persons concerned. A 401 from Citizen, and every other {@code ClientProblem}, is thrown.
  * Nothing that Citizen or LegalEntity answers is logged, and no log line has a legalId or a partyId.
+ * <p>
+ * The only party of a {@code CUSTOMER} message is the customer whatever its roles, so the source's roles are neither
+ * read nor saved. The message is ignored, with a WARN that gives the source and the message's id, when the party has
+ * neither a partyId nor a legalId that can be mapped. A {@code DELETE} needs no other lookup.
  */
 @Service
 @Validated
 public class MessageService {
 
 	private static final Logger LOG = LoggerFactory.getLogger(MessageService.class);
-	private static final Set<ObjectType> OBJECT_TYPES = Set.of(ERRAND, ASSET, CONTRACT);
 	private static final Set<String> PERSON_IDENTITY_TYPES = Set.of("PERSONNUMMER", "SAMORDNINGSNUMMER");
 	private static final Set<String> ORGANIZATION_IDENTITY_TYPES = Set.of("ORGANISATIONSNUMMER");
 	private static final String CITIZEN_NAME = "Citizen";
@@ -120,26 +119,66 @@ public class MessageService {
 	}
 
 	/**
-	 * Applies a message about an errand, an asset or a contract. Must not be called in a transaction.
+	 * Applies a message about an errand, an asset, a contract or a customer. Must not be called in a transaction.
 	 *
 	 * @param  source                   the source, from the queue the message came on
 	 * @param  messageId                the message's {@code message-id}
 	 * @param  message                  the message, which is validated
-	 * @throws IllegalArgumentException if the message is about another object type
+	 * @throws IllegalArgumentException if the message is about a contact setting
 	 */
 	public void handle(final String source, final String messageId, @Valid final ObjectMessage message) {
 		final var change = ObjectChangeMapper.toObjectChange(source, messageId, RequestId.get(), message);
-		if (!OBJECT_TYPES.contains(change.objectType())) {
-			throw new IllegalArgumentException("MessageService applies errands, assets and contracts, not " + change.objectType());
-		}
-		final var prepared = change.operation() == DELETE ? PreparedMessage.withoutParties(change) : prepare(change);
-		deadlockRetry.execute(() -> {
-			messageWriter.apply(prepared);
+		final var prepared = switch (change.objectType()) {
+			case ERRAND, ASSET, CONTRACT -> Optional.of(change.operation() == DELETE ? PreparedMessage.withoutParties(change) : prepareObject(change));
+			case CUSTOMER -> prepareCustomer(change);
+			case CONTACT_SETTING -> throw new IllegalArgumentException("MessageService applies errands, assets, contracts and customers, not " + change.objectType());
+		};
+		prepared.ifPresent(preparedMessage -> deadlockRetry.execute(() -> {
+			messageWriter.apply(preparedMessage);
 			return null;
-		});
+		}));
 	}
 
-	private PreparedMessage prepare(final ObjectChange change) {
+	/**
+	 * Prepares a {@code CUSTOMER} message, whose only party is the customer whatever its roles. The source's roles are
+	 * not read, and no role is saved.
+	 *
+	 * @return the message, or empty when it is ignored, since its party has neither a partyId nor a legalId that can be
+	 *         mapped
+	 */
+	private Optional<PreparedMessage> prepareCustomer(final ObjectChange change) {
+		final var customer = mapCustomerLegalId(change);
+		if (customer.isEmpty()) {
+			LOG.warn("The CUSTOMER message {} from {} is ignored, since its party has neither a partyId nor a legalId that can be mapped", change.messageId(),
+				change.source());
+			return Optional.empty();
+		}
+		if (change.operation() == DELETE) {
+			return Optional.of(PreparedMessage.customerDelete(change, customer.get()));
+		}
+		return Optional.of(lookUpParties(change, new ClassifiedParties(List.of(customer.get()), List.of(), Set.of())));
+	}
+
+	/**
+	 * @return the message's only party with its partyId, or empty when it has no partyId and no legalId that Citizen or
+	 *         LegalEntity knows. A failure to look the legalId up is thrown, so that the message is tried again.
+	 */
+	private Optional<PartyChange> mapCustomerLegalId(final ObjectChange change) {
+		final var party = change.parties().getFirst();
+		if (party.partyId() != null) {
+			return Optional.of(party);
+		}
+		if (party.legalId() == null) {
+			return Optional.empty();
+		}
+		final var municipalityId = change.municipalityId();
+		final var partyId = party.partyType() == PRIVATE
+			? Optional.ofNullable(citizenIntegration.getPartyIds(municipalityId, List.of(party.legalId())).get(party.legalId()))
+			: legalEntityIntegration.getPartyId(municipalityId, party.legalId());
+		return partyId.map(party::withPartyId);
+	}
+
+	private PreparedMessage prepareObject(final ObjectChange change) {
 		final var roleRows = partyRoleRepository.findByMunicipalityIdAndSource(change.municipalityId(), change.source());
 		final var classifier = new PartyClassifier(change.objectType(), change.namespace(), RoleClassifications.of(roleRows));
 		final var classified = classifier.classify(mapLegalIds(change, classifier));

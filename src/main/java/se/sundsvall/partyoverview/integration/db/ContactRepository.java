@@ -71,6 +71,21 @@ public interface ContactRepository extends JpaRepository<ContactEntity, String> 
 		ObjectType objectType, String objectId, String source);
 
 	/**
+	 * Reads a person's contact rows at the other customers in a municipality, from every source, without loading the rows
+	 * or the customers, which the caller has not locked. The person's own customer is the one with the same partyId.
+	 *
+	 * @param  partyId        the person's partyId
+	 * @param  municipalityId the municipality
+	 * @return                each row's id, with the customer and the row's source
+	 */
+	@Query("""
+		select c.id as id, cu.id as customerId, cu.partyId as customerPartyId, c.source as source
+		from ContactEntity c join c.customer cu
+		where c.partyId = :partyId and cu.municipalityId = :municipalityId and cu.partyId <> :partyId
+		""")
+	List<ContactRow> findRowsOfPersonAtOtherCustomers(String partyId, String municipalityId);
+
+	/**
 	 * A contact row, with the customer it belongs to.
 	 */
 	interface ContactRow {

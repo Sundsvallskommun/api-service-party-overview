@@ -103,6 +103,32 @@ final class MessageTestData {
 			.withVersion(version);
 	}
 
+	/**
+	 * @return a {@code CUSTOMER UPDATE} in the namespace {@code MY_NS}, without objectId
+	 */
+	static ObjectMessage customerUpdate(final long version, final Party customer) {
+		return new ObjectMessage()
+			.withOperation(Operation.UPDATE)
+			.withObjectType(ObjectType.CUSTOMER)
+			.withMunicipalityId(MUNICIPALITY_ID)
+			.withNamespace("MY_NS")
+			.withVersion(version)
+			.withSourceModified(SOURCE_MODIFIED.plusMinutes(version))
+			.withParties(new ArrayList<>(List.of(customer)));
+	}
+
+	/**
+	 * @return a {@code CUSTOMER DELETE} without objectId
+	 */
+	static ObjectMessage customerDelete(final long version, final Party customer) {
+		return new ObjectMessage()
+			.withOperation(Operation.DELETE)
+			.withObjectType(ObjectType.CUSTOMER)
+			.withMunicipalityId(MUNICIPALITY_ID)
+			.withVersion(version)
+			.withParties(new ArrayList<>(List.of(customer)));
+	}
+
 	static Party privateParty(final String partyId, final String... roles) {
 		return new Party()
 			.withPartyId(UUID.fromString(partyId))

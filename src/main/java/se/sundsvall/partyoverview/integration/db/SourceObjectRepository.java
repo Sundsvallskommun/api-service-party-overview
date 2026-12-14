@@ -1,5 +1,6 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -30,10 +31,34 @@ public interface SourceObjectRepository extends JpaRepository<SourceObjectEntity
 		String source);
 
 	/**
+	 * Reads every source's row for an object in the version register and locks them until the transaction ends
+	 * ({@code SELECT … FOR UPDATE}), in the order of the unique key, which ends with the source. A row that is missing is
+	 * neither locked nor created.
+	 *
+	 * @param  municipalityId the municipality
+	 * @param  objectType     the object type
+	 * @param  objectId       the object's id in the source, or the customer's partyId for {@code CUSTOMER}
+	 * @return                the locked rows, ordered by source
+	 */
+	@Lock(PESSIMISTIC_WRITE)
+	List<SourceObjectEntity> findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(String municipalityId, ObjectType objectType, String objectId);
+
+	/**
 	 * @param  municipalityId the municipality
 	 * @param  objectType     the object type
 	 * @param  objectId       the object's id in the source, or the customer's partyId for {@code CUSTOMER}
 	 * @return                true if any source has a row for the object, also a deleted one
 	 */
 	boolean existsByMunicipalityIdAndObjectTypeAndObjectId(String municipalityId, ObjectType objectType, String objectId);
+
+	/**
+	 * Counts every source's row for an object in the version register, without locking them or waiting for a row that
+	 * another transaction has created but not yet committed.
+	 *
+	 * @param  municipalityId the municipality
+	 * @param  objectType     the object type
+	 * @param  objectId       the object's id in the source, or the customer's partyId for {@code CUSTOMER}
+	 * @return                the number of committed rows, and of rows that this transaction has written
+	 */
+	long countByMunicipalityIdAndObjectTypeAndObjectId(String municipalityId, ObjectType objectType, String objectId);
 }

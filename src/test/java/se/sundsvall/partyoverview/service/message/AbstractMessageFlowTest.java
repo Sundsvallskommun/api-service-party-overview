@@ -236,6 +236,14 @@ abstract class AbstractMessageFlowTest {
 		return rows.isEmpty() ? null : rows.getFirst();
 	}
 
+	/**
+	 * @return the number of rows in {@code source_object} for {@code CUSTOMER} with the partyId, from any source
+	 */
+	int customerSourceObjectCount(final String partyId) {
+		return jdbcTemplate.queryForObject("select count(*) from source_object where municipality_id = ? and object_type = 'CUSTOMER' and object_id = ?",
+			Integer.class, MUNICIPALITY_ID, partyId);
+	}
+
 	Map<String, Boolean> marks() {
 		final var marks = new LinkedHashMap<String, Boolean>();
 		jdbcTemplate.queryForList("select customer_id, prioritized from search_index_queue order by customer_id")

@@ -40,6 +40,15 @@ record PreparedMessage(ObjectChange change, List<CustomerParty> customers, List<
 	}
 
 	/**
+	 * @param  change   the change of a {@code CUSTOMER DELETE}
+	 * @param  customer the message's party, with its partyId
+	 * @return          the message with the customer as its only party, which creates no customer and needs no answers
+	 */
+	static PreparedMessage customerDelete(final ObjectChange change, final PartyChange customer) {
+		return new PreparedMessage(change, List.of(new CustomerParty(customer, null)), List.of(), Set.of(), Map.of());
+	}
+
+	/**
 	 * A customer party.
 	 *
 	 * @param party       the party, with a partyId
