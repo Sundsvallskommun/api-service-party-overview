@@ -58,6 +58,17 @@ public final class IntegrationFailureUtil {
 	}
 
 	/**
+	 * Tells a failure where the integration gave no usable answer from one that is a fault, such as a missing permission.
+	 *
+	 * @param  failure the failure that a method of an integration threw
+	 * @return         true for an {@link IntegrationOutageException}, a {@link ServerProblem} and an open circuit
+	 *                 breaker, false for a {@link ClientProblem} and any other failure
+	 */
+	public static boolean isNoAnswer(final RuntimeException failure) {
+		return failure instanceof IntegrationOutageException || failure instanceof ServerProblem || failure instanceof CallNotPermittedException;
+	}
+
+	/**
 	 * Translates a failure from a Feign client:
 	 * <ul>
 	 * <li>An I/O error, such as a timeout, also one while the response is read, becomes an

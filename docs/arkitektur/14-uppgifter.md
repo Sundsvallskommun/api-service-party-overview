@@ -319,6 +319,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   kolumnen ([§5.5]).
 - Klassningen av parter, med roller som saknas sparade som `UNCLASSIFIED`, och kontaktuppgifterna ([§5.3]), "nyast
   vinner" ([§5.2]) och skrivningen av den tekniska loggen ([§8.1]).
+- Valet av privatkundens adress från Citizen, där den särskilda postadressen går före folkbokföringsadressen
+  ([§7.2]), och att ett meddelande inte raderar den ([§5.2]).
 - Ännu ingen lyssnare.
 
 **Acceptans:**
@@ -381,9 +383,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Ingen kontaktrad uppdateras när en kunds eller en persons nivå ändras. Kontaktraderna ersätts bara som helhet av
   meddelandena ([§5.3]).
 - En automatisk radering av kunden raderar partens kontaktrader från källornas objekt hos andra kunder i kommunen, men
-  inte partens kontaktpersoner från REST eller rader som funktionär. Varje kund som förlorar rader loggas som
-  `CONTACT_REMOVED`, med en rad per källa, och markeras för omindexering ([§3.6]). När objektet sedan ändras i källan
-  och fortfarande anger personen som kontaktperson kommer raden tillbaka.
+  inte partens kontaktpersoner från REST, rader som funktionär eller raderna som meddelandet just har skrivit på
+  objektets engagemang. Varje kund som förlorar rader loggas som `CONTACT_REMOVED`, med en rad per källa, och markeras
+  för omindexering ([§3.6]). När objektet sedan ändras i källan och fortfarande anger personen som kontaktperson kommer
+  raden tillbaka.
 - En ny `ENTERPRISE`-kund vars organisationsnummer är ett personnummer, med 10 eller 12 siffror, får ägarens partyId
   som `registry_party_id` och ägarens skydd från Citizen. Firman och ägaren blir två olika kunder. Ett vanligt
   organisationsnummer ger `registry_party_id = null` ([§5.4]).
@@ -403,6 +406,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   de 64 tecknen i `contact.role`. Ingenting ur svaret loggas ([§5.5]).
 - Svarar Citizen eller LegalEntity inte, eller med 5xx, när funktionärerna hämtas eller deras nummer slås upp för en ny
   företagskund, skapas kunden utan profil, och meddelandet tillämpas utan omförsök ([§3.7]).
+- Svarar Citizen eller LegalEntity inte när skyddsstatus, organisationsnummer, ägare eller funktionärer hämtas, loggas
+  en WARN per integration och meddelande med källan och antalet berörda kunder och kontaktpersoner, utan partyId
+  ([§7.2]).
 - En profil vars `fetched` är äldre än den sparade skriver inte över den. Det testas med två hämtningar som skrivs i
   omvänd ordning.
 - En profil med 2 000 arbetsställen, vart och ett med två adresser och tre SNI-koder, skrivs och läses tillbaka
@@ -415,8 +421,11 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - En kund som förekommer två gånger blir en rad, och rollerna slås ihop. Med rollerna `Applicant`, `APPLICANT ` och
   `APPLICANT` får engagemanget raderna `Applicant` och `APPLICANT` i `engagement_role`, utan fel ([§3.5]).
 - Ett nyare `sourceModified` ersätter namn och adresser som helhet, men ett äldre gör det inte. Ett nyare meddelande
-  med färre adresser tar bort de övriga, och ett med namn men utan adresser tömmer adresserna ([§5.2]).
+  med färre adresser tar bort de övriga, och ett med namn men utan adresser tömmer adresserna. En adress från
+  Citizen, av typen `POPULATION_REGISTRATION_ADDRESS` eller `SEPARATE_ADDRESS`, står kvar i båda fallen ([§5.2]).
 - Identiska adresser i ett meddelande sparas en gång, och en adress där alla fält utom typen är tomma sparas inte.
+- En person från Citizen får den första särskilda postadressen som inte är tom, med typen `SEPARATE_ADDRESS`, och
+  annars den första folkbokföringsadressen som inte är tom. Andra adresser i svaret tas inte med ([§7.2]).
 - En part med en tom postadress följd av en besöksadress ger en kontaktperson med besöksadressen ([§5.3]).
 - En kund som blir skyddad i samma meddelande som den har adresser får nivån och behåller namn och adresser från
   meddelandet efter commit. Barnraderna ersätts utan att kunden kopplas loss ([§4.2]).
@@ -428,21 +437,22 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `UNKNOWN` från folkbokföringen ger den effektiva nivån `UNKNOWN`, men en källas `SECRECY_MARKING` eller
   `PROTECTED_REGISTRATION` går före.
 - README och javadoc för `ProtectionLevel` beskriver alla fem värden, också `UNVERIFIED`, som bara gäller
-  kontaktpersoner. För `UNKNOWN` står när värdet uppstår, att kunden hanteras som skyddad och att den nattliga
-  kontrollen ersätter det. Det står att en nivå som inte är `NONE` betyder att uppgifterna inte får lämnas ut utan
-  prövning ([§5.4]).
+  kontaktpersoner och också funktionärer vars nummer inte finns eller vars `identity.type` är okänt. För `UNKNOWN` står
+  när värdet uppstår, att kunden hanteras som skyddad och att den nattliga kontrollen ersätter det. Det står att en nivå
+  som inte är `NONE` betyder att uppgifterna inte får lämnas ut utan prövning ([§5.4]).
 - En part med `protection` ger `engagement.party_protection`, och kunden räknas som skyddad. Namn, adresser och egna
   kontaktuppgifter sparas, och befintliga står kvar. Skyddet upphör när varken något engagemang eller folkbokföringen
   längre anger det.
-- En ändrad skyddsnivå loggas som `PROTECTION_CHANGED`.
+- En ändrad skyddsnivå loggas som `PROTECTION_CHANGED`. En ny kund vars första nivå inte är `NONE` får också
+  `PROTECTION_CHANGED` med nivån, och en ny kund med `NONE` får ingen ([§5.4]).
 - Varje kund som får en rad i den tekniska loggen, utom `STALE_MESSAGE_IGNORED`, markeras i `search_index_queue` i samma
   transaktion, och markeringarna skrivs i `customer_id`-ordning ([§6.2]).
 - Varje loggrad från ett meddelande har meddelandets `message-id` och request-id, och `PROTECTION_CHANGED` har den nya
   nivån ([§4.3]).
 - Ett ogiltigt meddelande ger `ConstraintViolationException`, som startern dead-letterar (verifieras i C11). Ett test
   per obligatoriskt fält i [§3.1].
-- Feign-anropen görs utanför transaktionen: `MessageService` har ingen `@Transactional`, och `MessageWriter` anropar
-  inga integrationer.
+- Feign-anropen görs utanför transaktionen. Ett test med ett meddelande som når varje anrop till Citizen och
+  LegalEntity visar att ingen transaktion är aktiv i något av dem, också i de tjänster som `MessageWriter` anropar.
 - En dubblerad nyckel i `MessageWriter`, från en kund som ett annat meddelande skapade samtidigt, görs om, och
   meddelandet tillämpas i andra försöket ([beslut 92]).
 - Samtidighetstest: ett objekt raderas medan ett meddelande från en annan källa ger samma kund ett nytt engagemang.
@@ -583,13 +593,14 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   och ingenting sparas ([§6]).
 - En notering på en okänd kund skapar kunden:
   - en `PRIVATE`-kund när Citizen känner partyId:t, med skyddsstatus, Citizens värden för `classified` och
-    `protectedNR`, namn och folkbokföringsadress från Citizen, också när personen är skyddad
+    `protectedNR`, namn och adress från Citizen, också när personen är skyddad
   - en `ENTERPRISE`-kund när bara LegalEntity känner det, med namn, postadress, besöksadress och företagsprofil från
     LegalEntity, och för en enskild firma med ägarens skydd och värden från Citizen, också när ägaren är skyddad
 
-  Kunden loggas som `CUSTOMER_CREATED` med kanalen `REST`. En kund som anropet inte gäller, men vars nivå ändras av
-  svaret från Citizen, t.ex. personens kund i en annan kommun, får `PROTECTION_CHANGED` med kanalen `REST` och
-  anropets request-id, men utan `performed_by`, källa och objekt ([§8.1]).
+  Kunden loggas som `CUSTOMER_CREATED` med kanalen `REST`, och en första nivå som inte är `NONE` också som
+  `PROTECTION_CHANGED` ([§5.4]). En kund som anropet inte gäller, men vars nivå ändras av svaret från Citizen, t.ex.
+  personens kund i en annan kommun, får `PROTECTION_CHANGED` med kanalen `REST` och anropets request-id, men utan
+  `performed_by`, källa och objekt ([§8.1]).
 
 - En part som varken Citizen eller LegalEntity känner ger 404, och ingen kund skapas. Svarar Citizen eller LegalEntity
   inte, eller med 5xx, när partytypen avgörs, blir svaret 503, och varken notering eller kund skapas. Ett tillfälligt
@@ -666,8 +677,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Rensningen av rader i `registry_person` som varken någon kund eller någon kontaktrad pekar på, och återskapandet av
   rader som saknas, efter kundernas pass och före passet över `registry_person` ([§5.4]).
 - Passet över `registry_person`, med keyset på `id`: Citizen batch, låsningen av de kunder som pekar på personerna,
-  omräkning av deras nivå, också när svaret inte ändrar raden, och ifyllnaden av namn och adress för privatkunder som
-  saknar dem ([§5.4], [beslut 90]).
+  omräkning av deras nivå, också när svaret inte ändrar raden, ifyllnaden av namn och adress för privatkunder som
+  saknar dem, och bytet av en privatkunds adress från Citizen när svarets adress skiljer sig från den
+  (`CITIZEN_ADDRESS_UPDATED`) ([§5.4], [beslut 21], [beslut 90]).
 - `ProtectionRefreshHealthIndicator` ([§12.3], [beslut 97]) och indexet `idx_registry_person_checked_created`, i en ny
   migrering och i entiteten ([§4.3], [§4.4]).
 
@@ -694,11 +706,17 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - En batch som misslyckas väljs inte igen i samma körning.
 - En kund vars person har `UNKNOWN` får folkbokföringens nivå när Citizen svarar, och Citizens värden sparas i
   personens rad. Svarar Citizen inte förblir kunden `UNKNOWN`, och personens rad tas med nästa natt.
-- En privatkund vars `name_address_source_modified` är null får namn och folkbokföringsadress från Citizens svar och
+- En privatkund vars `name_address_source_modified` är null får namn och adress från Citizens svar och
   `name_address_source_modified` satt till nuvarande tid, också när den är skyddad. En privatkund som redan har namn
-  eller adresser från ett meddelande eller en notering ändras inte, och en enskild firma får aldrig ägarens namn eller
-  adress ([§5.4]). Ifyllnaden loggas som `NAME_ADDRESS_FILLED` med kanalen `SCHEDULER`, och kunden markeras för
-  omindexering, också när nivån inte ändrades.
+  eller adresser från ett meddelande eller en notering får inte namnet från Citizen och ingen `NAME_ADDRESS_FILLED`,
+  och en enskild firma får aldrig ägarens namn eller adress ([§5.4]). Ifyllnaden loggas som `NAME_ADDRESS_FILLED` med
+  kanalen `SCHEDULER`, och kunden markeras för omindexering, också när nivån inte ändrades.
+- En privatkund vars adress från Citizen skiljer sig från svarets får svarets adress, också när den har namn och
+  adresser från meddelanden, som står kvar. En ny särskild postadress ersätter folkbokföringsadressen, en borttagen
+  ger folkbokföringsadressen tillbaka, och en person utan adress i svaret ger en kund utan adress från Citizen. Bytet
+  loggas som `CITIZEN_ADDRESS_UPDATED` med kanalen `SCHEDULER`, kunden markeras för omindexering och
+  `name_address_source_modified` ändras inte. En kund vars adress inte skiljer sig ger ingen rad, och en person som
+  Citizen saknar post för ändrar ingen adress ([§5.4]).
 - En företagskund vars `name_address_source_modified` är null tas med och får namn, postadress och besöksadress från
   LegalEntitys svar, loggat som `NAME_ADDRESS_FILLED`. En enskild firma får sina egna uppgifter från LegalEntity och
   aldrig ägarens från Citizen. En företagskund som har namn från ett meddelande ändras inte.
@@ -1229,16 +1247,19 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 **Bygg:**
 
 - Hanteringen av meddelanden om personer i `RegistryChangeListener` enligt [§5.5], med samma skrivning av personens
-  rad och låsning av kunderna som passet över `registry_person` i `ProtectionRefreshScheduler` ([§5.4]).
-  Transaktionen körs med `DeadlockRetry` från C2 ([§3.6]).
+  rad, låsning av kunderna och byte av privatkundernas adress från Citizen (`CITIZEN_ADDRESS_UPDATED`) som passet över
+  `registry_person` i `ProtectionRefreshScheduler` ([§5.4], [beslut 21]). Transaktionen körs med `DeadlockRetry` från
+  C2 ([§3.6]).
 
 **Acceptans:**
 
 - Ett meddelande om en person som varken är kund, äger en enskild firma som är kund eller finns i `registry_person`
   ger inget anrop till Citizen.
 - En privatkund som har fått skyddad folkbokföring får `PROTECTION_CHANGED` med kanalen `MESSAGE` och den nya nivån,
-  och Citizens värden sparas i personens rad. Namn, adresser och egna kontaktuppgifter står kvar, och kunden markeras
-  för omindexering.
+  och Citizens värden sparas i personens rad. Namn, källornas adresser och egna kontaktuppgifter står kvar, och kunden
+  markeras för omindexering.
+- En privatkund vars adress från Citizen har ändrats får den nya, loggat som `CITIZEN_ADDRESS_UPDATED` med kanalen
+  `MESSAGE`, som i den nattliga kontrollen ([§5.4]).
 - En enskild firma vars ägare har fått skydd får ägarens nivå och behåller sin företagsprofil.
 - Personen som kund i två kommuner och firman som personen äger får den nya nivån i samma transaktion som personens
   rad, och kunderna låses före raden ([§5.4]).
@@ -1592,8 +1613,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Varje `$ref` i dokumentet går att lösa upp. Varje routing key har en kanal, och varje kanal har en mottagande
   operation.
 - Meddelandet i dokumentet har CloudEvents-headrarna och kroppen `ObjectMessage`, och `info.version` är en sträng.
-- Ett meddelande med alla fält satta går oförändrat genom de genererade klasserna och godtas av valideringen. Exemplet i
-  [§3.1] godtas också.
+- Ett meddelande med alla fält satta går oförändrat genom de genererade klasserna och godtas av valideringen.
 - En modell som genereras med publicerarnas inställningar skickar inte `parties` när listan inte är satt.
 - Varje regel i [§3.1] har ett eget testfall. Ett obligatoriskt fält som saknas, ett värde över maxlängden, ett
   `null`-element i en lista, fler än 10 adresser och varje regel som beror på ett annat fält ger valideringsfel. Ett
@@ -1779,6 +1799,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [beslut 51]: 00-beslutslogg.md#beslut-51-namespaces-med-åtkomstkontroll-i-sm-publiceras-inte
 [beslut 55]: 00-beslutslogg.md#beslut-55-kommunikation-i-sm-publiceras-inte
 [beslut 16]: 00-beslutslogg.md#beslut-16-personnummer-och-organisationsnummer-mappas-till-partyid
+[beslut 21]: 00-beslutslogg.md#beslut-21-namn-och-adress-nyast-vinner
 [beslut 32]: 00-beslutslogg.md#beslut-32-organisationsnummer-slås-upp-direkt-mot-legalentity
 [§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter
 [§13.1]: 13-risker-och-oppna-fragor.md#131-öppna-frågor

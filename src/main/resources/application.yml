@@ -48,7 +48,9 @@ spring:
     properties:
       hibernate:
         jdbc:
+          batch_size: 50 # Rows are inserted in batches, e.g. a company profile with thousands of workplaces
           time_zone: UTC # Timestamps are stored in UTC, since local time in Europe/Stockholm repeats an hour when summer time ends
+        order_inserts: true # Groups the inserts per table, so that the batches are not broken up
         timezone:
           default_storage: NORMALIZE # As the entities, so that the parameters of native statements are stored the same way
       jakarta:

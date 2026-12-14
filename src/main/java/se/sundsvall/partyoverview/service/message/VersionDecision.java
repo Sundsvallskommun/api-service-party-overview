@@ -1,0 +1,75 @@
+package se.sundsvall.partyoverview.service.message;
+
+import se.sundsvall.partyoverview.integration.db.model.Operation;
+import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
+
+import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
+
+/**
+ * What a message about an object does, by its operation and version and the object's row in {@code source_object}.
+ * <p>
+ * With {@code s} the stored version and {@code v} the message's:
+ * <table>
+ * <caption>The version matrix</caption>
+ * <tr>
+ * <th>Stored</th>
+ * <th>{@code UPDATE}</th>
+ * <th>{@code DELETE}</th>
+ * </tr>
+ * <tr>
+ * <td>missing</td>
+ * <td>applied, with history</td>
+ * <td>a tombstone</td>
+ * </tr>
+ * <tr>
+ * <td>active</td>
+ * <td>{@code v < s} stale, {@code v = s} a correction, {@code v > s} applied with history</td>
+ * <td>{@code v < s} stale, {@code v ≥ s} the engagements are removed</td>
+ * </tr>
+ * <tr>
+ * <td>deleted</td>
+ * <td>{@code v ≤ s} stale, {@code v > s} revived with history</td>
+ * <td>{@code v ≤ s} stale, {@code v > s} the version is raised</td>
+ * </tr>
+ * </table>
+ */
+enum VersionDecision {
+
+	/** The message is out of date by the matrix above, and only writes the technical log. */
+	STALE,
+	/** The object is updated, and the message's activities are written as history on every engagement. */
+	APPLY_WITH_HISTORY,
+	/** The object is updated with the same version, and the activities are only written on new engagements. */
+	APPLY_AS_CORRECTION,
+	/** The object's engagements are removed, and the object is marked as deleted. */
+	REMOVE,
+	/** The object is only marked as deleted with the message's version, since it has no engagements. */
+	MARK_DELETED;
+
+	/**
+	 * @param  stored    the object's row, or null when it is missing
+	 * @param  operation the message's operation
+	 * @param  version   the message's version
+	 * @return           what the message does
+	 */
+	static VersionDecision decide(final SourceObjectEntity stored, final Operation operation, final long version) {
+		final var delete = operation == DELETE;
+		if (stored == null) {
+			return delete ? MARK_DELETED : APPLY_WITH_HISTORY;
+		}
+		final var storedVersion = stored.getVersion();
+		if (stored.isDeleted()) {
+			if (version <= storedVersion) {
+				return STALE;
+			}
+			return delete ? MARK_DELETED : APPLY_WITH_HISTORY;
+		}
+		if (version < storedVersion) {
+			return STALE;
+		}
+		if (delete) {
+			return REMOVE;
+		}
+		return version == storedVersion ? APPLY_AS_CORRECTION : APPLY_WITH_HISTORY;
+	}
+}

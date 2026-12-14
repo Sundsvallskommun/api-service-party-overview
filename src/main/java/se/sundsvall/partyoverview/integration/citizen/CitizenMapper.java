@@ -9,12 +9,14 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
+import se.sundsvall.partyoverview.integration.db.model.AddressType;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 
 import static java.util.Objects.requireNonNullElse;
 import static org.apache.commons.lang3.StringUtils.strip;
 import static org.apache.commons.lang3.StringUtils.trimToNull;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.POPULATION_REGISTRATION_ADDRESS;
+import static se.sundsvall.partyoverview.integration.db.model.AddressType.SEPARATE_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.PROTECTED_REGISTRATION;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
@@ -31,7 +33,7 @@ final class CitizenMapper {
 	/**
 	 * @param  partyId the person's partyId
 	 * @param  citizen Citizen's person
-	 * @return         the person, with the population registration address as its only address
+	 * @return         the person, with its address from Citizen as its only address
 	 */
 	static Citizen toCitizen(final String partyId, final CitizenExtended citizen) {
 		final var classified = trimToNull(citizen.getClassified());
@@ -42,7 +44,7 @@ final class CitizenMapper {
 			classified,
 			protectedNr,
 			toName(citizen.getGivenname(), citizen.getLastname()),
-			toPopulationRegistrationAddress(citizen.getAddresses()).stream().toList());
+			toCitizenAddress(citizen.getAddresses()).stream().toList());
 	}
 
 	/**
@@ -75,15 +77,19 @@ final class CitizenMapper {
 	}
 
 	/**
-	 * The first address of the type {@code POPULATION_REGISTRATION_ADDRESS} that is not empty. Other addresses are not
-	 * used.
+	 * The first address of the type {@code SEPARATE_ADDRESS} that is not empty, or else the first of the type
+	 * {@code POPULATION_REGISTRATION_ADDRESS}. Other addresses are not used.
 	 */
-	private static Optional<AddressEmbeddable> toPopulationRegistrationAddress(final List<CitizenAddress> addresses) {
-		return requireNonNullElse(addresses, List.<CitizenAddress>of()).stream()
-			.filter(Objects::nonNull)
-			.filter(address -> POPULATION_REGISTRATION_ADDRESS.name().equalsIgnoreCase(strip(address.getAddressType())))
+	private static Optional<AddressEmbeddable> toCitizenAddress(final List<CitizenAddress> addresses) {
+		final var candidates = requireNonNullElse(addresses, List.<CitizenAddress>of()).stream().filter(Objects::nonNull).toList();
+		return firstOfType(candidates, SEPARATE_ADDRESS).or(() -> firstOfType(candidates, POPULATION_REGISTRATION_ADDRESS));
+	}
+
+	private static Optional<AddressEmbeddable> firstOfType(final List<CitizenAddress> addresses, final AddressType type) {
+		return addresses.stream()
+			.filter(address -> type.name().equalsIgnoreCase(strip(address.getAddressType())))
 			.map(address -> AddressEmbeddable.create()
-				.withAddressType(POPULATION_REGISTRATION_ADDRESS)
+				.withAddressType(type)
 				.withCareOf(trimToNull(address.getCo()))
 				.withStreet(trimToNull(address.getAddress()))
 				.withPostalCode(trimToNull(address.getPostalCode()))

@@ -171,14 +171,14 @@ i `source_object` ([§3.6]).
 
 **`customer_address`**: kundens adresser ([§5.2], [beslut 57]).
 
-|                 Kolumn                 |     Typ      | Null |                                           Anmärkning                                            |
-|----------------------------------------|--------------|------|-------------------------------------------------------------------------------------------------|
-| `id`                                   | varchar(36)  | nej  | PK                                                                                              |
-| `customer_id`                          | varchar(36)  | nej  | FK `fk_customer_address_customer_id`, cascade                                                   |
-| `address_type`                         | varchar(32)  | nej  | `POSTAL_ADDRESS`, `VISITING_ADDRESS`, `INVOICE_ADDRESS` eller `POPULATION_REGISTRATION_ADDRESS` |
-| `care_of`, `street`, `city`, `country` | varchar(255) | ja   |                                                                                                 |
-| `postal_code`                          | varchar(16)  | ja   |                                                                                                 |
-| `created`                              | datetime(6)  | nej  | Raderna ersätts som helhet och uppdateras aldrig.                                               |
+|                 Kolumn                 |     Typ      | Null |                                                     Anmärkning                                                      |
+|----------------------------------------|--------------|------|---------------------------------------------------------------------------------------------------------------------|
+| `id`                                   | varchar(36)  | nej  | PK                                                                                                                  |
+| `customer_id`                          | varchar(36)  | nej  | FK `fk_customer_address_customer_id`, cascade                                                                       |
+| `address_type`                         | varchar(32)  | nej  | `POSTAL_ADDRESS`, `VISITING_ADDRESS`, `INVOICE_ADDRESS`, `POPULATION_REGISTRATION_ADDRESS` eller `SEPARATE_ADDRESS` |
+| `care_of`, `street`, `city`, `country` | varchar(255) | ja   |                                                                                                                     |
+| `postal_code`                          | varchar(16)  | ja   |                                                                                                                     |
+| `created`                              | datetime(6)  | nej  | Raderna ersätts som helhet och uppdateras aldrig.                                                                   |
 
 Index: `idx_customer_address_customer_id`.
 
@@ -314,7 +314,7 @@ Index:
 - `idx_engagement_customer_id_object_type_source_modified`: listan filtrerad på typ.
 
 **`engagement_role`**: kundens roller i objektet, en rad per roll ([§5.3], [beslut 75]). Förekommer kunden flera
-gånger i meddelandet slås rollerna ihop, och varje roll sparas en gång ([§3.5]).
+gånger i meddelandet slås rollerna ihop, och varje roll sparas en gång ([§3.5]). Den tomma rollen `""` sparas inte.
 
 |     Kolumn      |            Typ             | Null |                             Anmärkning                              |
 |-----------------|----------------------------|------|---------------------------------------------------------------------|

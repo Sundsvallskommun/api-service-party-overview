@@ -19,7 +19,8 @@ Ett meddelande kan ge flera rader per kund, t.ex. `ENGAGEMENT_REMOVED` följt av
 | `CONTACT_REMOVED`         | En kontaktpersons rader hos kunden raderades, eftersom parten raderades ([§5.3]). Raden har kundens partyId, inte kontaktpersonens, och kontaktradens källa i `source`, som är `REST` för en kontaktperson från REST. En kund som förlorar rader från flera källor får en rad per källa. |
 | `PROFILE_UPDATED`         | Företagsprofilen skrevs av ändringskön eller den nattliga kontrollen ([§5.5])                                                                                                                                                                                                            |
 | `PROFILE_NOT_FOUND`       | LegalEntity känner inte företaget som ändringskön angav, och profilen lämnades orörd ([§5.5])                                                                                                                                                                                            |
-| `NAME_ADDRESS_FILLED`     | Den nattliga kontrollen fyllde i namn och folkbokföringsadress från Citizen för en privatkund, eller namn och adresser från LegalEntity för en företagskund, som saknade dem ([§5.4])                                                                                                    |
+| `NAME_ADDRESS_FILLED`     | Den nattliga kontrollen fyllde i namn och adress från Citizen för en privatkund, eller namn och adresser från LegalEntity för en företagskund, som saknade dem ([§5.4])                                                                                                                  |
+| `CITIZEN_ADDRESS_UPDATED` | Den nattliga kontrollen eller ändringskön ersatte eller raderade en privatkunds adress från Citizen, eftersom Citizens adress hade ändrats ([§5.4])                                                                                                                                      |
 | `CONTACT_PERSON_CREATED`  | En kontaktperson lades till via REST ([§5.3]). Raden har kundens partyId och `performed_by`.                                                                                                                                                                                             |
 | `CONTACT_PERSON_UPDATED`  | En kontaktperson från REST ändrades                                                                                                                                                                                                                                                      |
 | `CONTACT_PERSON_DELETED`  | En kontaktperson från REST raderades                                                                                                                                                                                                                                                     |
@@ -38,13 +39,18 @@ raderas med kunden ger ingen egen rad, eftersom `CUSTOMER_DELETED` täcker den, 
 notering eller kund ger ingen egen rad.
 
 Ändringar i `registry_person` loggas inte, eftersom raden inte hör till någon kund. En kunds egen nivå loggas som
-`PROTECTION_CHANGED`, också när den ändras för att personens rad har ändrats ([§5.4]).
+`PROTECTION_CHANGED`, också när den ändras för att personens rad har ändrats ([§5.4]). En ny kund får
+`PROTECTION_CHANGED` med sin första nivå, när den inte är `NONE`, utöver `CUSTOMER_CREATED`.
 
 En kund som meddelandet eller anropet inte gäller, men vars nivå ändras för att personens rad har ändrats, får
 `PROTECTION_CHANGED` med kanalen och `message_id` eller `request_id`, men utan källa, objekttyp, objekt-id, operation,
 version och `performed_by`. Det gäller t.ex. personens kund i en annan kommun, eller en enskild firma vars ägare är part
 i ett ärende. Annars skulle kundens tekniska logg visa en annan kunds ärende, källa och handläggare, också för en annan
 kommun genom API:et för den tekniska loggen ([beslut 90]).
+
+`CONTACT_REMOVED` gäller också en annan kund än den som meddelandet eller anropet gäller. Raden har kanalen,
+`message_id` eller `request_id` och kontaktradens källa, men inte objekttyp, objekt-id, operation, version och
+`performed_by`, av samma skäl.
 
 Vid `UPDATE` skrivs `STALE_MESSAGE_IGNORED` för meddelandets kundparter. En `DELETE` för `ERRAND`, `ASSET` och
 `CONTRACT` saknar parter, så där skrivs det för de kunder som har engagemang i objektet. Ett `CUSTOMER DELETE` har

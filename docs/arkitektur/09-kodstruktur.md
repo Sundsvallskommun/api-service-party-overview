@@ -16,7 +16,9 @@ se.sundsvall.partyoverview
 │  │                            minnesbudgeten för filer), ContactPersonService, TechnicalLogService,
 │  │                            PartyRoleService, LabelService (katalogen och kundens etiketter), PartyResolver
 │  │                            (avgör partytypen för ett partyId med Citizen och LegalEntity, §7.2)
-│  ├─ message/                  MessageService (ingen tx), MessageWriter (tx via DeadlockRetry)
+│  ├─ message/                  MessageService (ingen tx), MessageWriter (tx via DeadlockRetry), PartyClassifier och
+│  │                            RoleClassifications (klassar parterna, §5.3), PreparedMessage (meddelandet med svaren
+│  │                            från Citizen och LegalEntity), VersionDecision (versionsmatrisen, §3.4)
 │  ├─ protection/               ProtectionService (räknar om kundens skyddsnivå och skriver personer i registry_person)
 │  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseSniCodes (räknar fram
 │  │                            företagets SNI-koder ur arbetsställenas), SniClassificationService (skriver och läser
@@ -24,7 +26,9 @@ se.sundsvall.partyoverview
 │  ├─ search/                   CustomerSearchService, SearchIndexMarker, SearchIndexRelay,
 │  │                            SearchReindexService, SearchAvailability, SearchSchemaInitializer
 │  ├─ mapper/
-│  └─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty
+│  ├─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty, LogContext, ContactProtection,
+│  │                            FetchedProfile, OfficerContact, RegistryAnswer
+│  └─ util/                     ColumnValueUtil (anpassar värden från Citizen och LegalEntity till kolumnerna, §5.5)
 ├─ integration/                 IntegrationOutageException (avbrott utan URL, §7.1)
 │  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), IntegrationFailureUtil (Citizens och
 │  │                            LegalEntitys fel utan svarets detail), IntegrationUrlUtil (URL:er som Logbook skriver

@@ -137,7 +137,7 @@ Del av [arkitekturen för party-overview](README.md).
 
 - En kund som bara har noteringar syns för alla verksamheter, och den tekniska loggen visar vem som skapade den. Den
   som kan anropa API:t kan skapa en notering eller en kontaktperson på ett partyId och sedan läsa kundens namn,
-  folkbokföringsadress, skyddsnivå och Citizens värden, också för en skyddad person ([§7.2]). Uppslaget ger 404 för den
+  adress, skyddsnivå och Citizens värden, också för en skyddad person ([§7.2]). Uppslaget ger 404 för den
   som inte är kund ([§6.1]), men en kontaktperson kan anges med ett personnummer som `legalId`. Svaret visar då om
   numret finns (400 eller 201), och personens skyddsnivå och Citizens värden, för vilket personnummer som helst
   ([§5.3]).

@@ -28,4 +28,12 @@ public interface SourceObjectRepository extends JpaRepository<SourceObjectEntity
 	@Lock(PESSIMISTIC_WRITE)
 	Optional<SourceObjectEntity> findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdAndSource(String municipalityId, ObjectType objectType, String objectId,
 		String source);
+
+	/**
+	 * @param  municipalityId the municipality
+	 * @param  objectType     the object type
+	 * @param  objectId       the object's id in the source, or the customer's partyId for {@code CUSTOMER}
+	 * @return                true if any source has a row for the object, also a deleted one
+	 */
+	boolean existsByMunicipalityIdAndObjectTypeAndObjectId(String municipalityId, ObjectType objectType, String objectId);
 }
