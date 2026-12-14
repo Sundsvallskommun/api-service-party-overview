@@ -1,0 +1,14 @@
+{
+	"request": {
+		"method": "GET",
+		"urlPath": "/legalentity/2281/1212121212/guid"
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "text/plain"
+		},
+		"status": 200,
+		"body": "9A6F1A3E-2C4B-4D5E-8F70-1A2B3C4D5E66"
+	},
+	"name": "legalentity"
+}

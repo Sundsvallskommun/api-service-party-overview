@@ -1,5 +1,7 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import java.util.Collection;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -17,4 +19,12 @@ public interface EngagementRoleRepository extends JpaRepository<EngagementRoleEn
 	@Modifying(flushAutomatically = true)
 	@Query("delete from EngagementRoleEntity r where r.id.engagementId = :engagementId")
 	void deleteAllByEngagementId(String engagementId);
+
+	/**
+	 * Reads the roles of engagements in one query, in the order of the primary key.
+	 *
+	 * @param  engagementIds the engagements' ids, never empty
+	 * @return               the roles, by engagement and then by role
+	 */
+	List<EngagementRoleEntity> findByIdEngagementIdInOrderByIdEngagementIdAscIdRoleAsc(Collection<String> engagementIds);
 }

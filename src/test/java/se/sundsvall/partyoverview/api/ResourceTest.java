@@ -7,6 +7,9 @@ import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTest
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import se.sundsvall.partyoverview.Application;
+import se.sundsvall.partyoverview.service.CustomerLookupService;
+import se.sundsvall.partyoverview.service.CustomerService;
+import se.sundsvall.partyoverview.service.EngagementService;
 import se.sundsvall.partyoverview.service.PartyRoleService;
 
 import static java.lang.annotation.ElementType.TYPE;
@@ -24,6 +27,8 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 @SpringBootTest(classes = Application.class, webEnvironment = RANDOM_PORT)
 @AutoConfigureWebTestClient
 @ActiveProfiles("junit")
-@MockitoBean(types = PartyRoleService.class)
+@MockitoBean(types = {
+	PartyRoleService.class, CustomerService.class, CustomerLookupService.class, EngagementService.class
+})
 @interface ResourceTest {
 }

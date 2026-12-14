@@ -1,0 +1,49 @@
+{
+	"category": "COMPLAINT",
+	"contactChannels": [
+		{
+			"type": "EMAIL",
+			"value": "anna.arende@example.com"
+		},
+		{
+			"type": "PHONE",
+			"value": "+46701234567"
+		}
+	],
+	"contactPersons": [
+		{
+			"contactChannels": [],
+			"name": "Olle Okänd",
+			"namespace": "CONTACTCENTER",
+			"protectionLevel": "SECRECY_MARKING",
+			"role": "GUARDIAN"
+		},
+		{
+			"contactChannels": [
+				{
+					"type": "EMAIL",
+					"value": "sigrid.ombud@example.com"
+				}
+			],
+			"name": "Sigrid Skyddad",
+			"namespace": "CONTACTCENTER",
+			"protectedNr": "J",
+			"protectionLevel": "PROTECTED_REGISTRATION",
+			"role": "CONTACT"
+		}
+	],
+	"id": "1e000000-0000-4000-8000-000000000001",
+	"namespace": "CONTACTCENTER",
+	"objectId": "errand-1",
+	"objectType": "ERRAND",
+	"reference": "KC-20260001",
+	"roles": [
+		"APPLICANT",
+		"PRIMARY"
+	],
+	"source": "SUPPORT_MANAGEMENT",
+	"sourceCreated": "2026-10-01T17:00:00+09:00",
+	"sourceModified": "2026-11-03T19:00:00+09:00",
+	"status": "ONGOING",
+	"title": "Snöröjning"
+}

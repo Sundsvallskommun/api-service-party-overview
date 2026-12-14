@@ -123,6 +123,10 @@ kunden ([beslut 22], [§6.2]). På kunden visas:
 - `contactPersons[]`: ett företags funktionärer från LegalEntity ([§5.5]) och kontaktpersonerna som har lagts till via
   REST.
 
+Kanalerna sorteras på typ och sedan värde, och av två kanaler som räknas som samma visas den som kommer först.
+Kontaktpersonerna sorteras på namn, med de utan namn sist, och sedan på radens `id`. Det gäller både kunden och
+engagemangen.
+
 En ändring av partsrollerna gäller från nästa meddelande om varje objekt. Befintliga engagemang och kontaktrader räknas
 om vid nästa ändring i källan eller vid en grundladdning.
 

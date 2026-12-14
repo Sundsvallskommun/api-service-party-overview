@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
+import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
@@ -30,6 +31,15 @@ public interface CustomerRepository extends JpaRepository<CustomerEntity, String
 	Optional<CustomerEntity> findForUpdateByMunicipalityIdAndPartyId(String municipalityId, String partyId);
 
 	/**
+	 * Reads a customer without locking it.
+	 *
+	 * @param  municipalityId the municipality
+	 * @param  partyId        the customer's partyId
+	 * @return                the customer, or empty if the municipality has no customer with the partyId
+	 */
+	Optional<CustomerEntity> findByMunicipalityIdAndPartyId(String municipalityId, String partyId);
+
+	/**
 	 * Reads customers without locking them.
 	 *
 	 * @param  municipalityId the municipality
@@ -37,6 +47,15 @@ public interface CustomerRepository extends JpaRepository<CustomerEntity, String
 	 * @return                the municipality's customers with the partyIds
 	 */
 	List<CustomerEntity> findByMunicipalityIdAndPartyIdIn(String municipalityId, Collection<String> partyIds);
+
+	/**
+	 * Reads the protection levels of customers without loading or locking them.
+	 *
+	 * @param  municipalityId the municipality
+	 * @param  partyIds       the customers' partyIds
+	 * @return                the partyId and level of each of the municipality's customers with the partyIds
+	 */
+	List<CustomerLevel> findLevelsByMunicipalityIdAndPartyIdIn(String municipalityId, Collection<String> partyIds);
 
 	/**
 	 * Reads the keys of the customers that point at persons in {@code registry_person}, in every municipality, without
@@ -66,5 +85,15 @@ public interface CustomerRepository extends JpaRepository<CustomerEntity, String
 		String getMunicipalityId();
 
 		String getPartyId();
+	}
+
+	/**
+	 * The protection level of a customer.
+	 */
+	interface CustomerLevel {
+
+		String getPartyId();
+
+		ProtectionLevel getProtectionLevel();
 	}
 }

@@ -1,0 +1,73 @@
+{
+	"content": [
+		{
+			"description": "Status ändrades till ONGOING",
+			"occurred": "2026-11-03T19:00:00+09:00",
+			"performedBy": {
+				"type": "ADMINISTRATOR",
+				"value": "joe01doe"
+			},
+			"type": "STATUS_CHANGED"
+		},
+		{
+			"description": "Ärendet uppdaterades",
+			"occurred": "2026-10-15T18:30:00+09:00",
+			"performedBy": {
+				"type": "ADMINISTRATOR",
+				"value": "joe01doe"
+			},
+			"type": "UPDATED"
+		}
+	],
+	"empty": false,
+	"first": true,
+	"last": false,
+	"number": 0,
+	"numberOfElements": 2,
+	"pageable": {
+		"offset": 0,
+		"pageNumber": 0,
+		"pageSize": 2,
+		"paged": true,
+		"sort": [
+			{
+				"ascending": false,
+				"descending": true,
+				"direction": "DESC",
+				"ignoreCase": false,
+				"nullHandling": "NATIVE",
+				"property": "occurred"
+			},
+			{
+				"ascending": false,
+				"descending": true,
+				"direction": "DESC",
+				"ignoreCase": false,
+				"nullHandling": "NATIVE",
+				"property": "id"
+			}
+		],
+		"unpaged": false
+	},
+	"size": 2,
+	"sort": [
+		{
+			"ascending": false,
+			"descending": true,
+			"direction": "DESC",
+			"ignoreCase": false,
+			"nullHandling": "NATIVE",
+			"property": "occurred"
+		},
+		{
+			"ascending": false,
+			"descending": true,
+			"direction": "DESC",
+			"ignoreCase": false,
+			"nullHandling": "NATIVE",
+			"property": "id"
+		}
+	],
+	"totalElements": 3,
+	"totalPages": 2
+}

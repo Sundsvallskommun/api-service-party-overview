@@ -1,0 +1,78 @@
+{
+	"content": [
+		{
+			"category": "BUILDING_PERMIT",
+			"contactChannels": [
+				{
+					"type": "EMAIL",
+					"value": "anna.bygglov@example.com"
+				}
+			],
+			"contactPersons": [],
+			"id": "1e000000-0000-4000-8000-000000000002",
+			"namespace": "BYGGR",
+			"objectId": "errand-2",
+			"objectType": "ERRAND",
+			"reference": "BYGG-2026-17",
+			"roles": [
+				"APPLICANT"
+			],
+			"source": "CASE_DATA",
+			"sourceCreated": "2026-10-02T17:00:00+09:00",
+			"sourceModified": "2026-11-02T19:00:00+09:00",
+			"status": "NEW",
+			"title": "Bygglov"
+		}
+	],
+	"empty": false,
+	"first": true,
+	"last": true,
+	"number": 0,
+	"numberOfElements": 1,
+	"pageable": {
+		"offset": 0,
+		"pageNumber": 0,
+		"pageSize": 20,
+		"paged": true,
+		"sort": [
+			{
+				"ascending": false,
+				"descending": true,
+				"direction": "DESC",
+				"ignoreCase": false,
+				"nullHandling": "NATIVE",
+				"property": "sourceModified"
+			},
+			{
+				"ascending": false,
+				"descending": true,
+				"direction": "DESC",
+				"ignoreCase": false,
+				"nullHandling": "NATIVE",
+				"property": "id"
+			}
+		],
+		"unpaged": false
+	},
+	"size": 20,
+	"sort": [
+		{
+			"ascending": false,
+			"descending": true,
+			"direction": "DESC",
+			"ignoreCase": false,
+			"nullHandling": "NATIVE",
+			"property": "sourceModified"
+		},
+		{
+			"ascending": false,
+			"descending": true,
+			"direction": "DESC",
+			"ignoreCase": false,
+			"nullHandling": "NATIVE",
+			"property": "id"
+		}
+	],
+	"totalElements": 1,
+	"totalPages": 1
+}

@@ -1,0 +1,193 @@
+{
+	"content": [
+		{
+			"addresses": [
+				{
+					"city": "Piteå",
+					"country": "Sverige",
+					"postalCode": "94187",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "Piteå",
+					"postalCode": "94153",
+					"street": "Munksundsvägen",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "69427201",
+			"employeeSize": {
+				"code": "2",
+				"name": "1–4 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Munksunds pappersbruk",
+			"phoneNumber": "060193000",
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "Obbola",
+					"country": "Sverige",
+					"postalCode": "91380",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "Obbola",
+					"postalCode": "91342",
+					"street": "Linjevägen 33",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "69427193",
+			"employeeSize": {
+				"code": "2",
+				"name": "1–4 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Obbola",
+			"phoneNumber": "060193000",
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "SUNDSVALL",
+					"country": "Sverige",
+					"postalCode": "85121",
+					"street": "BOX 728",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "SUNDSVALL",
+					"postalCode": "85633",
+					"street": "Ortviksvägen 80",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "47331574",
+			"employeeSize": {
+				"code": "3",
+				"name": "5–9 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "SCA-HÄLSAN",
+			"phoneNumber": "060194100",
+			"sniCodes": [
+				{
+					"code": "86212",
+					"name": "Annan allmän öppen hälso- och sjukvård, ej primärvård"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "Sundsvall",
+					"country": "Sverige",
+					"postalCode": "85123",
+					"street": "Box 805",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "Sundsvall",
+					"postalCode": "85634",
+					"street": "Sjöfartsvägen 7",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "69427219",
+			"employeeSize": {
+				"code": "3",
+				"name": "5–9 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Tunadalshamnen",
+			"phoneNumber": "060193000",
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		}
+	],
+	"empty": false,
+	"first": false,
+	"last": false,
+	"number": 1,
+	"numberOfElements": 4,
+	"pageable": {
+		"offset": 4,
+		"pageNumber": 1,
+		"pageSize": 4,
+		"paged": true,
+		"sort": [
+			{
+				"ascending": false,
+				"descending": true,
+				"direction": "DESC",
+				"ignoreCase": false,
+				"nullHandling": "NATIVE",
+				"property": "mainWorkplace"
+			},
+			{
+				"ascending": true,
+				"descending": false,
+				"direction": "ASC",
+				"ignoreCase": false,
+				"nullHandling": "NULLS_LAST",
+				"property": "name"
+			},
+			{
+				"ascending": true,
+				"descending": false,
+				"direction": "ASC",
+				"ignoreCase": false,
+				"nullHandling": "NATIVE",
+				"property": "id"
+			}
+		],
+		"unpaged": false
+	},
+	"size": 4,
+	"sort": [
+		{
+			"ascending": false,
+			"descending": true,
+			"direction": "DESC",
+			"ignoreCase": false,
+			"nullHandling": "NATIVE",
+			"property": "mainWorkplace"
+		},
+		{
+			"ascending": true,
+			"descending": false,
+			"direction": "ASC",
+			"ignoreCase": false,
+			"nullHandling": "NULLS_LAST",
+			"property": "name"
+		},
+		{
+			"ascending": true,
+			"descending": false,
+			"direction": "ASC",
+			"ignoreCase": false,
+			"nullHandling": "NATIVE",
+			"property": "id"
+		}
+	],
+	"totalElements": 10,
+	"totalPages": 3
+}

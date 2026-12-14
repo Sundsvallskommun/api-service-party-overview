@@ -1,0 +1,378 @@
+{
+	"content": [
+		{
+			"addresses": [
+				{
+					"city": "SUNDSVALL",
+					"country": "Sverige",
+					"postalCode": "85188",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "SUNDSVALL",
+					"postalCode": "85234",
+					"street": "SKEPPARPLATSEN 1",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "31107162",
+			"employeeSize": {
+				"code": "7",
+				"name": "100–199 anställda"
+			},
+			"mainWorkplace": true,
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "Bollstabruk",
+					"country": "Sverige",
+					"postalCode": "87330",
+					"street": "Bruksvägen 15",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "Bollstabruk",
+					"postalCode": "87330",
+					"street": "Bruksvägen 15",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "69427235",
+			"employeeSize": {
+				"code": "2",
+				"name": "1–4 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Bollsta sågverk",
+			"phoneNumber": "060193000",
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "Sundsvall",
+					"country": "Sverige",
+					"postalCode": "85641",
+					"street": "Skönsbergsvägen 3",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "Sundsvall",
+					"postalCode": "85641",
+					"street": "Skönsbergsvägen 3",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "70847421",
+			"employeeSize": {
+				"code": "6",
+				"name": "50–99 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Marieberg",
+			"phoneNumber": "060193000",
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "TIMRÅ",
+					"country": "Sverige",
+					"postalCode": "86134",
+					"street": "MERLOVÄGEN 5",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "TIMRÅ",
+					"postalCode": "86134",
+					"street": "MERLOVÄGEN 5",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "53616470",
+			"employeeSize": {
+				"code": "2",
+				"name": "1–4 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Merlo",
+			"phoneNumber": "060594160",
+			"sniCodes": [
+				{
+					"code": "91012",
+					"name": "Arkivverksamhet"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "Piteå",
+					"country": "Sverige",
+					"postalCode": "94187",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "Piteå",
+					"postalCode": "94153",
+					"street": "Munksundsvägen",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "69427201",
+			"employeeSize": {
+				"code": "2",
+				"name": "1–4 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Munksunds pappersbruk",
+			"phoneNumber": "060193000",
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "Obbola",
+					"country": "Sverige",
+					"postalCode": "91380",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "Obbola",
+					"postalCode": "91342",
+					"street": "Linjevägen 33",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "69427193",
+			"employeeSize": {
+				"code": "2",
+				"name": "1–4 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Obbola",
+			"phoneNumber": "060193000",
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "SUNDSVALL",
+					"country": "Sverige",
+					"postalCode": "85121",
+					"street": "BOX 728",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "SUNDSVALL",
+					"postalCode": "85633",
+					"street": "Ortviksvägen 80",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "47331574",
+			"employeeSize": {
+				"code": "3",
+				"name": "5–9 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "SCA-HÄLSAN",
+			"phoneNumber": "060194100",
+			"sniCodes": [
+				{
+					"code": "86212",
+					"name": "Annan allmän öppen hälso- och sjukvård, ej primärvård"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "Sundsvall",
+					"country": "Sverige",
+					"postalCode": "85123",
+					"street": "Box 805",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "Sundsvall",
+					"postalCode": "85634",
+					"street": "Sjöfartsvägen 7",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "69427219",
+			"employeeSize": {
+				"code": "3",
+				"name": "5–9 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Tunadalshamnen",
+			"phoneNumber": "060193000",
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "Umeå",
+					"country": "Sverige",
+					"postalCode": "90326",
+					"street": "Renmarkstorget 12 C",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "Umeå",
+					"postalCode": "90326",
+					"street": "Renmarkstorget 12 C",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "69427227",
+			"employeeSize": {
+				"code": "2",
+				"name": "1–4 anställda"
+			},
+			"mainWorkplace": false,
+			"name": "Umeå C",
+			"phoneNumber": "060193000",
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				}
+			]
+		},
+		{
+			"addresses": [
+				{
+					"city": "SUNDSVALL",
+					"country": "Sverige",
+					"postalCode": "85121",
+					"street": "BOX 716",
+					"type": "POSTAL_ADDRESS"
+				},
+				{
+					"city": "SUNDSVALL",
+					"postalCode": "85233",
+					"street": "Sidsjövägen 2",
+					"type": "VISITING_ADDRESS"
+				}
+			],
+			"cfarNumber": "31728876",
+			"employeeSize": {
+				"code": "6",
+				"name": "50–99 anställda"
+			},
+			"mainWorkplace": false,
+			"sniCodes": [
+				{
+					"code": "70100",
+					"name": "Verksamheter som utövas av huvudkontor"
+				},
+				{
+					"code": "72190",
+					"name": "Annan naturvetenskaplig och teknisk forskning och utveckling"
+				}
+			]
+		}
+	],
+	"empty": false,
+	"first": true,
+	"last": true,
+	"number": 0,
+	"numberOfElements": 10,
+	"pageable": {
+		"offset": 0,
+		"pageNumber": 0,
+		"pageSize": 20,
+		"paged": true,
+		"sort": [
+			{
+				"ascending": false,
+				"descending": true,
+				"direction": "DESC",
+				"ignoreCase": false,
+				"nullHandling": "NATIVE",
+				"property": "mainWorkplace"
+			},
+			{
+				"ascending": true,
+				"descending": false,
+				"direction": "ASC",
+				"ignoreCase": false,
+				"nullHandling": "NULLS_LAST",
+				"property": "name"
+			},
+			{
+				"ascending": true,
+				"descending": false,
+				"direction": "ASC",
+				"ignoreCase": false,
+				"nullHandling": "NATIVE",
+				"property": "id"
+			}
+		],
+		"unpaged": false
+	},
+	"size": 20,
+	"sort": [
+		{
+			"ascending": false,
+			"descending": true,
+			"direction": "DESC",
+			"ignoreCase": false,
+			"nullHandling": "NATIVE",
+			"property": "mainWorkplace"
+		},
+		{
+			"ascending": true,
+			"descending": false,
+			"direction": "ASC",
+			"ignoreCase": false,
+			"nullHandling": "NULLS_LAST",
+			"property": "name"
+		},
+		{
+			"ascending": true,
+			"descending": false,
+			"direction": "ASC",
+			"ignoreCase": false,
+			"nullHandling": "NATIVE",
+			"property": "id"
+		}
+	],
+	"totalElements": 10,
+	"totalPages": 1
+}

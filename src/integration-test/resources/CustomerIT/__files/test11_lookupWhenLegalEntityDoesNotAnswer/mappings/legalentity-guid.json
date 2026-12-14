@@ -1,0 +1,17 @@
+{
+	"request": {
+		"method": "GET",
+		"urlPath": "/legalentity/2281/1212121212/guid"
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "application/problem+json"
+		},
+		"status": 500,
+		"jsonBody": {
+			"title": "Internal Server Error",
+			"status": 500
+		}
+	},
+	"name": "legalentity"
+}

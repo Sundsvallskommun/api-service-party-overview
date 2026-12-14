@@ -1,0 +1,5 @@
+{
+	"detail": "The list has a fixed order and cannot be sorted",
+	"status": 400,
+	"title": "Bad Request"
+}

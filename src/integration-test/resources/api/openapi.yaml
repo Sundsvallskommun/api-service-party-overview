@@ -7,12 +7,20 @@ info:
     url: https://opensource.org/licenses/MIT
   version: "1.3"
 servers:
-- url: http://localhost:52942
+- url: http://localhost:56674
   description: Generated server url
 tags:
+- name: Workplaces
+  description: Companies' workplaces from LegalEntity
 - name: Party roles
   description: "The classification of the sources' role codes, which decides who becomes\
     \ a customer and who becomes a contact person"
+- name: Engagements
+  description: "Customers' errands, assets and contracts in the sources, with the\
+    \ contact details in each object"
+- name: Customers
+  description: "The municipality's customers, with their own details and nothing from\
+    \ their engagements"
 paths:
   /{municipalityId}/party-roles/{source}:
     put:
@@ -73,6 +81,84 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/lookup:
+    post:
+      tags:
+      - Customers
+      summary: Look a customer up on a number
+      description: "Maps a personal identity number or an organization number to a\
+        \ partyId with Citizen or LegalEntity, and returns the customer as GET does.\
+        \ The number is in the body to keep it out of the URL, and it is never stored\
+        \ or logged. A sole trader is looked up with ENTERPRISE and the owner's personal\
+        \ identity number."
+      operationId: lookupCustomer
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: namespace
+        in: query
+        description: "Only the contact details and contact persons in these namespaces,\
+          \ and the global ones, are returned. Without the filter all of the customer's\
+          \ own are returned. At most 10 values."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          maxItems: 10
+          minItems: 0
+        example: CONTACTCENTER
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerLookup"
+        required: true
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "502":
+          description: "Citizen or LegalEntity refused the call, such as for a missing\
+            \ permission"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Citizen or LegalEntity did not answer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /{municipalityId}/party-roles:
     get:
       tags:
@@ -107,6 +193,394 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/{partyId}:
+    get:
+      tags:
+      - Customers
+      summary: Get a customer
+      description: "Returns the customer with all its addresses, and with its own\
+        \ contact details and contact persons by the namespace filter. Nothing from\
+        \ the customer's engagements is returned. A protected customer is returned\
+        \ with all its details and its protection level."
+      operationId: getCustomer
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: namespace
+        in: query
+        description: "Only the contact details and contact persons in these namespaces,\
+          \ and the global ones, are returned. Without the filter all of the customer's\
+          \ own are returned. At most 10 values."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          maxItems: 10
+          minItems: 0
+        example: CONTACTCENTER
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/{partyId}/workplaces:
+    get:
+      tags:
+      - Workplaces
+      summary: Get a company's workplaces
+      description: "Returns the company's workplaces from LegalEntity, each with its\
+        \ addresses and SNI codes. The main workplace comes first, then the workplaces\
+        \ by name, and a workplace without a name last. The order is fixed, and a\
+        \ sort gives 400. A private customer and a company without details from LegalEntity\
+        \ give an empty page."
+      operationId: getWorkplaces
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageWorkplace"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/{partyId}/engagements:
+    get:
+      tags:
+      - Engagements
+      summary: Get a customer's engagements
+      description: "Returns the customer's engagements, each with the customer's contact\
+        \ details and the contact persons in its object. Without a namespace filter\
+        \ the engagements in all namespaces are returned, and with it the engagements\
+        \ without a namespace too. Sorted by sourceModified,desc by default, and only\
+        \ sourceModified and sourceCreated can be sorted by. At most 100 per page."
+      operationId: getEngagements
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: namespace
+        in: query
+        description: "Only the engagements in these namespaces, and those without\
+          \ a namespace. At most 10 values."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          maxItems: 10
+          minItems: 0
+        example: CONTACTCENTER
+      - name: objectType
+        in: query
+        description: Only the engagements of this object type
+        required: false
+        schema:
+          type: string
+          enum:
+          - ERRAND
+          - ASSET
+          - CONTRACT
+        example: ERRAND
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "sourceModified,DESC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageEngagement"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/{partyId}/engagements/{engagementId}:
+    get:
+      tags:
+      - Engagements
+      summary: Get an engagement
+      description: Returns the engagement with the customer's contact details and
+        the contact persons in its object. An engagement of another customer gives
+        404.
+      operationId: getEngagement
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: engagementId
+        in: path
+        description: The engagement's id
+        required: true
+        schema:
+          type: string
+        example: 0d64beb2-3aa9-4a7c-8d5f-a5e1d1b3a6f1
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Engagement"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/{partyId}/engagements/{engagementId}/history:
+    get:
+      tags:
+      - Engagements
+      summary: Get an engagement's history
+      description: "Returns the engagement's history, sorted by occurred,desc by default.\
+        \ Only occurred can be sorted by."
+      operationId: getHistory
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: engagementId
+        in: path
+        description: The engagement's id
+        required: true
+        schema:
+          type: string
+        example: 0d64beb2-3aa9-4a7c-8d5f-a5e1d1b3a6f1
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "occurred,DESC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageHistoryEntry"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -170,16 +644,16 @@ components:
     Problem:
       type: object
       properties:
-        title:
-          type: string
-        detail:
-          type: string
         instance:
           type: string
           format: uri
         type:
           type: string
           format: uri
+        detail:
+          type: string
+        title:
+          type: string
         status:
           type: integer
           format: int32
@@ -198,11 +672,11 @@ components:
             $ref: "#/components/schemas/Violation"
         title:
           type: string
-        detail:
-          type: string
         instance:
           type: string
           format: uri
+        detail:
+          type: string
     Violation:
       type: object
       properties:
@@ -210,6 +684,386 @@ components:
           type: string
         message:
           type: string
+    CustomerLookup:
+      type: object
+      description: "The number to look a customer up with. It is mapped to a partyId\
+        \ and then thrown away, and it is never stored or logged"
+      properties:
+        legalId:
+          type: string
+          description: "A personal identity number with 12 digits for PRIVATE. For\
+            \ ENTERPRISE an organization number with 10 digits, or for a sole trader\
+            \ the owner's personal identity number with 10 or 12 digits. Written without\
+            \ a hyphen"
+          examples:
+          - "5563793586"
+          minLength: 1
+        partyType:
+          type: string
+          description: The kind of party that the number belongs to
+          enum:
+          - PRIVATE
+          - ENTERPRISE
+          examples:
+          - ENTERPRISE
+      required:
+      - legalId
+      - partyType
+    Address:
+      type: object
+      description: An address
+      properties:
+        type:
+          type: string
+          description: The type of address
+          enum:
+          - POSTAL_ADDRESS
+          - VISITING_ADDRESS
+          - INVOICE_ADDRESS
+          - POPULATION_REGISTRATION_ADDRESS
+          - SEPARATE_ADDRESS
+          examples:
+          - POSTAL_ADDRESS
+        careOf:
+          type: string
+          description: Care of
+          examples:
+          - Anna Andersson
+        street:
+          type: string
+          description: Street address
+          examples:
+          - Storgatan 1
+        postalCode:
+          type: string
+          description: Postal code
+          examples:
+          - "85230"
+        city:
+          type: string
+          description: City
+          examples:
+          - SUNDSVALL
+        country:
+          type: string
+          description: Country
+          examples:
+          - Sverige
+    ContactChannel:
+      type: object
+      description: "A contact channel: an e-mail address or a phone number"
+      properties:
+        type:
+          type: string
+          description: The type of channel
+          enum:
+          - EMAIL
+          - PHONE
+          examples:
+          - PHONE
+        value:
+          type: string
+          description: The e-mail address or phone number
+          examples:
+          - 070-123 45 67
+    ContactPerson:
+      type: object
+      description: "A contact person, with its own protection level"
+      properties:
+        namespace:
+          type: string
+          description: The namespace of the contact person. Missing for a global contact
+            person
+          examples:
+          - CONTACTCENTER
+        name:
+          type: string
+          description: The name of the contact person
+          examples:
+          - Anna Andersson
+        role:
+          type: string
+          description: "The role of the contact person, or an officer's functions"
+          examples:
+          - "styrelseledamot, verkställande direktör"
+        contactChannels:
+          type: array
+          description: The contact person's e-mail addresses and phone numbers
+          items:
+            $ref: "#/components/schemas/ContactChannel"
+        address:
+          $ref: "#/components/schemas/Address"
+          description: The contact person's address
+        protectionLevel:
+          type: string
+          description: "The protection level. A level other than NONE means that the\
+            \ details must not be disclosed without an assessment, which the consumer\
+            \ is responsible for. NONE: no protection is known. UNVERIFIED: only for\
+            \ contact persons, never for a customer. The protection cannot be checked,\
+            \ since the contact person has neither partyId nor legalId, it could not\
+            \ be told whether a company is a sole trader or who owns it, or an officer\
+            \ has a number that is not found or an unknown identity type. The level\
+            \ is not replaced until the source writes the contact person again, or,\
+            \ for an officer, until the company's profile is written again. UNKNOWN:\
+            \ unknown protection status, which is to be handled as protected. The\
+            \ population register's status could not be fetched: Citizen did not answer\
+            \ or has no record of the person, or it could not be told whether a company\
+            \ is a sole trader or who owns it. The nightly check replaces it with\
+            \ the population register's level. SECRECY_MARKING: secrecy marking, in\
+            \ the population register or stated by a source. PROTECTED_REGISTRATION:\
+            \ protected registration, in the population register or stated by a source.\
+            \ The highest level."
+          enum:
+          - NONE
+          - UNVERIFIED
+          - UNKNOWN
+          - SECRECY_MARKING
+          - PROTECTED_REGISTRATION
+          examples:
+          - NONE
+        classified:
+          type: string
+          description: "Citizen's value of classified for the person, as Citizen gave\
+            \ it, trimmed: J when it is set. For a sole trader, the owner's value.\
+            \ Missing when Citizen has not answered or has no record of the person,\
+            \ and for a company that is not a sole trader"
+          examples:
+          - J
+        protectedNr:
+          type: string
+          description: "Citizen's value of protectedNR for the person, as Citizen\
+            \ gave it, trimmed: J when it is set. For a sole trader, the owner's value.\
+            \ Missing when Citizen has not answered or has no record of the person,\
+            \ and for a company that is not a sole trader"
+          examples:
+          - J
+    Customer:
+      type: object
+      description: "A customer, a private person or an enterprise, with its own details\
+        \ and nothing from its engagements"
+      properties:
+        partyId:
+          type: string
+          description: The customer's partyId
+          examples:
+          - 81471222-5798-11e9-ae24-57fa13b361e1
+        partyType:
+          type: string
+          description: The kind of party
+          enum:
+          - PRIVATE
+          - ENTERPRISE
+          examples:
+          - PRIVATE
+        protectionLevel:
+          type: string
+          description: "The protection level. A level other than NONE means that the\
+            \ details must not be disclosed without an assessment, which the consumer\
+            \ is responsible for. NONE: no protection is known. UNVERIFIED: only for\
+            \ contact persons, never for a customer. The protection cannot be checked,\
+            \ since the contact person has neither partyId nor legalId, it could not\
+            \ be told whether a company is a sole trader or who owns it, or an officer\
+            \ has a number that is not found or an unknown identity type. The level\
+            \ is not replaced until the source writes the contact person again, or,\
+            \ for an officer, until the company's profile is written again. UNKNOWN:\
+            \ unknown protection status, which is to be handled as protected. The\
+            \ population register's status could not be fetched: Citizen did not answer\
+            \ or has no record of the person, or it could not be told whether a company\
+            \ is a sole trader or who owns it. The nightly check replaces it with\
+            \ the population register's level. SECRECY_MARKING: secrecy marking, in\
+            \ the population register or stated by a source. PROTECTED_REGISTRATION:\
+            \ protected registration, in the population register or stated by a source.\
+            \ The highest level."
+          enum:
+          - NONE
+          - UNVERIFIED
+          - UNKNOWN
+          - SECRECY_MARKING
+          - PROTECTED_REGISTRATION
+          examples:
+          - NONE
+        classified:
+          type: string
+          description: "Citizen's value of classified for the person, as Citizen gave\
+            \ it, trimmed: J when it is set. For a sole trader, the owner's value.\
+            \ Missing when Citizen has not answered or has no record of the person,\
+            \ and for a company that is not a sole trader"
+          examples:
+          - J
+        protectedNr:
+          type: string
+          description: "Citizen's value of protectedNR for the person, as Citizen\
+            \ gave it, trimmed: J when it is set. For a sole trader, the owner's value.\
+            \ Missing when Citizen has not answered or has no record of the person,\
+            \ and for a company that is not a sole trader"
+          examples:
+          - J
+        name:
+          type: string
+          description: The customer's name
+          examples:
+          - Anna Andersson
+        addresses:
+          type: array
+          description: "All the customer's addresses, in the order POSTAL_ADDRESS,\
+            \ VISITING_ADDRESS, INVOICE_ADDRESS, POPULATION_REGISTRATION_ADDRESS and\
+            \ SEPARATE_ADDRESS, and within a type by street"
+          items:
+            $ref: "#/components/schemas/Address"
+        contactChannels:
+          type: array
+          description: "The customer's own contact details, from CUSTOMER messages,\
+            \ by the namespace filter. A channel with the same type and value is shown\
+            \ once, and phone numbers are compared without everything but the digits,\
+            \ with +46 and 0046 as 0. The contact details in the engagements are only\
+            \ on the engagements"
+          items:
+            $ref: "#/components/schemas/ContactChannel"
+        contactPersons:
+          type: array
+          description: "The customer's own contact persons, by the namespace filter:\
+            \ a company's officers from LegalEntity and the contact persons added\
+            \ to the customer. The contact persons in the engagements are only on\
+            \ the engagements"
+          items:
+            $ref: "#/components/schemas/ContactPerson"
+        enterpriseProfile:
+          $ref: "#/components/schemas/EnterpriseProfile"
+          description: The company's details from LegalEntity. Missing for a private
+            customer and for a company that has no details yet
+    EnterpriseProfile:
+      type: object
+      description: "A company's details from LegalEntity, which gets them from Bolagsverket\
+        \ and Statistics Sweden's business register"
+      properties:
+        legalForm:
+          $ref: "#/components/schemas/NamedCode"
+          description: The legal form by Statistics Sweden
+        companyForm:
+          type: string
+          description: The company form by Bolagsverket
+          examples:
+          - Aktiebolag
+        registeredOfficeMunicipality:
+          $ref: "#/components/schemas/NamedCode"
+          description: The municipality where the company has its registered office.
+            It can differ from the municipality in the path
+        registered:
+          type: string
+          format: date
+          description: When the company was registered
+          examples:
+          - 1989-12-15
+        deregistered:
+          type: string
+          format: date
+          description: When the company was deregistered
+          examples:
+          - 2026-06-30
+        deregistrationReason:
+          $ref: "#/components/schemas/NamedCode"
+          description: Why the company was deregistered
+        proceedings:
+          type: array
+          description: "The ongoing liquidation, bankruptcy or reconstruction"
+          items:
+            $ref: "#/components/schemas/Proceeding"
+        employeeSize:
+          $ref: "#/components/schemas/NamedCode"
+          description: "The number of employees, as a size class, since the exact\
+            \ number is confidential"
+        revenueSize:
+          $ref: "#/components/schemas/NamedCode"
+          description: "The revenue, as a size class"
+        revenueYear:
+          type: integer
+          format: int32
+          description: The year that the revenue applies to
+          examples:
+          - 2024
+        workplaceCount:
+          type: integer
+          format: int32
+          description: The number of workplaces
+          examples:
+          - 10
+        businessDescription:
+          type: string
+          description: The description of the business
+          examples:
+          - Bolaget skall äga och förvalta aktier
+        email:
+          type: string
+          description: The registered e-mail address
+          examples:
+          - info@example.com
+        phoneNumber:
+          type: string
+          description: The registered phone number
+          examples:
+          - 060-19 10 00
+        sniCodes:
+          type: array
+          description: "The company's SNI codes, worked out from those of its workplaces:\
+            \ the main workplace's first, then the others by the size of the largest\
+            \ workplace that has the code, and then by code. The first code is the\
+            \ company's main business"
+          items:
+            $ref: "#/components/schemas/SniCode"
+        fetched:
+          type: string
+          format: date-time
+          description: When the details were fetched from LegalEntity
+          examples:
+          - 2026-12-01T01:00:00+01:00
+    NamedCode:
+      type: object
+      description: "A code with its name, as LegalEntity gives it"
+      properties:
+        code:
+          type: string
+          description: The code
+          examples:
+          - "8"
+        name:
+          type: string
+          description: The name of the code
+          examples:
+          - 200–499 anställda
+    Proceeding:
+      type: object
+      description: "An ongoing liquidation, bankruptcy or reconstruction of a company"
+      properties:
+        code:
+          type: string
+          description: The code of the proceeding
+          examples:
+          - KK
+        name:
+          type: string
+          description: The name of the proceeding
+          examples:
+          - Konkurs
+        started:
+          type: string
+          format: date
+          description: When the proceeding started
+          examples:
+          - 2026-03-01
+    SniCode:
+      type: object
+      description: "An SNI code, the Swedish standard industrial classification"
+      properties:
+        code:
+          type: string
+          description: "The code, without dots and spaces"
+          examples:
+          - "70100"
+        name:
+          type: string
+          description: The name of the code
+          examples:
+          - Verksamheter som utövas av huvudkontor
     SourcePartyRoles:
       type: object
       description: The party roles of a source
@@ -226,4 +1080,297 @@ components:
             \ then by role"
           items:
             $ref: "#/components/schemas/PartyRole"
+    PageWorkplace:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/Workplace"
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: "#/components/schemas/SortObject"
+        pageable:
+          $ref: "#/components/schemas/PageableObject"
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PageableObject:
+      type: object
+      properties:
+        offset:
+          type: integer
+          format: int64
+        paged:
+          type: boolean
+        pageNumber:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        sort:
+          $ref: "#/components/schemas/SortObject"
+        unpaged:
+          type: boolean
+    SortObject:
+      type: object
+      properties:
+        empty:
+          type: boolean
+        sorted:
+          type: boolean
+        unsorted:
+          type: boolean
+    Workplace:
+      type: object
+      description: "One of a company's workplaces, from LegalEntity"
+      properties:
+        cfarNumber:
+          type: string
+          description: Statistics Sweden's number for the workplace
+          examples:
+          - "31107162"
+        name:
+          type: string
+          description: The name of the workplace
+          examples:
+          - SCA-HÄLSAN
+        mainWorkplace:
+          type: boolean
+          description: True for the company's main workplace
+          examples:
+          - true
+        addresses:
+          type: array
+          description: The workplace's postal address and visiting address
+          items:
+            $ref: "#/components/schemas/Address"
+        phoneNumber:
+          type: string
+          description: The workplace's phone number
+          examples:
+          - "060194100"
+        employeeSize:
+          $ref: "#/components/schemas/NamedCode"
+          description: "The number of employees at the workplace, as a size class"
+        sniCodes:
+          type: array
+          description: "The workplace's SNI codes, in LegalEntity's order"
+          items:
+            $ref: "#/components/schemas/SniCode"
+    Engagement:
+      type: object
+      description: "An object in a source, an errand, an asset or a contract, seen\
+        \ from the customer"
+      properties:
+        id:
+          type: string
+          description: The engagement's id
+          examples:
+          - 0d64beb2-3aa9-4a7c-8d5f-a5e1d1b3a6f1
+        namespace:
+          type: string
+          description: The namespace of the engagement. Missing for a global engagement
+          examples:
+          - CONTACTCENTER
+        objectType:
+          type: string
+          description: The type of object
+          enum:
+          - ERRAND
+          - ASSET
+          - CONTRACT
+          examples:
+          - ERRAND
+        source:
+          type: string
+          description: The source of the object
+          examples:
+          - SUPPORT_MANAGEMENT
+        objectId:
+          type: string
+          description: The object's id in the source
+          examples:
+          - f0882f1d-06bc-47fd-b017-1d8307f5ce95
+        reference:
+          type: string
+          description: The object's reference in the source
+          examples:
+          - KC-23020004
+        category:
+          type: string
+          description: The object's category
+          examples:
+          - Bygglov
+        title:
+          type: string
+          description: The object's title
+          examples:
+          - Ansökan om bygglov
+        status:
+          type: string
+          description: The object's status in the source
+          examples:
+          - ONGOING
+        roles:
+          type: array
+          description: "The customer's roles in the object, sorted"
+          items:
+            type: string
+        validFrom:
+          type: string
+          format: date
+          description: The first day the object is valid
+          examples:
+          - 2026-01-01
+        validTo:
+          type: string
+          format: date
+          description: The last day the object is valid
+          examples:
+          - 2026-12-31
+        sourceCreated:
+          type: string
+          format: date-time
+          description: When the object was created in the source
+          examples:
+          - 2026-11-02T10:15:30+01:00
+        sourceModified:
+          type: string
+          format: date-time
+          description: When the object was last changed in the source
+          examples:
+          - 2026-11-03T08:00:00+01:00
+        contactChannels:
+          type: array
+          description: "The customer's contact details in the object. A channel with\
+            \ the same type and value is shown once, as on the customer. They are\
+            \ shown neither on the customer nor on its other engagements"
+          items:
+            $ref: "#/components/schemas/ContactChannel"
+        contactPersons:
+          type: array
+          description: "The contact persons in the object, each with its own protection\
+            \ level. They are shown neither on the customer nor on its other engagements"
+          items:
+            $ref: "#/components/schemas/ContactPerson"
+    PageEngagement:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/Engagement"
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: "#/components/schemas/SortObject"
+        pageable:
+          $ref: "#/components/schemas/PageableObject"
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    HistoryEntry:
+      type: object
+      description: An activity in the history
+      properties:
+        type:
+          type: string
+          description: The type of activity
+          examples:
+          - STATUS_CHANGED
+        description:
+          type: string
+          description: The description of the activity
+          examples:
+          - Ärendet har avslutats
+        performedBy:
+          $ref: "#/components/schemas/PerformedBy"
+          description: Who performed the activity
+        occurred:
+          type: string
+          format: date-time
+          description: When the activity occurred
+          examples:
+          - 2026-11-03T08:00:00+01:00
+    PageHistoryEntry:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryEntry"
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: "#/components/schemas/SortObject"
+        pageable:
+          $ref: "#/components/schemas/PageableObject"
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PerformedBy:
+      type: object
+      description: "Who performed an activity, as the source gave it"
+      properties:
+        type:
+          type: string
+          description: The type of identifier
+          examples:
+          - AD_ACCOUNT
+        value:
+          type: string
+          description: The identifier
+          examples:
+          - joe01doe
   securitySchemes: {}

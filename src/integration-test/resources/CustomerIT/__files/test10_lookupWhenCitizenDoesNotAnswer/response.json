@@ -1,0 +1,5 @@
+{
+	"detail": "Citizen did not answer, so the customer could not be looked up",
+	"status": 503,
+	"title": "Service Unavailable"
+}

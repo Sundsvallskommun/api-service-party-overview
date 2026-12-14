@@ -210,6 +210,7 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.security.oauth2.client.registration.{citizen,legalentity}.*`     | The OAuth2 clients: `client-id` and `client-secret`                                     |
 | `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                        |
 | `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below          |
+| `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                    |
 
 `integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
 underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
@@ -274,6 +275,20 @@ nothing else.
 Integration tests check their results through the service's GET endpoints, and the searches, which take the query in
 the body. They never check with SQL, but test data may be inserted and removed with SQL scripts. What only shows in the
 database is tested in JUnit tests, as above.
+
+## Reading customers
+
+- `GET /{municipalityId}/customers/{partyId}` returns the customer with its own contact details and contact persons,
+  and for a company its profile. Nothing from the engagements is shown on the customer.
+- `POST /{municipalityId}/customers/lookup` takes `legalId` and `partyType` in the body and returns the same customer.
+  The number is mapped to a partyId with Citizen or LegalEntity, and it is never stored or logged. A sole trader is
+  looked up with `ENTERPRISE` and the owner's personal identity number.
+- `GET /{municipalityId}/customers/{partyId}/engagements` returns the engagements, each with its own contact details
+  and contact persons. One engagement and its history are read under `/engagements/{engagementId}`.
+- `GET /{municipalityId}/customers/{partyId}/workplaces` returns a company's workplaces, with the main workplace first.
+
+`namespace` is an optional query parameter that may be repeated. With it, only the details in those namespaces and the
+global ones are returned. Lists are pages of at most 100 items. The rules are in [section 6][rest-api].
 
 ## Party roles
 
@@ -375,4 +390,5 @@ Copyright (c) 2026 Sundsvalls kommun
 [topologi]: docs/arkitektur/03-meddelanden.md#32-topologi
 [partsroller]: docs/arkitektur/05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [skydd]: docs/arkitektur/05-synlighet-och-kunddata.md#54-skyddad-identitet
+[rest-api]: docs/arkitektur/06-rest-api.md
 

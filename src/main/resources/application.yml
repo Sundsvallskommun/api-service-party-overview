@@ -38,6 +38,10 @@ resilience4j:
 spring:
   application:
     name: api-partyoverview
+  data:
+    web:
+      pageable:
+        max-page-size: 100 # A larger size in a request is cut to 100
   datasource:
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:

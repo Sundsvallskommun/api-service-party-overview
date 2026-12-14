@@ -1,0 +1,29 @@
+{
+	"request": {
+		"method": "POST",
+		"urlPath": "/citizen/2281/guid/batch",
+		"queryParameters": {
+			"ShowClassified": {
+				"equalTo": "true"
+			}
+		},
+		"bodyPatterns": [
+			{
+				"equalToJson": [
+					"191212121212"
+				]
+			}
+		]
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "application/json"
+		},
+		"status": 503,
+		"jsonBody": {
+			"title": "Service Unavailable",
+			"status": 503
+		}
+	},
+	"name": "citizen"
+}
