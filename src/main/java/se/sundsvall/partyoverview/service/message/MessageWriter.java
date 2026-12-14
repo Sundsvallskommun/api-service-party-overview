@@ -270,7 +270,7 @@ class MessageWriter {
 		if (sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId(change.municipalityId(), ObjectType.CUSTOMER, partyId) != sourceObjects.size()) {
 			throw new PessimisticLockingFailureException("Another source's CUSTOMER row was committed while the customer was being deleted");
 		}
-		removeContactRows(write, contactRepository.findRowsOfPersonAtOtherCustomers(partyId, change.municipalityId()));
+		removeContactRows(write, contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNot(partyId, change.municipalityId(), partyId));
 		sourceObjectRepository.deleteAll(sourceObjects);
 		customer.ifPresent(deleted -> deleteCustomers(write, List.of(deleted)));
 	}
@@ -321,8 +321,9 @@ class MessageWriter {
 	private void logStale(final WriteState write) {
 		final var change = write.change;
 		if (change.operation() == DELETE && change.objectType() != ObjectType.CUSTOMER) {
-			engagementRepository.findCustomerKeysByObject(change.municipalityId(), change.objectType(), change.objectId(), change.source())
-				.forEach(key -> technicalLogService.log(write.context, null, key.getMunicipalityId(), key.getPartyId(), STALE_MESSAGE_IGNORED, null));
+			engagementRepository.findCustomerKeysByMunicipalityIdAndObjectTypeAndObjectIdAndSource(change.municipalityId(), change.objectType(), change.objectId(),
+				change.source())
+				.forEach(key -> technicalLogService.log(write.context, null, key.getCustomerMunicipalityId(), key.getCustomerPartyId(), STALE_MESSAGE_IGNORED, null));
 			return;
 		}
 		write.prepared.customers().forEach(customer -> technicalLogService.log(write.context, null, change.municipalityId(), customer.party().partyId(),
@@ -338,8 +339,8 @@ class MessageWriter {
 		final var keys = new TreeSet<>(LOCK_ORDER);
 		keys.addAll(customerParties.keySet());
 		if (change.objectType() != ObjectType.CUSTOMER) {
-			engagementRepository.findCustomerKeysByObject(municipalityId, change.objectType(), change.objectId(), change.source())
-				.forEach(key -> keys.add(new LockKey(key.getMunicipalityId(), key.getPartyId())));
+			engagementRepository.findCustomerKeysByMunicipalityIdAndObjectTypeAndObjectIdAndSource(municipalityId, change.objectType(), change.objectId(), change.source())
+				.forEach(key -> keys.add(new LockKey(key.getCustomerMunicipalityId(), key.getCustomerPartyId())));
 		}
 		write.prepared.contactPersons().stream()
 			.map(contact -> contact.party().partyId())
