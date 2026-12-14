@@ -99,6 +99,22 @@ class EnterpriseProfileServiceTest {
 		assertThat(officerNames()).containsExactly("Anna");
 	}
 
+	/**
+	 * The clock can give a time with more precision than the column keeps, as the JVM does on Windows, and two calls can
+	 * start at the same time on a clock that only moves once per millisecond.
+	 */
+	@Test
+	void aProfileFetchedAtTheSameTimeAsTheStoredOneDoesNotReplaceIt() {
+		final var sameTime = FETCHED.plusNanos(500);
+		write(profile("Stored AB"), sameTime, List.of(officer("Anna", "Ledamot")));
+		final var before = storedProfile();
+
+		write(profile("Same time AB"), sameTime, List.of(officer("Bo", "Revisor")));
+
+		assertThat(storedProfile()).isEqualTo(before);
+		assertThat(officerNames()).containsExactly("Anna");
+	}
+
 	@Test
 	void anUnchangedProfileOnlyMovesFetched() {
 		final var profile = profile("Företaget AB");

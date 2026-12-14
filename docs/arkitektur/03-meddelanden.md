@@ -245,6 +245,12 @@ MessageListener (alla köer)                          ingen transaktion
 
 - Feign-anropen görs utanför transaktionen, så att en långsam Citizen eller LegalEntity inte håller lås i databasen.
 - Ett `CONTACT_SETTING`-meddelande hoppar över steg 2–5 och tillämpas enligt [§5.6].
+- Ett `CUSTOMER`-meddelande hoppar över steg 2 och klassningen i steg 4, eftersom parten alltid är kunden ([§3.5]).
+  Ett `CUSTOMER UPDATE` slås annars upp som kundparten i andra meddelanden. Ett `CUSTOMER DELETE` mappar bara legalId i
+  steg 3. I steg 6a låses då alla källors rader i `source_object` för `CUSTOMER` med kundens partyId, i källornas
+  ordning, och ingen rad skapas. Sedan låses kunden, bara med `FOR UPDATE`. Har en annan källa hunnit spara en ny rad
+  för kunden när kunden är låst, körs transaktionen om av `DeadlockRetry` ([§3.6]) och låser den raden också. Ett
+  `CUSTOMER UPDATE` som inte har sparat sin rad då tillämpas efter raderingen och skapar kunden på nytt.
 - Kunderna med engagemang i objektet läses efter att `source_object` har låsts. Låset hindrar andra meddelanden om
   samma objekt, men inte en kundradering via REST eller `CUSTOMER DELETE`, som tar bort engagemangen genom kaskaden.
   Därför låses de kunderna bara med `FOR UPDATE`, och en kund som har hunnit raderas hoppas över i stället för att
@@ -328,7 +334,8 @@ automatiskt ([§3.6]).
 
 - Parten är alltid kunden och klassas inte på roller som i [§5.3]. Den behöver partyId eller ett legalId som går att
   mappa, annars ignoreras meddelandet, och WARN loggas med källan och `message-id`, men utan legalId ([§3.7]).
-- Skapa kunden om den saknas.
+- Skapa kunden om den saknas (`CUSTOMER_CREATED`). En ny kund vars första nivå inte är `NONE` loggas också som
+  `PROTECTION_CHANGED` ([§5.4]).
 - Sätt källans rad i `customer_asserted_protection` till partens `protection`, eller ta bort raden om `protection`
   saknas, och räkna om skyddsnivån ([§5.4]). En annan källas skydd påverkas inte.
 - Uppdatera namn och adresser enligt "nyast vinner" ([§5.2]).
@@ -336,7 +343,8 @@ automatiskt ([§3.6]).
   meddelandets namespace, och saknas det blir de globala.
 - Logga `CUSTOMER_UPDATED`.
 
-Versionsvakten nycklas på kundens partyId, efter en eventuell mappning från legalId.
+Versionsvakten nycklas på kundens partyId, efter en eventuell mappning från legalId. En rättning (`v = s`) tillämpas
+som en ny version, eftersom kunden inte har någon historik.
 
 **DELETE för `CUSTOMER`**
 
@@ -344,8 +352,9 @@ Saknar parten både partyId och ett legalId som går att mappa ignoreras meddela
 
 Radera kunden med allt den äger ([§3.6]), om den finns, och logga `CUSTOMER_DELETED`. Det gäller i varje cell i
 versionsmatrisen som inte är inaktuell ([§3.4]). Alla rader i `source_object` för `CUSTOMER` med partyId:t raderas, även
-när kunden saknas, så ingen tombstone med partyId sparas. Personens kontaktrader hos andra kunder raderas också, även
-kontaktpersonerna från REST ([§5.3]), och personens rad i `contact_setting` ([§5.6]).
+när kunden saknas, så ingen tombstone med partyId sparas. Personens kontaktrader hos andra kunder i kommunen raderas
+från alla källor, också när kunden saknas. Det gäller även kontaktpersonerna från REST ([§5.3]) och funktionärsraderna
+från LegalEntity ([§5.5]). Personens rad i `contact_setting` raderas också ([§5.6]).
 
 **UPDATE och DELETE för `CONTACT_SETTING`**
 
@@ -399,8 +408,8 @@ för att kundens sista engagemang gör det.
   partyId. Ett senare, äldre `CUSTOMER UPDATE` kan då skapa kunden igen.
 - Ett senare meddelande som nämner kunden skapar den på nytt. Det är avsiktligt, eftersom källsystemet är master.
 - En kund som bara har `CUSTOMER`-data raderas aldrig automatiskt, bara av ett `CUSTOMER DELETE` eller via REST.
-- En radering via REST låser först kundens rader i `source_object` för `CUSTOMER` och sedan kunden, i samma ordning som
-  meddelandeflödet ([§3.3]).
+- En radering via REST låser först kundens rader i `source_object` för `CUSTOMER` och sedan kunden, i samma ordning och
+  med samma omförsök som meddelandeflödet ([§3.3]).
 - När en notering eller en kontaktperson skapas via REST låses kunden först med `FOR UPDATE`, och saknas den skapas den
   med `saveAndFlush` ([beslut 92]). När en notering eller kontaktperson ändras eller raderas, när en notering får eller
   förlorar en bilaga och när kunden får eller förlorar en etikett, låses kunden bara med `FOR UPDATE`, och saknas kunden

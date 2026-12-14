@@ -223,7 +223,8 @@ class ValidObjectMessageConstraintValidatorTest {
 					return message;
 				}),
 				List.of()),
-			// A CUSTOMER message without ids passes, and C6 ignores it with a WARN, since the error is in the source's data
+			// A CUSTOMER message without ids passes, and the service ignores it with a WARN, since the error is in the
+			// source's data
 			arguments("33: CUSTOMER DELETE whose party has no ids",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").put("operation", "DELETE").without("objectId");
