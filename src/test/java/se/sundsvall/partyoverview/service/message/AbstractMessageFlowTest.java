@@ -3,6 +3,7 @@ package se.sundsvall.partyoverview.service.message;
 import generated.se.sundsvall.partyoverview.ObjectMessage;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,11 +12,13 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.sundsvall.dept44.requestid.RequestId;
 import se.sundsvall.partyoverview.Application;
 import se.sundsvall.partyoverview.integration.citizen.CitizenIntegration;
@@ -66,6 +69,8 @@ abstract class AbstractMessageFlowTest {
 	final Map<String, LegalEntity> legalEntities = new HashMap<>();
 	/** The officers per organization number */
 	final Map<String, List<Officer>> officers = new HashMap<>();
+	/** Whether a transaction was active, for each call that the stubs of Citizen and LegalEntity answer */
+	final List<Boolean> transactionActiveOnCalls = Collections.synchronizedList(new ArrayList<>());
 
 	@BeforeEach
 	void setupFlow() {
@@ -75,26 +80,37 @@ abstract class AbstractMessageFlowTest {
 			addRole(source, null, "CONTACT", "CONTACT_PERSON");
 			addRole(source, null, "OBSERVER", "IGNORED");
 		}
-		lenient().when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenAnswer(invocation -> {
+		lenient().when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenAnswer(recorded(invocation -> {
 			final Collection<String> partyIds = invocation.getArgument(1);
 			final var answer = new LinkedHashMap<String, Citizen>();
 			partyIds.stream()
 				.filter(citizenLevels::containsKey)
 				.forEach(partyId -> answer.put(partyId, new Citizen(partyId, citizenLevels.get(partyId), null, null, null, List.of())));
 			return answer;
-		});
-		lenient().when(citizenIntegration.getPartyIds(anyString(), anyCollection())).thenAnswer(invocation -> {
+		}));
+		lenient().when(citizenIntegration.getCitizen(anyString(), anyString())).thenAnswer(recorded(invocation -> Optional.empty()));
+		lenient().when(citizenIntegration.getPartyIds(anyString(), anyCollection())).thenAnswer(recorded(invocation -> {
 			final Collection<String> numbers = invocation.getArgument(1);
 			final var answer = new LinkedHashMap<String, String>();
 			numbers.stream().filter(personPartyIds::containsKey).forEach(number -> answer.put(number, personPartyIds.get(number)));
 			return answer;
-		});
+		}));
 		lenient().when(legalEntityIntegration.getPartyId(anyString(), anyString()))
-			.thenAnswer(invocation -> Optional.ofNullable(enterprisePartyIds.get(invocation.<String>getArgument(1))));
+			.thenAnswer(recorded(invocation -> Optional.ofNullable(enterprisePartyIds.get(invocation.<String>getArgument(1)))));
 		lenient().when(legalEntityIntegration.getLegalEntity(anyString(), anyString()))
-			.thenAnswer(invocation -> Optional.ofNullable(legalEntities.get(invocation.<String>getArgument(1))));
+			.thenAnswer(recorded(invocation -> Optional.ofNullable(legalEntities.get(invocation.<String>getArgument(1)))));
 		lenient().when(legalEntityIntegration.getOfficers(anyString(), anyString()))
-			.thenAnswer(invocation -> officers.getOrDefault(invocation.<String>getArgument(1), List.of()));
+			.thenAnswer(recorded(invocation -> officers.getOrDefault(invocation.<String>getArgument(1), List.of())));
+	}
+
+	/**
+	 * @return the answer, which first notes in {@link #transactionActiveOnCalls} whether a transaction is active
+	 */
+	private Answer<Object> recorded(final Answer<Object> answer) {
+		return invocation -> {
+			transactionActiveOnCalls.add(TransactionSynchronizationManager.isActualTransactionActive());
+			return answer.answer(invocation);
+		};
 	}
 
 	@AfterEach

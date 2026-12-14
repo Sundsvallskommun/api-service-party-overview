@@ -165,8 +165,8 @@ resilience4j:
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
   `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
   `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund. Varje
-  part loggas på WARN, och varje roll sparas som `UNCLASSIFIED`, så att `UnclassifiedRoleHealthIndicator` larmar
-  ([§12.2]).
+  roll loggas på WARN med källan och rollkoden, utan partyId, och sparas som `UNCLASSIFIED`, så att
+  `UnclassifiedRoleHealthIndicator` larmar ([§12.2]).
 - I SupportManagement är rollerna fritext per namespace, om inte namespacet har rollvalidering, och en tom roll godkänns
   alltid. `CONTACT_PERSON` finns inte i SM:s testdata. Vilka roller som är kundroller och kontaktroller i SM, och vilka
   som ska ignoreras, tas fram ur rollerna på produktionens stakeholders tillsammans med verksamheterna innan rollerna

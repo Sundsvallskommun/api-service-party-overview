@@ -69,6 +69,7 @@ import static se.sundsvall.partyoverview.integration.db.model.Outcome.ENGAGEMENT
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.PROTECTION_CHANGED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.STALE_MESSAGE_IGNORED;
 import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRISE;
+import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
 import static se.sundsvall.partyoverview.service.message.VersionDecision.APPLY_WITH_HISTORY;
 import static se.sundsvall.partyoverview.service.message.VersionDecision.MARK_DELETED;
@@ -457,8 +458,9 @@ class MessageWriter {
 	}
 
 	/**
-	 * Calculates the protection level of every locked customer that is not deleted again. A changed level is logged,
-	 * except for a new customer. A customer that the message is not about gets a row without the object.
+	 * Calculates the protection level of every locked customer that is not deleted again. A changed level is logged, and
+	 * so is a new customer's first level unless it is {@code NONE}. A customer that the message is not about gets a row
+	 * without the object.
 	 */
 	private void recalculateProtection(final WriteState write, final List<CustomerEntity> deletable) {
 		for (final var customer : write.lockedCustomers) {
@@ -466,7 +468,8 @@ class MessageWriter {
 				continue;
 			}
 			final var changed = protectionService.recalculate(customer);
-			if (changed && !write.createdCustomers.containsKey(customer.getId())) {
+			final var logged = write.createdCustomers.containsKey(customer.getId()) ? customer.getProtectionLevel() != NONE : changed;
+			if (logged) {
 				final var context = write.objectCustomerIds.contains(customer.getId()) ? write.context : write.context.withoutObject();
 				technicalLogService.log(context, customer, PROTECTION_CHANGED);
 			}

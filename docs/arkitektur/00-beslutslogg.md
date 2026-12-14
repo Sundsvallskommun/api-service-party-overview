@@ -31,10 +31,11 @@ Källsystemen är master för engagemang och kunddata. party-overview lagrar env
 
 Kunddata (namn, adresser, kontaktuppgifter och kontaktpersoner) kommer från meddelanden och går bara att läsa via REST.
 Undantagen är namn och adress från Citizen och LegalEntity när en notering eller en kontaktperson från REST skapar
-kunden ([beslut 6]), och när den nattliga kontrollen fyller i dem för en privatkund som aldrig har fått några
-([§5.4]). Företagsprofilen och företagets funktionärer kommer från LegalEntity ([beslut 58], [beslut 70]), och
-kontaktinställningarna från ContactSettings ([beslut 71]). Kontaktpersoner som läggs till via REST ägs av
-party-overview ([beslut 65]).
+kunden ([beslut 6]), och när den nattliga kontrollen fyller i dem för en kund som aldrig har fått några ([§5.4]).
+Dessutom håller den nattliga kontrollen och ändringskön en privatkunds adress från Citizen aktuell, också när kunden
+har namn och adresser från meddelanden ([beslut 21]). Företagsprofilen och företagets funktionärer kommer från
+LegalEntity ([beslut 58], [beslut 70]), och kontaktinställningarna från ContactSettings ([beslut 71]).
+Kontaktpersoner som läggs till via REST ägs av party-overview ([beslut 65]).
 
 **Valdes bort:** Att party-overview är master för kunddata.
 
@@ -1540,6 +1541,7 @@ hanteras som skyddat ([§5.4]).
 [§12.1]: 12-drift.md#121-larm-för-dead-letter-köer
 [§11.4]: 11-publicerare.md#114-contract-contract
 [beslut 15]: #beslut-15-partsrollerna-avgör-vem-som-är-kund-och-kontaktperson
+[beslut 21]: #beslut-21-namn-och-adress-nyast-vinner
 [beslut 19]: #beslut-19-supportmanagement-publicerar-bara-namespaces-med-opt-in
 [beslut 34]: #beslut-34-casedata-publicerar-ärenden-och-sekretessärenden-som-delete
 [beslut 37]: #beslut-37-casedata-publicerar-bara-sbk_mex-tills-vidare

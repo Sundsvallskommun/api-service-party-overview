@@ -232,9 +232,11 @@ får lämnas ut utan prövning ([beslut 27]). Det gäller kunder och kontaktpers
 | Engagemangsmeddelanden                                             | `engagement.party_protection`                                                                                       | när objektet uppdateras. Försvinner med engagemanget.                                                               |
 
 Ordningen är `NONE` < `UNKNOWN` < `SECRECY_MARKING` < `PROTECTED_REGISTRATION`. Nivån räknas om i samma transaktion
-varje gång någon av källorna ändras. En ändrad nivå loggas som `PROTECTION_CHANGED` i den tekniska loggen. `UNKNOWN`
-kommer bara från folkbokföringen. En källas `SECRECY_MARKING` eller `PROTECTED_REGISTRATION` går före den, eftersom den
-säger mer. Att en källa inte anger något skydd ändrar inte `UNKNOWN`.
+varje gång någon av källorna ändras. En ändrad nivå loggas som `PROTECTION_CHANGED` i den tekniska loggen. En ny kunds
+första nivå loggas också så, när den inte är `NONE`, oavsett om meddelandeflödet, en notering eller en kontaktperson
+från REST skapar kunden, så att loggen visar en ny kunds skydd från början. `UNKNOWN` kommer bara från
+folkbokföringen. En källas `SECRECY_MARKING` eller `PROTECTED_REGISTRATION` går före den, eftersom den säger mer. Att
+en källa inte anger något skydd ändrar inte `UNKNOWN`.
 
 En kontaktperson kan också ha nivån `UNVERIFIED`, som betyder att skyddet inte går att kontrollera ([§5.3]). En kund
 har aldrig den. Ordningen för kontaktpersoner är `NONE` < `UNVERIFIED` < `UNKNOWN` < `SECRECY_MARKING` <
@@ -324,10 +326,11 @@ första meddelandena har då redan dead-letterats, så larmet har gått.
 
 **Dokumentation.** README, javadoc för enumen `ProtectionLevel` och OpenAPI-specens beskrivning av `protectionLevel`
 beskriver alla fem värden. För `UNKNOWN` står när värdet uppstår, att kunden ska hanteras som skyddad och att den
-nattliga kontrollen ersätter det. För `UNVERIFIED` står att det bara gäller kontaktpersoner, att skyddet inte går att
-kontrollera och att värdet inte ersätts förrän källan skriver om kontaktpersonen. Beskrivningen säger att en nivå som
-inte är `NONE` betyder att uppgifterna inte får lämnas ut utan prövning, och att konsumenten ansvarar för prövningen.
-`classified` och `protectedNr` beskrivs som Citizens värden.
+nattliga kontrollen ersätter det. För `UNVERIFIED` står att det bara gäller kontaktpersoner och att skyddet inte går att
+kontrollera, också för en funktionär vars nummer inte finns eller vars `identity.type` är okänt ([§5.5]). Där står
+också att värdet inte ersätts förrän källan skriver om kontaktpersonen, eller för en funktionär förrän företagets
+profil skrivs igen. Beskrivningen säger att en nivå som inte är `NONE` betyder att uppgifterna inte får lämnas ut utan
+prövning, och att konsumenten ansvarar för prövningen. `classified` och `protectedNr` beskrivs som Citizens värden.
 
 **Hantering när kunden är skyddad** (`protection_level ≠ NONE`, [beslut 27]):
 

@@ -39,7 +39,8 @@ raderas med kunden ger ingen egen rad, eftersom `CUSTOMER_DELETED` täcker den, 
 notering eller kund ger ingen egen rad.
 
 Ändringar i `registry_person` loggas inte, eftersom raden inte hör till någon kund. En kunds egen nivå loggas som
-`PROTECTION_CHANGED`, också när den ändras för att personens rad har ändrats ([§5.4]).
+`PROTECTION_CHANGED`, också när den ändras för att personens rad har ändrats ([§5.4]). En ny kund får
+`PROTECTION_CHANGED` med sin första nivå, när den inte är `NONE`, utöver `CUSTOMER_CREATED`.
 
 En kund som meddelandet eller anropet inte gäller, men vars nivå ändras för att personens rad har ändrats, får
 `PROTECTION_CHANGED` med kanalen och `message_id` eller `request_id`, men utan källa, objekttyp, objekt-id, operation,

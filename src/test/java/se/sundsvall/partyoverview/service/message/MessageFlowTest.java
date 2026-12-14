@@ -3,10 +3,8 @@ package se.sundsvall.partyoverview.service.message;
 import generated.se.sundsvall.partyoverview.Address;
 import generated.se.sundsvall.partyoverview.PartyType;
 import generated.se.sundsvall.partyoverview.Protection;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -17,11 +15,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.sundsvall.dept44.exception.ClientProblem;
-import se.sundsvall.partyoverview.integration.citizen.CitizenIntegration;
-import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration;
+import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
 
 import static generated.se.sundsvall.partyoverview.AddressType.INVOICE_ADDRESS;
 import static generated.se.sundsvall.partyoverview.AddressType.POSTAL_ADDRESS;
@@ -33,9 +28,9 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
@@ -45,11 +40,15 @@ import static se.sundsvall.partyoverview.service.message.MessageTestData.MUNICIP
 import static se.sundsvall.partyoverview.service.message.MessageTestData.OBJECT_ID;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.ORGANIZATION_NUMBER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.OTHER_OBJECT_ID;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.OTHER_ORGANIZATION_NUMBER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.OTHER_SOURCE;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.OWNER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.P1;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.P2;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.P3;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.PERSONAL_NUMBER;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.SOLE_TRADER;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.SOLE_TRADER_NUMBER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.SOURCE;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.UNKNOWN_PERSONAL_NUMBER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.address;
@@ -95,6 +94,7 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 	@MethodSource("versionMatrix")
 	void appliesTheVersionMatrix(final String stored, final String operation, final long version, final long storedVersion, final boolean deleted,
 		final boolean hasEngagement, final Set<String> outcomes, final int historyRows) {
+		citizenLevels.put(P1, NONE);
 		if (!"missing".equals(stored)) {
 			handle(update(5, privateParty(P1, "APPLICANT")));
 		}
@@ -118,6 +118,7 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 
 	@Test
 	void theSameMessageTwiceGivesNoDuplicatedHistory() {
+		citizenLevels.put(P1, NONE);
 		final var message = update(1, privateParty(P1, "APPLICANT"));
 		final var first = handle(message);
 		final var second = handle(message);
@@ -547,20 +548,29 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 		assertThat(outcomes(P2, messageId)).containsExactlyInAnyOrder("ENGAGEMENT_REMOVED", "PROTECTION_CHANGED");
 	}
 
+	/**
+	 * A new company with officers, a sole trader from its number and a private customer reach every call that the flow
+	 * makes to Citizen and LegalEntity.
+	 */
 	@Test
 	void theFlowCallsNoIntegrationInATransaction() {
-		final var active = new ArrayList<Boolean>();
-		doAnswer(invocation -> {
-			active.add(TransactionSynchronizationManager.isActualTransactionActive());
-			return Map.of();
-		}).when(citizenIntegration).getCitizens(anyString(), anyCollection());
+		legalEntities.put(COMPANY, legalEntity(COMPANY, ORGANIZATION_NUMBER));
+		officers.put(ORGANIZATION_NUMBER, List.of(
+			new Officer("Anna Andersson", "Styrelseledamot", PERSONAL_NUMBER, "PERSONNUMMER"),
+			new Officer("Revisorn AB", "Revisor", OTHER_ORGANIZATION_NUMBER, "ORGANISATIONSNUMMER")));
+		personPartyIds.put(PERSONAL_NUMBER, OWNER);
+		enterprisePartyIds.put(OTHER_ORGANIZATION_NUMBER, P2);
+		enterprisePartyIds.put(SOLE_TRADER_NUMBER, SOLE_TRADER);
+		legalEntities.put(SOLE_TRADER, legalEntity(SOLE_TRADER, SOLE_TRADER_NUMBER));
 
-		handle(update(1, privateParty(P1, "APPLICANT")));
+		handle(update(1, enterpriseParty(COMPANY, "APPLICANT"), legalIdParty(PartyType.ENTERPRISE, SOLE_TRADER_NUMBER, "APPLICANT"), privateParty(P1, "APPLICANT")));
 
-		assertThat(active).containsExactly(false);
-		assertThat(MessageService.class.getAnnotation(Transactional.class)).isNull();
-		assertThat(Stream.of(MessageService.class.getDeclaredMethods()).filter(method -> method.isAnnotationPresent(Transactional.class))).isEmpty();
-		assertThat(Stream.of(MessageWriter.class.getDeclaredFields()).map(Field::getType).map(Class::getName))
-			.doesNotContain(CitizenIntegration.class.getName(), LegalEntityIntegration.class.getName());
+		verify(citizenIntegration, times(2)).getPartyIds(anyString(), anyCollection());
+		verify(citizenIntegration).getCitizens(anyString(), anyCollection());
+		verify(legalEntityIntegration, times(2)).getPartyId(anyString(), anyString());
+		verify(legalEntityIntegration, times(2)).getLegalEntity(anyString(), anyString());
+		verify(legalEntityIntegration).getOfficers(anyString(), anyString());
+		assertThat(transactionActiveOnCalls).hasSize(8).containsOnly(false);
+		assertThat(customer(SOLE_TRADER)).containsEntry("registry_party_id", OWNER);
 	}
 }

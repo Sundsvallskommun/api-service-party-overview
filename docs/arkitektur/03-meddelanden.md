@@ -233,10 +233,11 @@ MessageListener (alla köer)                          ingen transaktion
                (FOR UPDATE, och saveAndFlush om kunden saknas), och kunderna med engagemang i objektet,
                kontaktpersonerna som finns som kunder och kunderna som pekar på personerna med svar från
                steg 5 (bara FOR UPDATE)
-            d. tillämpa UPDATE eller DELETE (§3.5). Kontaktraderna hos andra kunder raderas för de
-               kunder som ska raderas automatiskt (§3.6). Svaren från steg 5 skrivs i registry_person med
-               ordningsvakten (§5.4), och en saknad rad skapas med UNKNOWN. Kontaktraderna
-               sparas, och kundernas skyddsnivå räknas om (§5.4). Nya företagskunder får sin profil (§5.5).
+            d. tillämpa UPDATE eller DELETE (§3.5), och skriv engagemangens kontaktrader till databasen.
+               Kontaktraderna hos andra kunder raderas för de kunder som ska raderas automatiskt (§3.6).
+               Svaren från steg 5 skrivs i registry_person med ordningsvakten (§5.4), och en saknad rad
+               skapas med UNKNOWN. Nya företagskunder får sin profil (§5.5). Sist räknas kundernas
+               skyddsnivå om (§5.4).
             e. skriv teknisk logg för varje berörd kund och markera kunden för sökindexering
                (search_index_queue, §6.2)
             f. radera de kunder som ska raderas automatiskt (§3.6)
@@ -300,7 +301,7 @@ MessageListener (alla köer)                          ingen transaktion
 1. För varje kundpart ([§5.3]):
    - Skapa kunden om den saknas (`CUSTOMER_CREATED`). En ny privatkund eller enskild firma får folkbokföringens nivå
      från personens rad i `registry_person`, som steg 5 i [§3.3] hämtar från Citizen när raden saknas eller har
-     `UNKNOWN`.
+     `UNKNOWN`. En ny kund vars första nivå inte är `NONE` loggas också som `PROTECTION_CHANGED` ([§5.4]).
 2. Gör upsert av engagemangsraden per kund, nycklad på `(municipality_id, object_type, object_id, source, customer_id)`:
    - envelope-fälten, roller, namespace och `party_protection` (partens `protection`)
    - `ENGAGEMENT_CREATED` om raden är ny, annars `ENGAGEMENT_UPDATED`
@@ -314,8 +315,8 @@ MessageListener (alla köer)                          ingen transaktion
 7. Radera de kunder från steg 5 som ska raderas automatiskt ([§3.6]).
 
 En kund som förekommer flera gånger i `parties` blir en enda rad, och rollerna slås ihop. Rollerna trimmas och jämförs
-skiftlägeskänsligt, som `engagement_role.role` gör ([§4.2]), så `Applicant` och `APPLICANT` blir två rader. Den tomma
-rollen `""` klassar bara en part utan roller ([§5.3]) och sparas inte i `engagement_role`.
+skiftlägeskänsligt, som `engagement_role.role` gör ([§4.2]), så `Applicant` och `APPLICANT` blir två rader. En part
+utan roller och en blank roll har den tomma rollen `""` ([§5.3]). Den klassas men sparas inte i `engagement_role`.
 
 **DELETE för `ERRAND`, `ASSET` och `CONTRACT`**
 

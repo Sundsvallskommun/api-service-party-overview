@@ -12,8 +12,9 @@ public enum ProtectionLevel {
 
 	/**
 	 * Only for contact persons, never for a customer. The protection cannot be checked, since the contact person has
-	 * neither partyId nor legalId, or it could not be told whether a company is a sole trader or who owns it. The level is
-	 * not replaced until the source writes the contact person again.
+	 * neither partyId nor legalId, it could not be told whether a company is a sole trader or who owns it, or an officer
+	 * from LegalEntity has a number that is not found or an unknown identity type. The level is not replaced until the
+	 * source writes the contact person again, or, for an officer, until the company's profile is written again.
 	 */
 	UNVERIFIED,
 

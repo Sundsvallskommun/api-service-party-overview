@@ -88,7 +88,32 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 			assertThat(row.get("checked")).isNotNull();
 		});
 		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
-		assertThat(outcomes(P1, messageId)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED");
+		assertThat(outcomes(P1, messageId)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED", "PROTECTION_CHANGED");
+	}
+
+	@Test
+	void aNewCustomersFirstLevelIsLoggedUnlessItIsNone() {
+		citizenLevels.put(P1, SECRECY_MARKING);
+		citizenLevels.put(P2, NONE);
+
+		final var messageId = handle(update(1, privateParty(P1, "APPLICANT"), privateParty(P2, "APPLICANT"), privateParty(P3, "APPLICANT")));
+
+		assertThat(logRows(MUNICIPALITY_ID, P1)).filteredOn(row -> "PROTECTION_CHANGED".equals(row.get("outcome"))).singleElement().satisfies(row -> {
+			assertThat(row)
+				.containsEntry("protection_level", "SECRECY_MARKING")
+				.containsEntry("channel", "MESSAGE")
+				.containsEntry("message_id", messageId)
+				.containsEntry("source", "CASE_DATA")
+				.containsEntry("object_id", "errand-1");
+		});
+		assertThat(outcomes(P2, messageId)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED");
+		assertThat(outcomes(P3, messageId)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED", "PROTECTION_CHANGED");
+		assertThat(customer(P3)).containsEntry("protection_level", "UNKNOWN");
+
+		final var secondId = handle(update(2, privateParty(P1, "APPLICANT"), privateParty(P2, "APPLICANT"), privateParty(P3, "APPLICANT")));
+
+		assertThat(outcomes(P1, secondId)).containsExactly("ENGAGEMENT_UPDATED");
+		assertThat(outcomes(P3, secondId)).containsExactly("ENGAGEMENT_UPDATED");
 	}
 
 	@ParameterizedTest
@@ -113,7 +138,7 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 				.containsEntry("protection", "UNKNOWN")
 				.containsEntry("checked", null);
 		});
-		assertThat(output).contains("Citizen did not answer for the protection of 1 persons in a message from CASE_DATA").doesNotContain(P1);
+		assertThat(output).contains("Citizen did not answer in a message from CASE_DATA. Customers concerned: 1, contact persons concerned: 0").doesNotContain(P1);
 	}
 
 	@Test
@@ -126,7 +151,7 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 		final var messageId = handle(update(1, privateParty(P1, "APPLICANT")));
 
 		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
-		assertThat(outcomes(P1, messageId)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED");
+		assertThat(outcomes(P1, messageId)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED", "PROTECTION_CHANGED");
 		assertThat(customer(OTHER_MUNICIPALITY_ID, P1)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(customer(OTHER_MUNICIPALITY_ID, SOLE_TRADER)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(logRows(OTHER_MUNICIPALITY_ID, P1)).singleElement().satisfies(row -> {
@@ -196,6 +221,6 @@ class MessageFlowProtectionTest extends AbstractMessageFlowTest {
 				.containsEntry("protected_nr", "J");
 		});
 		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
-		assertThat(outcomes(P1)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED", "ENGAGEMENT_CREATED");
+		assertThat(outcomes(P1)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "ENGAGEMENT_CREATED", "ENGAGEMENT_CREATED", "PROTECTION_CHANGED");
 	}
 }

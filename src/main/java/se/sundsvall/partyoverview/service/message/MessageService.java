@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,6 +16,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -80,7 +84,8 @@ import static se.sundsvall.partyoverview.integration.util.LegalIdUtil.isPersonal
  * points at, and that is missing in {@code registry_person} or has {@code UNKNOWN}.</li>
  * </ul>
  * When Citizen or LegalEntity does not answer one of the last two, the message is applied anyway, with an unknown or
- * unverified protection, or without a profile. A 401 from Citizen, and every other {@code ClientProblem}, is thrown.
+ * unverified protection, or without a profile, and one WARN per integration gives the message's source and the number
+ * of customers and contact persons concerned. A 401 from Citizen, and every other {@code ClientProblem}, is thrown.
  * Nothing that Citizen or LegalEntity answers is logged, and no log line has a legalId or a partyId.
  */
 @Service
@@ -91,6 +96,8 @@ public class MessageService {
 	private static final Set<ObjectType> OBJECT_TYPES = Set.of(ERRAND, ASSET, CONTRACT);
 	private static final Set<String> PERSON_IDENTITY_TYPES = Set.of("PERSONNUMMER", "SAMORDNINGSNUMMER");
 	private static final Set<String> ORGANIZATION_IDENTITY_TYPES = Set.of("ORGANISATIONSNUMMER");
+	private static final String CITIZEN_NAME = "Citizen";
+	private static final String LEGAL_ENTITY_NAME = "LegalEntity";
 
 	private final PartyRoleRepository partyRoleRepository;
 	private final CustomerRepository customerRepository;
@@ -203,6 +210,7 @@ public class MessageService {
 	 */
 	private PreparedMessage lookUpParties(final ObjectChange change, final ClassifiedParties classified) {
 		final var municipalityId = change.municipalityId();
+		final var noAnswers = new NoAnswers();
 		final var partyIds = new LinkedHashSet<String>();
 		classified.customers().forEach(party -> partyIds.add(party.partyId()));
 		classified.contactPersons().stream().map(contact -> contact.party().partyId()).filter(Objects::nonNull).forEach(partyIds::add);
@@ -213,7 +221,7 @@ public class MessageService {
 		final var registryPartyIds = new LinkedHashSet<String>();
 		final var customers = new ArrayList<CustomerParty>();
 		for (final var party : classified.customers()) {
-			final var newCustomer = existing.containsKey(party.partyId()) ? null : newCustomer(municipalityId, party);
+			final var newCustomer = existing.containsKey(party.partyId()) ? null : newCustomer(municipalityId, party, noAnswers);
 			if (newCustomer != null) {
 				Optional.ofNullable(newCustomer.registryPartyId()).ifPresent(registryPartyIds::add);
 				Optional.ofNullable(newCustomer.profile()).ifPresent(profile -> profile.officers().stream()
@@ -226,58 +234,73 @@ public class MessageService {
 
 		final var contactPersons = new ArrayList<ContactPerson>();
 		for (final var candidate : classified.contactPersons()) {
-			final var protection = contactProtection(municipalityId, candidate.party(), existing);
+			final var protection = contactProtection(municipalityId, candidate.party(), existing, noAnswers::contactPerson);
 			Optional.ofNullable(protection.registryPartyId()).ifPresent(registryPartyIds::add);
 			contactPersons.add(new ContactPerson(candidate.party(), candidate.role(), protection));
 		}
 
-		return new PreparedMessage(change, customers, contactPersons, classified.retainablePartyIds(), registryAnswers(change, registryPartyIds));
+		final var registryAnswers = registryAnswers(municipalityId, registryPartyIds,
+			(integration, unanswered) -> noAnswers.persons(integration, unanswered, customers, contactPersons));
+		noAnswers.log(change.source());
+		return new PreparedMessage(change, customers, contactPersons, classified.retainablePartyIds(), registryAnswers);
 	}
 
-	private NewCustomer newCustomer(final String municipalityId, final PartyChange party) {
+	private NewCustomer newCustomer(final String municipalityId, final PartyChange party, final NoAnswers noAnswers) {
 		if (party.partyType() != ENTERPRISE) {
 			return new NewCustomer(party.partyId(), false, null);
 		}
 		final var fetched = OffsetDateTime.now(systemDefault());
-		final Optional<LegalEntity> legalEntity = noAnswerAsEmpty(() -> legalEntityIntegration.getLegalEntity(municipalityId, party.partyId()));
+		final Optional<LegalEntity> legalEntity = orNoAnswer(noAnswers::customer,
+			() -> ask(LEGAL_ENTITY_NAME, () -> legalEntityIntegration.getLegalEntity(municipalityId, party.partyId())));
 		final var kind = party.legalId() != null ? kindOf(party.legalId()) : legalEntity.map(LegalEntity::kind).orElse(Kind.UNKNOWN);
 		final var organizationNumber = party.legalId() != null ? party.legalId() : legalEntity.map(LegalEntity::organizationNumber).orElse(null);
 
 		final NewCustomer withoutProfile = switch (kind) {
 			case COMPANY -> new NewCustomer(null, false, null);
 			case UNKNOWN -> new NewCustomer(null, true, null);
-			case SOLE_TRADER -> ownerPartyId(municipalityId, organizationNumber)
+			case SOLE_TRADER -> ownerPartyId(municipalityId, organizationNumber, noAnswers::customer)
 				.map(owner -> new NewCustomer(owner, false, null))
 				.orElseGet(() -> new NewCustomer(null, true, null));
 		};
 		final var profile = legalEntity
 			.filter(answer -> answer.profile() != null)
-			.flatMap(answer -> officers(municipalityId, kind == Kind.SOLE_TRADER ? null : answer.organizationNumber())
+			.flatMap(answer -> officers(municipalityId, kind == Kind.SOLE_TRADER ? null : answer.organizationNumber(), noAnswers)
 				.map(officers -> new FetchedProfile(answer.profile(), officers, fetched)));
 		return new NewCustomer(withoutProfile.registryPartyId(), withoutProfile.registryPartyUnknown(), profile.orElse(null));
 	}
 
 	/**
 	 * @param  organizationNumber the company's number, or null for a sole trader, which has no officers
+	 * @param  noAnswers          counts the customer when Citizen or LegalEntity did not answer, and an officer whose
+	 *                            owner Citizen did not answer for, when the officers are returned
 	 * @return                    the officers with their numbers looked up, or empty when Citizen or LegalEntity did not
 	 *                            answer, so that no profile is written
 	 */
-	private Optional<List<OfficerContact>> officers(final String municipalityId, final String organizationNumber) {
+	private Optional<List<OfficerContact>> officers(final String municipalityId, final String organizationNumber, final NoAnswers noAnswers) {
 		if (organizationNumber == null) {
 			return Optional.of(List.of());
 		}
-		return noAnswerAsEmpty(() -> {
-			final var officers = legalEntityIntegration.getOfficers(municipalityId, organizationNumber);
+		final var unansweredOfficers = new ArrayList<String>();
+		final Optional<List<OfficerContact>> officerContacts = orNoAnswer(noAnswers::customer, () -> {
+			final var officers = ask(LEGAL_ENTITY_NAME, () -> legalEntityIntegration.getOfficers(municipalityId, organizationNumber));
 			final var personalIdentityNumbers = officers.stream()
 				.filter(officer -> identityTypeIn(officer, PERSON_IDENTITY_TYPES) && isPersonalIdentityNumber(officer.identityCode()))
 				.map(officer -> LegalIdUtil.toTwelveDigits(officer.identityCode(), LocalDate.now(systemDefault())))
 				.toList();
-			final var personPartyIds = citizenIntegration.getPartyIds(municipalityId, personalIdentityNumbers);
-			return Optional.of(officers.stream().map(officer -> toOfficerContact(municipalityId, officer, personPartyIds)).toList());
+			final var personPartyIds = ask(CITIZEN_NAME, () -> citizenIntegration.getPartyIds(municipalityId, personalIdentityNumbers));
+			return Optional.of(officers.stream().map(officer -> toOfficerContact(municipalityId, officer, personPartyIds, unansweredOfficers::add)).toList());
 		});
+		if (officerContacts.isPresent()) {
+			unansweredOfficers.forEach(noAnswers::contactPerson);
+		}
+		return officerContacts;
 	}
 
-	private OfficerContact toOfficerContact(final String municipalityId, final Officer officer, final Map<String, String> personPartyIds) {
+	/**
+	 * @param onNoAnswer gets the integration when the officer is a sole trader whose owner Citizen did not answer for
+	 */
+	private OfficerContact toOfficerContact(final String municipalityId, final Officer officer, final Map<String, String> personPartyIds,
+		final Consumer<String> onNoAnswer) {
 		if (identityTypeIn(officer, PERSON_IDENTITY_TYPES)) {
 			final var partyId = isPersonalIdentityNumber(officer.identityCode())
 				? personPartyIds.get(LegalIdUtil.toTwelveDigits(officer.identityCode(), LocalDate.now(systemDefault())))
@@ -286,9 +309,9 @@ public class MessageService {
 				partyId == null ? ContactProtection.unverified() : ContactProtection.registry(partyId));
 		}
 		if (identityTypeIn(officer, ORGANIZATION_IDENTITY_TYPES)) {
-			final var partyId = legalEntityIntegration.getPartyId(municipalityId, officer.identityCode()).orElse(null);
+			final var partyId = ask(LEGAL_ENTITY_NAME, () -> legalEntityIntegration.getPartyId(municipalityId, officer.identityCode())).orElse(null);
 			return new OfficerContact(officer.name(), officer.function(), partyId,
-				partyId == null ? ContactProtection.unverified() : enterpriseProtection(municipalityId, partyId, officer.identityCode()));
+				partyId == null ? ContactProtection.unverified() : enterpriseProtection(municipalityId, partyId, officer.identityCode(), onNoAnswer));
 		}
 		return new OfficerContact(officer.name(), officer.function(), null, ContactProtection.unverified());
 	}
@@ -297,7 +320,8 @@ public class MessageService {
 		return officer.identityCode() != null && officer.identityType() != null && types.contains(officer.identityType().toUpperCase(Locale.ROOT));
 	}
 
-	private ContactProtection contactProtection(final String municipalityId, final PartyChange party, final Map<String, CustomerEntity> existing) {
+	private ContactProtection contactProtection(final String municipalityId, final PartyChange party, final Map<String, CustomerEntity> existing,
+		final Consumer<String> onNoAnswer) {
 		if (party.partyId() == null) {
 			return ContactProtection.unverified();
 		}
@@ -308,20 +332,22 @@ public class MessageService {
 		if (customer != null && !customer.isRegistryPartyUnknown()) {
 			return customer.getRegistryPartyId() != null ? ContactProtection.registry(customer.getRegistryPartyId()) : ContactProtection.company();
 		}
-		return enterpriseProtection(municipalityId, party.partyId(), party.legalId());
+		return enterpriseProtection(municipalityId, party.partyId(), party.legalId(), onNoAnswer);
 	}
 
 	/**
 	 * Checks a company that is no customer, or whose ownership is unknown, as a new company customer.
 	 *
 	 * @param  organizationNumber the number from the message, or null to fetch it from LegalEntity
+	 * @param  onNoAnswer         gets the integration that did not answer
 	 * @return                    the owner for a sole trader, {@code NONE} for another company, and {@code UNVERIFIED}
 	 *                            when it cannot be told which it is or who owns it
 	 */
-	private ContactProtection enterpriseProtection(final String municipalityId, final String partyId, final String organizationNumber) {
+	private ContactProtection enterpriseProtection(final String municipalityId, final String partyId, final String organizationNumber,
+		final Consumer<String> onNoAnswer) {
 		var number = organizationNumber;
 		if (number == null) {
-			final var legalEntity = noAnswerAsEmpty(() -> legalEntityIntegration.getLegalEntity(municipalityId, partyId));
+			final var legalEntity = orNoAnswer(onNoAnswer, () -> ask(LEGAL_ENTITY_NAME, () -> legalEntityIntegration.getLegalEntity(municipalityId, partyId)));
 			if (legalEntity.map(LegalEntity::kind).orElse(Kind.UNKNOWN) == Kind.UNKNOWN) {
 				return ContactProtection.unverified();
 			}
@@ -330,7 +356,7 @@ public class MessageService {
 		if (kindOf(number) == Kind.COMPANY) {
 			return ContactProtection.company();
 		}
-		return ownerPartyId(municipalityId, number).map(ContactProtection::registry).orElseGet(ContactProtection::unverified);
+		return ownerPartyId(municipalityId, number, onNoAnswer).map(ContactProtection::registry).orElseGet(ContactProtection::unverified);
 	}
 
 	private static Kind kindOf(final String organizationNumber) {
@@ -338,20 +364,24 @@ public class MessageService {
 	}
 
 	/**
-	 * @return the partyId of a sole trader's owner, or empty when Citizen does not know the owner or did not answer
+	 * @param  onNoAnswer gets the integration when Citizen did not answer
+	 * @return            the partyId of a sole trader's owner, or empty when Citizen does not know the owner or did not
+	 *                    answer
 	 */
-	private Optional<String> ownerPartyId(final String municipalityId, final String organizationNumber) {
+	private Optional<String> ownerPartyId(final String municipalityId, final String organizationNumber, final Consumer<String> onNoAnswer) {
 		final var number = LegalIdUtil.toTwelveDigits(organizationNumber, LocalDate.now(systemDefault()));
-		return noAnswerAsEmpty(() -> Optional.ofNullable(citizenIntegration.getPartyIds(municipalityId, List.of(number)).get(number)));
+		return orNoAnswer(onNoAnswer, () -> Optional.ofNullable(ask(CITIZEN_NAME, () -> citizenIntegration.getPartyIds(municipalityId, List.of(number))).get(number)));
 	}
 
 	/**
 	 * Fetches the population register's status of the persons that are missing in {@code registry_person} or have
 	 * {@code UNKNOWN}. A person that Citizen has no record for gets an answer with {@code UNKNOWN}.
 	 *
-	 * @return the answers by partyId, or no answers when Citizen did not answer
+	 * @param  onNoAnswer gets the integration and the persons when Citizen did not answer
+	 * @return            the answers by partyId, or no answers when Citizen did not answer
 	 */
-	private Map<String, RegistryAnswer> registryAnswers(final ObjectChange change, final Collection<String> partyIds) {
+	private Map<String, RegistryAnswer> registryAnswers(final String municipalityId, final Collection<String> partyIds,
+		final BiConsumer<String, Set<String>> onNoAnswer) {
 		if (partyIds.isEmpty()) {
 			return Map.of();
 		}
@@ -364,9 +394,9 @@ public class MessageService {
 			return Map.of();
 		}
 		final var checked = OffsetDateTime.now(systemDefault());
-		final var citizens = noAnswerAsEmpty(() -> Optional.of(citizenIntegration.getCitizens(change.municipalityId(), toFetch)));
+		final var citizens = orNoAnswer(integration -> onNoAnswer.accept(integration, new HashSet<>(toFetch)),
+			() -> Optional.of(ask(CITIZEN_NAME, () -> citizenIntegration.getCitizens(municipalityId, toFetch))));
 		if (citizens.isEmpty()) {
-			LOG.warn("Citizen did not answer for the protection of {} persons in a message from {}, whose status stays unknown", toFetch.size(), change.source());
 			return Map.of();
 		}
 		final var answers = new LinkedHashMap<String, RegistryAnswer>();
@@ -377,16 +407,104 @@ public class MessageService {
 	}
 
 	/**
-	 * @return the call's answer, or empty when the integration gave no answer. A {@code ClientProblem} is thrown.
+	 * Calls Citizen or LegalEntity.
+	 *
+	 * @param  integration       the integration's name, for the log
+	 * @return                   the call's answer
+	 * @throws NoAnswerException when the integration gave no answer. Every other failure is thrown as it is.
 	 */
-	private static <T> Optional<T> noAnswerAsEmpty(final Supplier<Optional<T>> call) {
+	private static <T> T ask(final String integration, final Supplier<T> call) {
 		try {
 			return call.get();
 		} catch (final RuntimeException e) {
-			if (!isNoAnswer(e)) {
-				throw e;
+			if (isNoAnswer(e)) {
+				throw new NoAnswerException(integration, e);
 			}
+			throw e;
+		}
+	}
+
+	/**
+	 * @param  onNoAnswer gets the integration that gave no answer
+	 * @param  lookup     a lookup that calls the integrations with {@link #ask}
+	 * @return            the lookup's result, or empty when an integration gave no answer
+	 */
+	private static <T> Optional<T> orNoAnswer(final Consumer<String> onNoAnswer, final Supplier<Optional<T>> lookup) {
+		try {
+			return lookup.get();
+		} catch (final NoAnswerException e) {
+			onNoAnswer.accept(e.integration);
 			return Optional.empty();
+		}
+	}
+
+	/**
+	 * No answer from Citizen or LegalEntity, thrown by {@link #ask} and caught by {@link #orNoAnswer}, so that it never
+	 * leaves the service.
+	 */
+	private static final class NoAnswerException extends RuntimeException {
+
+		private static final long serialVersionUID = 1L;
+
+		private final String integration;
+
+		NoAnswerException(final String integration, final RuntimeException cause) {
+			super(integration + " did not answer", cause, false, false);
+			this.integration = integration;
+		}
+	}
+
+	/**
+	 * Counts, per integration, the customers and contact persons of a message that get an unknown or unverified
+	 * protection, or no profile, because Citizen or LegalEntity did not answer.
+	 */
+	private static final class NoAnswers {
+
+		private final Map<String, Concerned> concerned = new TreeMap<>();
+
+		void customer(final String integration) {
+			add(integration, 1, 0);
+		}
+
+		void contactPerson(final String integration) {
+			add(integration, 0, 1);
+		}
+
+		/**
+		 * Counts the new customers, the contact persons and the new companies' officers that point at a person whose status
+		 * the integration did not answer for.
+		 */
+		void persons(final String integration, final Set<String> partyIds, final List<CustomerParty> customers, final List<ContactPerson> contactPersons) {
+			final var newCustomers = customers.stream().map(CustomerParty::newCustomer).filter(Objects::nonNull).toList();
+			final var officers = newCustomers.stream()
+				.map(NewCustomer::profile)
+				.filter(Objects::nonNull)
+				.flatMap(profile -> profile.officers().stream())
+				.filter(officer -> partyIds.contains(officer.protection().registryPartyId()))
+				.count();
+			add(integration,
+				newCustomers.stream().filter(newCustomer -> partyIds.contains(newCustomer.registryPartyId())).count(),
+				contactPersons.stream().filter(contactPerson -> partyIds.contains(contactPerson.protection().registryPartyId())).count() + officers);
+		}
+
+		private void add(final String integration, final long customers, final long contactPersons) {
+			concerned.merge(integration, new Concerned(customers, contactPersons), Concerned::plus);
+		}
+
+		/**
+		 * Logs one WARN per integration that did not answer, with the message's source and the numbers, and without
+		 * partyIds.
+		 */
+		void log(final String source) {
+			concerned.forEach((integration, count) -> LOG.warn("{} did not answer in a message from {}. Customers concerned: {}, contact persons concerned: {}",
+				integration, source, count.customers(), count.contactPersons()));
+		}
+
+		private record Concerned(long customers, long contactPersons) {
+
+			Concerned plus(final Concerned other) {
+				return new Concerned(customers + other.customers, contactPersons + other.contactPersons);
+			}
 		}
 	}
 }

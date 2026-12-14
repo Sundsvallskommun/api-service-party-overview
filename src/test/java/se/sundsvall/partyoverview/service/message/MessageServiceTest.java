@@ -60,8 +60,10 @@ import static se.sundsvall.partyoverview.service.message.MessageTestData.OTHER_O
 import static se.sundsvall.partyoverview.service.message.MessageTestData.OWNER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.P1;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.P2;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.P3;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.PERSONAL_NUMBER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.PROFILE;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.SOLE_TRADER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.SOLE_TRADER_NUMBER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.SOURCE;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.UNKNOWN_PERSONAL_NUMBER;
@@ -216,7 +218,7 @@ class MessageServiceTest {
 	}
 
 	@Test
-	void aNewCompanyGetsItsProfileAndOfficers() {
+	void aNewCompanyGetsItsProfileAndOfficers(final CapturedOutput output) {
 		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, COMPANY)).thenReturn(Optional.of(legalEntity(COMPANY, ORGANIZATION_NUMBER)));
 		when(legalEntityIntegration.getOfficers(MUNICIPALITY_ID, ORGANIZATION_NUMBER)).thenReturn(List.of(
 			new Officer("Anna", "Ledamot", SOLE_TRADER_NUMBER, "Personnummer"),
@@ -241,6 +243,7 @@ class MessageServiceTest {
 			new OfficerContact("Cecilia", "Ledamot", null, ContactProtection.unverified()),
 			new OfficerContact("David", "Ledamot", null, ContactProtection.unverified()));
 		verify(citizenIntegration).getCitizens(MUNICIPALITY_ID, List.of(P1));
+		assertThat(output).doesNotContain("did not answer");
 	}
 
 	@Test
@@ -259,7 +262,7 @@ class MessageServiceTest {
 
 	@ParameterizedTest
 	@MethodSource("se.sundsvall.partyoverview.service.message.MessageTestData#noAnswers")
-	void noAnswerForTheOfficersGivesNoProfile(final RuntimeException failure) {
+	void noAnswerForTheOfficersGivesNoProfile(final RuntimeException failure, final CapturedOutput output) {
 		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, COMPANY)).thenReturn(Optional.of(legalEntity(COMPANY, ORGANIZATION_NUMBER)));
 		when(legalEntityIntegration.getOfficers(MUNICIPALITY_ID, ORGANIZATION_NUMBER)).thenReturn(List.of(new Officer("Anna", "Ledamot", PERSONAL_NUMBER,
 			"PERSONNUMMER")));
@@ -270,11 +273,13 @@ class MessageServiceTest {
 		final var newCustomer = prepared().customers().getFirst().newCustomer();
 		assertThat(newCustomer.profile()).isNull();
 		assertThat(newCustomer.registryPartyUnknown()).isFalse();
+		assertThat(output).contains("Citizen did not answer in a message from CASE_DATA. Customers concerned: 1, contact persons concerned: 0")
+			.doesNotContain("LegalEntity did not answer", COMPANY);
 	}
 
 	@ParameterizedTest
 	@MethodSource("se.sundsvall.partyoverview.service.message.MessageTestData#noAnswers")
-	void noAnswerForAnOfficersOrganizationNumberGivesNoProfile(final RuntimeException failure) {
+	void noAnswerForAnOfficersOrganizationNumberGivesNoProfile(final RuntimeException failure, final CapturedOutput output) {
 		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, COMPANY)).thenReturn(Optional.of(legalEntity(COMPANY, ORGANIZATION_NUMBER)));
 		when(legalEntityIntegration.getOfficers(MUNICIPALITY_ID, ORGANIZATION_NUMBER)).thenReturn(List.of(new Officer("Revisorn AB", "Revisor",
 			OTHER_ORGANIZATION_NUMBER, "ORGANISATIONSNUMMER")));
@@ -285,6 +290,68 @@ class MessageServiceTest {
 		final var newCustomer = prepared().customers().getFirst().newCustomer();
 		assertThat(newCustomer.profile()).isNull();
 		assertThat(newCustomer.registryPartyUnknown()).isFalse();
+		assertThat(output).contains("LegalEntity did not answer in a message from CASE_DATA. Customers concerned: 1, contact persons concerned: 0")
+			.doesNotContain("Citizen did not answer", COMPANY, OTHER_ORGANIZATION_NUMBER);
+	}
+
+	@ParameterizedTest
+	@MethodSource("se.sundsvall.partyoverview.service.message.MessageTestData#noAnswers")
+	void anOfficerWhoseOwnerCitizenDoesNotAnswerForIsUnverified(final RuntimeException failure, final CapturedOutput output) {
+		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, COMPANY)).thenReturn(Optional.of(legalEntity(COMPANY, ORGANIZATION_NUMBER)));
+		when(legalEntityIntegration.getOfficers(MUNICIPALITY_ID, ORGANIZATION_NUMBER))
+			.thenReturn(List.of(new Officer("Firman", "Revisor", SOLE_TRADER_NUMBER, "ORGANISATIONSNUMMER")));
+		when(legalEntityIntegration.getPartyId(MUNICIPALITY_ID, SOLE_TRADER_NUMBER)).thenReturn(Optional.of(P2));
+		when(citizenIntegration.getPartyIds(MUNICIPALITY_ID, List.of(PERSONAL_NUMBER))).thenThrow(failure);
+
+		service.handle(SOURCE, MESSAGE_ID, update(1, enterpriseParty(COMPANY, "APPLICANT")));
+
+		assertThat(prepared().customers().getFirst().newCustomer().profile().officers())
+			.containsExactly(new OfficerContact("Firman", "Revisor", P2, ContactProtection.unverified()));
+		assertThat(output).contains("Citizen did not answer in a message from CASE_DATA. Customers concerned: 0, contact persons concerned: 1")
+			.doesNotContain("LegalEntity did not answer", P2);
+	}
+
+	@Test
+	void anOfficerIsNotCountedWhenTheProfileIsNotWritten(final CapturedOutput output) {
+		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, COMPANY)).thenReturn(Optional.of(legalEntity(COMPANY, ORGANIZATION_NUMBER)));
+		when(legalEntityIntegration.getOfficers(MUNICIPALITY_ID, ORGANIZATION_NUMBER)).thenReturn(List.of(
+			new Officer("Firman", "Revisor", SOLE_TRADER_NUMBER, "ORGANISATIONSNUMMER"),
+			new Officer("Revisorn AB", "Revisor", OTHER_ORGANIZATION_NUMBER, "ORGANISATIONSNUMMER")));
+		when(legalEntityIntegration.getPartyId(MUNICIPALITY_ID, SOLE_TRADER_NUMBER)).thenReturn(Optional.of(P2));
+		when(citizenIntegration.getPartyIds(MUNICIPALITY_ID, List.of(PERSONAL_NUMBER))).thenThrow(new IntegrationOutageException("no answer"));
+		when(legalEntityIntegration.getPartyId(MUNICIPALITY_ID, OTHER_ORGANIZATION_NUMBER)).thenThrow(new IntegrationOutageException("no answer"));
+
+		service.handle(SOURCE, MESSAGE_ID, update(1, enterpriseParty(COMPANY, "APPLICANT")));
+
+		assertThat(prepared().customers().getFirst().newCustomer().profile()).isNull();
+		assertThat(output).contains("LegalEntity did not answer in a message from CASE_DATA. Customers concerned: 1, contact persons concerned: 0")
+			.doesNotContain("Citizen did not answer");
+	}
+
+	/**
+	 * A new company that LegalEntity does not answer for, a sole trader whose owner Citizen does not answer for, and a
+	 * customer, a contact person and an officer of another new company whose status Citizen does not answer for.
+	 */
+	@Test
+	void noAnswerIsWarnedPerIntegrationWithTheSourceAndTheNumbersConcerned(final CapturedOutput output) {
+		final var otherCompany = "3f2b1c4d-0000-4000-8000-0000000000c3";
+		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, COMPANY)).thenThrow(new IntegrationOutageException("no answer"));
+		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, SOLE_TRADER)).thenReturn(Optional.of(legalEntity(SOLE_TRADER, SOLE_TRADER_NUMBER)));
+		when(citizenIntegration.getPartyIds(MUNICIPALITY_ID, List.of(PERSONAL_NUMBER))).thenThrow(new IntegrationOutageException("no answer"));
+		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, otherCompany)).thenReturn(Optional.of(legalEntity(otherCompany, ORGANIZATION_NUMBER)));
+		when(legalEntityIntegration.getOfficers(MUNICIPALITY_ID, ORGANIZATION_NUMBER))
+			.thenReturn(List.of(new Officer("Anna", "Ledamot", UNKNOWN_PERSONAL_NUMBER, "PERSONNUMMER")));
+		when(citizenIntegration.getPartyIds(MUNICIPALITY_ID, List.of(UNKNOWN_PERSONAL_NUMBER))).thenReturn(Map.of(UNKNOWN_PERSONAL_NUMBER, P3));
+		when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenThrow(new IntegrationOutageException("no answer"));
+
+		service.handle(SOURCE, MESSAGE_ID, update(1, enterpriseParty(COMPANY, "APPLICANT"), enterpriseParty(SOLE_TRADER, "APPLICANT"),
+			enterpriseParty(otherCompany, "APPLICANT"), privateParty(P1, "APPLICANT"), privateParty(P2, "CONTACT")));
+
+		assertThat(prepared().customers()).extracting(customer -> customer.newCustomer().registryPartyUnknown()).containsExactly(true, true, false, false);
+		assertThat(output)
+			.contains("LegalEntity did not answer in a message from CASE_DATA. Customers concerned: 1, contact persons concerned: 0")
+			.contains("Citizen did not answer in a message from CASE_DATA. Customers concerned: 2, contact persons concerned: 2")
+			.doesNotContain(COMPANY, SOLE_TRADER, otherCompany, P1, P2, P3);
 	}
 
 	@Test
@@ -338,7 +405,7 @@ class MessageServiceTest {
 	}
 
 	@Test
-	void aCompanyContactWhoseOwnershipCannotBeToldIsUnverified() {
+	void aCompanyContactWhoseOwnershipCannotBeToldIsUnverified(final CapturedOutput output) {
 		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, COMPANY)).thenThrow(new IntegrationOutageException("no answer"));
 		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, P2)).thenReturn(Optional.of(legalEntity(P2, SOLE_TRADER_NUMBER)));
 		when(legalEntityIntegration.getLegalEntity(MUNICIPALITY_ID, OWNER)).thenReturn(Optional.of(legalEntity(OWNER, "1")));
@@ -349,6 +416,8 @@ class MessageServiceTest {
 
 		assertThat(prepared().contactPersons()).extracting(PreparedMessage.ContactPerson::protection)
 			.containsExactly(ContactProtection.unverified(), ContactProtection.unverified(), ContactProtection.unverified());
+		assertThat(output).contains("LegalEntity did not answer in a message from CASE_DATA. Customers concerned: 0, contact persons concerned: 1")
+			.doesNotContain("Citizen did not answer", COMPANY);
 	}
 
 	private PreparedMessage prepared() {
