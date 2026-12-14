@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 
+import static java.time.temporal.ChronoUnit.MICROS;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
 
 /**
@@ -13,9 +14,15 @@ import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UN
  *                    {@code PROTECTED_REGISTRATION}, or {@code UNKNOWN} when Citizen has no record for the person
  * @param classified  Citizen's {@code classified}, or null
  * @param protectedNr Citizen's {@code protectedNR}, or null
- * @param checked     when the call to Citizen started, which decides whether the answer is newer than the stored one
+ * @param checked     when the call to Citizen started, which decides whether the answer is newer than the stored one.
+ *                    It is kept to microseconds, as the column stores it, so that an answer from a call that started at
+ *                    the same time as the stored one's is not taken for newer.
  */
 public record RegistryAnswer(ProtectionLevel protection, String classified, String protectedNr, OffsetDateTime checked) {
+
+	public RegistryAnswer {
+		checked = checked.truncatedTo(MICROS);
+	}
 
 	/**
 	 * @param  citizen the person from Citizen

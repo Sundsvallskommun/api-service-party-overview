@@ -155,6 +155,21 @@ class ProtectionServiceTest {
 		verify(registryPersonRepository, never()).saveAndFlush(any());
 	}
 
+	/**
+	 * The stored time has the column's precision, microseconds. The clock can give more, as the JVM does on Windows, and
+	 * two calls can start at the same time on a clock that only moves once per millisecond.
+	 */
+	@Test
+	void anAnswerFromACallThatStartedAtTheSameTimeChangesNothing() {
+		final var person = RegistryPersonEntity.create().withPartyId(PERSON).withProtection(NONE).withChecked(CHECKED);
+		when(registryPersonRepository.findForUpdateByPartyId(PERSON)).thenReturn(Optional.of(person));
+
+		service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED.plusNanos(500)));
+
+		assertThat(person.getProtection()).isEqualTo(NONE);
+		assertThat(person.getChecked()).isEqualTo(CHECKED);
+	}
+
 	@Test
 	void aNewerAnswerIsWritten() {
 		final var person = RegistryPersonEntity.create().withPartyId(PERSON).withProtection(UNKNOWN);
