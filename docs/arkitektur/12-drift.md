@@ -17,6 +17,7 @@ integration:
     CASE_DATA: api-fabriken.party-overview.case-data
     CONTACT_SETTINGS: api-fabriken.party-overview.contact-settings
     BYGGR: api-fabriken.party-overview.byggr
+    INVOICE_CACHE: api-fabriken.party-overview.invoice-cache
   registry-changes:
     queue:                       # ändringskön (§5.5). Utan värde finns varken lyssnaren eller dess larm.
   dead-letter-suffix: .dlq       # DLQ = kö + suffix, används av health-indikatorn
@@ -169,7 +170,8 @@ resilience4j:
   ([§4.3]). Två källor får inte heller ha samma kö, eftersom källan slås upp från kön. Köer som bara skiljer sig i
   skiftläge är olika köer i RabbitMQ, men de stoppas också, eftersom sådana namn bara förvirrar.
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
-  `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
+  `CASE_DATA`, `BYGGR` och `INVOICE_CACHE` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan**
+  lyssnarna slås på.
   `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund. Varje
   roll loggas på WARN med källan och rollkoden, utan partyId, och sparas som `UNCLASSIFIED`, så att
   `UnclassifiedRoleHealthIndicator` larmar ([§12.2]).
@@ -208,7 +210,7 @@ resilience4j:
   notifierar då till Slack, som för andra statusändringar.
 - En dead letter-kö som saknas ger också `DOWN`, eftersom det är ett fel i topologin.
 - Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
-- T1 och T3 verifierar att AMQP-användaren får göra en passiv deklaration av sina köer och dead letter-köer.
+- T1, T3 och T7 verifierar att AMQP-användaren får göra en passiv deklaration av sina köer och dead letter-köer.
 - Hur dead letters hanteras står i README: läs dem och åtgärda orsaken. Flytta sedan tillbaka meddelandena till
   källkön, t.ex. med RabbitMQ Management ("Move messages") eller en shovel. Meddelanden som inte ska behandlas raderas.
 

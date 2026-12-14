@@ -287,23 +287,23 @@ Index: `idx_enterprise_proceeding_customer_id`.
 
 **`engagement`**: ett källobjekt sett från en kund ([beslut 8]).
 
-|          Kolumn          |     Typ      |  Null  |                                     Anmärkning                                      |
-|--------------------------|--------------|--------|-------------------------------------------------------------------------------------|
-| `id`                     | varchar(36)  | nej    | PK                                                                                  |
-| `customer_id`            | varchar(36)  | nej    | FK `fk_engagement_customer_id`, cascade                                             |
-| `municipality_id`        | varchar(8)   | nej    |                                                                                     |
-| `namespace`              | varchar(32)  | ja     | null betyder globalt                                                                |
-| `object_type`            | varchar(32)  | nej    | `ERRAND`, `ASSET` eller `CONTRACT`                                                  |
-| `source`                 | varchar(64)  | nej    | `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`, `CASE_DATA` eller `BYGGR`         |
-| `object_id`              | varchar(255) | nej    | Objektets id i källsystemet. Ingen FK ([§4.2]).                                     |
-| `reference`, `category`  | varchar(255) | ja     |                                                                                     |
-| `title`                  | varchar(512) | ja     |                                                                                     |
-| `status`                 | varchar(255) | ja     |                                                                                     |
-| `party_protection`       | varchar(32)  | ja     | Skyddsnivån som källan angav för kunden i det här objektet                          |
-| `valid_from`, `valid_to` | date         | ja     |                                                                                     |
-| `source_created`         | datetime(6)  | ja     |                                                                                     |
-| `source_modified`        | datetime(6)  | nej    | Sorteringsnyckel. `modified` ändras av varje grundladdning och duger inte till det. |
-| `created`, `modified`    | datetime(6)  | nej/ja |                                                                                     |
+|          Kolumn          |     Typ      |  Null  |                                          Anmärkning                                          |
+|--------------------------|--------------|--------|----------------------------------------------------------------------------------------------|
+| `id`                     | varchar(36)  | nej    | PK                                                                                           |
+| `customer_id`            | varchar(36)  | nej    | FK `fk_engagement_customer_id`, cascade                                                      |
+| `municipality_id`        | varchar(8)   | nej    |                                                                                              |
+| `namespace`              | varchar(32)  | ja     | null betyder globalt                                                                         |
+| `object_type`            | varchar(32)  | nej    | `ERRAND`, `ASSET`, `CONTRACT` eller `INVOICE`                                                |
+| `source`                 | varchar(64)  | nej    | `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`, `CASE_DATA`, `BYGGR` eller `INVOICE_CACHE` |
+| `object_id`              | varchar(255) | nej    | Objektets id i källsystemet. Ingen FK ([§4.2]).                                              |
+| `reference`, `category`  | varchar(255) | ja     |                                                                                              |
+| `title`                  | varchar(512) | ja     |                                                                                              |
+| `status`                 | varchar(255) | ja     |                                                                                              |
+| `party_protection`       | varchar(32)  | ja     | Skyddsnivån som källan angav för kunden i det här objektet                                   |
+| `valid_from`, `valid_to` | date         | ja     |                                                                                              |
+| `source_created`         | datetime(6)  | ja     |                                                                                              |
+| `source_modified`        | datetime(6)  | nej    | Sorteringsnyckel. `modified` ändras av varje grundladdning och duger inte till det.          |
+| `created`, `modified`    | datetime(6)  | nej/ja |                                                                                              |
 
 Index:
 
