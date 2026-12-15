@@ -7,6 +7,7 @@
 			"id": "1e000000-0000-4000-8000-000000000006",
 			"objectId": "asset-6",
 			"objectType": "ASSET",
+			"protectionLevel": "UNKNOWN",
 			"reference": "PRH-0006",
 			"roles": [
 				"OWNER"

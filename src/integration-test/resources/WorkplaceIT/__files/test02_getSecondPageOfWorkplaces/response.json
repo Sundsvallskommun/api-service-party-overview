@@ -23,6 +23,7 @@
 			"mainWorkplace": false,
 			"name": "Munksunds pappersbruk",
 			"phoneNumber": "060193000",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",
@@ -53,6 +54,7 @@
 			"mainWorkplace": false,
 			"name": "Obbola",
 			"phoneNumber": "060193000",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",
@@ -84,6 +86,7 @@
 			"mainWorkplace": false,
 			"name": "SCA-HÄLSAN",
 			"phoneNumber": "060194100",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "86212",
@@ -115,6 +118,7 @@
 			"mainWorkplace": false,
 			"name": "Tunadalshamnen",
 			"phoneNumber": "060193000",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",

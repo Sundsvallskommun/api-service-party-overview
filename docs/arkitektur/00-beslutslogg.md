@@ -1668,6 +1668,21 @@ detaljer. Ett resource-test med en mockad service visar bara hur ett Problem som
 Logbook i den riktiga stacken kan visa att numret i uppslaget aldrig loggas ([§6.1]). Att varje felfall också testas i
 ett JUnit- eller resource-test håller logiken testad nära koden.
 
+## Beslut 103: Engagemang och arbetsställen har kundens skyddsnivå
+
+Varje engagemang och arbetsställe i API:et har kundens `protectionLevel`, samma som på kunden ([§6]). Nivån gäller också
+kundens uppgifter i engagemanget och arbetsställets uppgifter, som för en enskild firma kan vara ägarens ([§5.4]).
+
+**Valdes bort:**
+
+- Nivån bara på kunden, som en konsument läser med ett eget anrop.
+- Nivån på sidan, bredvid `content`.
+
+**Skäl:** En konsument som visar ett engagemang eller ett arbetsställe ska se nivån i samma svar, utan ett andra anrop
+som kan glömmas, och en genererad klient visar inte operationens beskrivning. Kunden läses redan för att ge 404, i samma
+transaktion, så nivån kostar ingen extra fråga. En sida har bara `content` och `page` ([beslut 98]), och ett enskilt
+engagemang har ingen sida.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -1756,5 +1771,6 @@ ett JUnit- eller resource-test håller logiken testad nära koden.
 [beslut 97]: #beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 101]: #beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
+[beslut 98]: #beslut-98-en-sida-skrivs-ut-som-spring-datas-pagedmodel
 [§10]: 10-teststrategi.md
 

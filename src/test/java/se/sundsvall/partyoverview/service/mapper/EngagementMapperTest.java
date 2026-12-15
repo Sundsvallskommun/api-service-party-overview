@@ -16,6 +16,7 @@ import se.sundsvall.partyoverview.service.model.Contacts;
 import static java.time.ZoneId.systemDefault;
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.sundsvall.partyoverview.integration.db.model.ObjectType.CONTRACT;
+import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.PROTECTED_REGISTRATION;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
 
 class EngagementMapperTest {
@@ -42,7 +43,7 @@ class EngagementMapperTest {
 		final var channels = List.of(ContactChannel.create().withType("EMAIL").withValue("anna@example.com"));
 		final var contactPersons = List.of(ContactPerson.create().withName("Bo Berg"));
 
-		assertThat(EngagementMapper.toEngagement(engagement, List.of("LESSEE"), new Contacts(channels, contactPersons))).isEqualTo(Engagement.create()
+		assertThat(EngagementMapper.toEngagement(engagement, List.of("LESSEE"), new Contacts(channels, contactPersons), PROTECTED_REGISTRATION)).isEqualTo(Engagement.create()
 			.withId("0d64beb2-3aa9-4a7c-8d5f-a5e1d1b3a6f1")
 			.withNamespace("CONTACTCENTER")
 			.withObjectType("CONTRACT")
@@ -57,6 +58,7 @@ class EngagementMapperTest {
 			.withValidTo(LocalDate.of(2026, 12, 31))
 			.withSourceCreated(sourceCreated)
 			.withSourceModified(sourceModified)
+			.withProtectionLevel("PROTECTED_REGISTRATION")
 			.withContactChannels(channels)
 			.withContactPersons(contactPersons));
 	}

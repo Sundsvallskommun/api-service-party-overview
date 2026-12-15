@@ -8,6 +8,7 @@
 			"namespace": "CONTACTCENTER",
 			"objectId": "asset-1",
 			"objectType": "ASSET",
+			"protectionLevel": "SECRECY_MARKING",
 			"reference": "PRH-0001",
 			"roles": [],
 			"source": "PARTY_ASSETS",
@@ -56,6 +57,7 @@
 			"namespace": "CONTACTCENTER",
 			"objectId": "errand-1",
 			"objectType": "ERRAND",
+			"protectionLevel": "SECRECY_MARKING",
 			"reference": "KC-20260001",
 			"roles": [
 				"APPLICANT",
@@ -80,6 +82,7 @@
 			"namespace": "BYGGR",
 			"objectId": "errand-2",
 			"objectType": "ERRAND",
+			"protectionLevel": "SECRECY_MARKING",
 			"reference": "BYGG-2026-17",
 			"roles": [
 				"APPLICANT"
@@ -97,6 +100,7 @@
 			"id": "1e000000-0000-4000-8000-000000000003",
 			"objectId": "contract-1",
 			"objectType": "CONTRACT",
+			"protectionLevel": "SECRECY_MARKING",
 			"reference": "2026-00042",
 			"roles": [
 				"LESSEE"

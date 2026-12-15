@@ -9,6 +9,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.partyoverview.api.model.ContactChannel;
@@ -26,6 +27,7 @@ import se.sundsvall.partyoverview.service.model.Contacts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -138,14 +140,19 @@ class CustomerServiceTest {
 	}
 
 	@Test
-	void getWorkplaces() {
-		final var customer = CustomerEntity.create().withId(CUSTOMER_ID);
+	void getWorkplacesWithTheCustomersProtectionLevel() {
+		final var customer = CustomerEntity.create().withId(CUSTOMER_ID).withProtectionLevel(SECRECY_MARKING);
 		final var pageable = PageRequest.of(1, 5);
-		final Page<Workplace> page = Page.empty(pageable);
+		final Page<Workplace> page = new PageImpl<>(List.of(Workplace.create().withCfarNumber("31107162"), Workplace.create().withCfarNumber("31107163")), pageable, 7);
 		when(customerRepositoryMock.findByMunicipalityIdAndPartyId(MUNICIPALITY_ID, PARTY_ID)).thenReturn(Optional.of(customer));
 		when(enterpriseProfileReaderMock.readWorkplaces(CUSTOMER_ID, pageable)).thenReturn(page);
 
-		assertThat(customerService.getWorkplaces(MUNICIPALITY_ID, PARTY_ID, pageable)).isSameAs(page);
+		final var result = customerService.getWorkplaces(MUNICIPALITY_ID, PARTY_ID, pageable);
+
+		assertThat(result.getPageable()).isEqualTo(pageable);
+		assertThat(result.getTotalElements()).isEqualTo(7);
+		assertThat(result.getContent()).extracting(Workplace::getCfarNumber, Workplace::getProtectionLevel)
+			.containsExactly(tuple("31107162", "SECRECY_MARKING"), tuple("31107163", "SECRECY_MARKING"));
 	}
 
 	@Test

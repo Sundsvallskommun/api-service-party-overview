@@ -57,6 +57,7 @@ class EngagementTest {
 		final var sourceModified = OffsetDateTime.now(ZoneId.systemDefault());
 		final var contactChannels = List.of(ContactChannel.create().withType("EMAIL"));
 		final var contactPersons = List.of(ContactPerson.create().withName("Anna Andersson"));
+		final var protectionLevel = "SECRECY_MARKING";
 
 		final var engagement = Engagement.create()
 			.withId(id)
@@ -73,6 +74,7 @@ class EngagementTest {
 			.withValidTo(validTo)
 			.withSourceCreated(sourceCreated)
 			.withSourceModified(sourceModified)
+			.withProtectionLevel(protectionLevel)
 			.withContactChannels(contactChannels)
 			.withContactPersons(contactPersons);
 
@@ -91,6 +93,7 @@ class EngagementTest {
 		assertThat(engagement.getValidTo()).isEqualTo(validTo);
 		assertThat(engagement.getSourceCreated()).isEqualTo(sourceCreated);
 		assertThat(engagement.getSourceModified()).isEqualTo(sourceModified);
+		assertThat(engagement.getProtectionLevel()).isEqualTo(protectionLevel);
 		assertThat(engagement.getContactChannels()).isEqualTo(contactChannels);
 		assertThat(engagement.getContactPersons()).isEqualTo(contactPersons);
 	}

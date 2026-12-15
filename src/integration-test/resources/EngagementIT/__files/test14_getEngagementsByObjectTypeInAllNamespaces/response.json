@@ -38,6 +38,7 @@
 			"namespace": "CONTACTCENTER",
 			"objectId": "errand-1",
 			"objectType": "ERRAND",
+			"protectionLevel": "SECRECY_MARKING",
 			"reference": "KC-20260001",
 			"roles": [
 				"APPLICANT",
@@ -62,6 +63,7 @@
 			"namespace": "BYGGR",
 			"objectId": "errand-2",
 			"objectType": "ERRAND",
+			"protectionLevel": "SECRECY_MARKING",
 			"reference": "BYGG-2026-17",
 			"roles": [
 				"APPLICANT"

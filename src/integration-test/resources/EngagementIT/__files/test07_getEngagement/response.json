@@ -36,6 +36,7 @@
 	"namespace": "CONTACTCENTER",
 	"objectId": "errand-1",
 	"objectType": "ERRAND",
+	"protectionLevel": "SECRECY_MARKING",
 	"reference": "KC-20260001",
 	"roles": [
 		"APPLICANT",

@@ -330,8 +330,7 @@ paths:
         \ by name, and a workplace without a name last. The order is fixed, and a\
         \ sort gives 400. A private customer and a company without details from LegalEntity\
         \ give an empty page. A sole trader's workplaces may have the owner's addresses,\
-        \ and the customer's protectionLevel, which only the customer has, applies\
-        \ to them too."
+        \ and each workplace has the customer's protectionLevel."
       operationId: getWorkplaces
       parameters:
       - name: municipalityId
@@ -399,8 +398,7 @@ paths:
         \ the engagements in all namespaces are returned, and with it the engagements\
         \ without a namespace too. Sorted by sourceModified,desc by default, and only\
         \ sourceModified and sourceCreated can be sorted by. At most 100 per page.\
-        \ The customer's protectionLevel, which only the customer has, applies to\
-        \ its contact details in the engagements too."
+        \ Each engagement has the customer's protectionLevel."
       operationId: getEngagements
       parameters:
       - name: municipalityId
@@ -500,10 +498,9 @@ paths:
       tags:
       - Engagements
       summary: Get an engagement
-      description: "Returns the engagement with the customer's contact details and\
-        \ the contact persons in its object. An engagement of another customer gives\
-        \ 404. The customer's protectionLevel, which only the customer has, applies\
-        \ to its contact details in the engagement too."
+      description: Returns the engagement with the customer's contact details and
+        the contact persons in its object. An engagement of another customer gives
+        404. The engagement has the customer's protectionLevel.
       operationId: getEngagement
       parameters:
       - name: municipalityId
@@ -857,13 +854,13 @@ components:
             \ is not replaced until the source writes the contact person again, or,\
             \ for an officer, until the company's profile is written again. UNKNOWN:\
             \ unknown protection status, which is to be handled as protected. The\
-            \ population register's status could not be fetched: Citizen did not answer\
-            \ or has no record of the person, or it could not be told whether a company\
-            \ is a sole trader or who owns it. The nightly check replaces it with\
-            \ the population register's level. SECRECY_MARKING: secrecy marking, in\
-            \ the population register or stated by a source. PROTECTED_REGISTRATION:\
-            \ protected registration, in the population register or stated by a source.\
-            \ The highest level."
+            \ population register's status could not be fetched: Citizen did not answer,\
+            \ has no record of the person or gave a protection flag a value other\
+            \ than J and N, or it could not be told whether a company is a sole trader\
+            \ or who owns it. The nightly check replaces it with the population register's\
+            \ level. SECRECY_MARKING: secrecy marking, in the population register\
+            \ or stated by a source. PROTECTED_REGISTRATION: protected registration,\
+            \ in the population register or stated by a source. The highest level."
           enum:
           - NONE
           - UNVERIFIED
@@ -918,13 +915,13 @@ components:
             \ is not replaced until the source writes the contact person again, or,\
             \ for an officer, until the company's profile is written again. UNKNOWN:\
             \ unknown protection status, which is to be handled as protected. The\
-            \ population register's status could not be fetched: Citizen did not answer\
-            \ or has no record of the person, or it could not be told whether a company\
-            \ is a sole trader or who owns it. The nightly check replaces it with\
-            \ the population register's level. SECRECY_MARKING: secrecy marking, in\
-            \ the population register or stated by a source. PROTECTED_REGISTRATION:\
-            \ protected registration, in the population register or stated by a source.\
-            \ The highest level."
+            \ population register's status could not be fetched: Citizen did not answer,\
+            \ has no record of the person or gave a protection flag a value other\
+            \ than J and N, or it could not be told whether a company is a sole trader\
+            \ or who owns it. The nightly check replaces it with the population register's\
+            \ level. SECRECY_MARKING: secrecy marking, in the population register\
+            \ or stated by a source. PROTECTED_REGISTRATION: protected registration,\
+            \ in the population register or stated by a source. The highest level."
           enum:
           - NONE
           - UNVERIFIED
@@ -1192,6 +1189,35 @@ components:
           description: The workplace's phone number
           examples:
           - "060194100"
+        protectionLevel:
+          type: string
+          description: "The customer's protection level, the same as on the customer,\
+            \ which applies to the customer's details here too. A level other than\
+            \ NONE means that the details must not be disclosed without an assessment,\
+            \ which the consumer is responsible for. NONE: no protection is known.\
+            \ UNVERIFIED: only for contact persons, never for a customer. The protection\
+            \ cannot be checked, since the contact person has neither partyId nor\
+            \ legalId, it could not be told whether a company is a sole trader or\
+            \ who owns it, or an officer has a number that is not found or an unknown\
+            \ identity type. The level is not replaced until the source writes the\
+            \ contact person again, or, for an officer, until the company's profile\
+            \ is written again. UNKNOWN: unknown protection status, which is to be\
+            \ handled as protected. The population register's status could not be\
+            \ fetched: Citizen did not answer, has no record of the person or gave\
+            \ a protection flag a value other than J and N, or it could not be told\
+            \ whether a company is a sole trader or who owns it. The nightly check\
+            \ replaces it with the population register's level. SECRECY_MARKING: secrecy\
+            \ marking, in the population register or stated by a source. PROTECTED_REGISTRATION:\
+            \ protected registration, in the population register or stated by a source.\
+            \ The highest level."
+          enum:
+          - NONE
+          - UNVERIFIED
+          - UNKNOWN
+          - SECRECY_MARKING
+          - PROTECTED_REGISTRATION
+          examples:
+          - NONE
         employeeSize:
           $ref: "#/components/schemas/NamedCode"
           description: "The number of employees at the workplace, as a size class"
@@ -1283,6 +1309,35 @@ components:
           description: When the object was last changed in the source
           examples:
           - 2026-11-03T08:00:00+01:00
+        protectionLevel:
+          type: string
+          description: "The customer's protection level, the same as on the customer,\
+            \ which applies to the customer's details here too. A level other than\
+            \ NONE means that the details must not be disclosed without an assessment,\
+            \ which the consumer is responsible for. NONE: no protection is known.\
+            \ UNVERIFIED: only for contact persons, never for a customer. The protection\
+            \ cannot be checked, since the contact person has neither partyId nor\
+            \ legalId, it could not be told whether a company is a sole trader or\
+            \ who owns it, or an officer has a number that is not found or an unknown\
+            \ identity type. The level is not replaced until the source writes the\
+            \ contact person again, or, for an officer, until the company's profile\
+            \ is written again. UNKNOWN: unknown protection status, which is to be\
+            \ handled as protected. The population register's status could not be\
+            \ fetched: Citizen did not answer, has no record of the person or gave\
+            \ a protection flag a value other than J and N, or it could not be told\
+            \ whether a company is a sole trader or who owns it. The nightly check\
+            \ replaces it with the population register's level. SECRECY_MARKING: secrecy\
+            \ marking, in the population register or stated by a source. PROTECTED_REGISTRATION:\
+            \ protected registration, in the population register or stated by a source.\
+            \ The highest level."
+          enum:
+          - NONE
+          - UNVERIFIED
+          - UNKNOWN
+          - SECRECY_MARKING
+          - PROTECTED_REGISTRATION
+          examples:
+          - NONE
         contactChannels:
           type: array
           description: "The customer's contact details in the object. A channel with\

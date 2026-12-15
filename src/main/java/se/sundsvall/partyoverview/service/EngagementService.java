@@ -70,7 +70,7 @@ public class EngagementService {
 		final Pageable pageable) {
 		final var customer = findCustomer(municipalityId, partyId);
 		final var page = findEngagements(customer.getId(), namespaces, objectType, pageable);
-		return page.map(withDetails(customer.getMunicipalityId(), page.map(EngagementEntity::getId).toList()));
+		return page.map(withDetails(customer, page.map(EngagementEntity::getId).toList()));
 	}
 
 	/**
@@ -84,7 +84,7 @@ public class EngagementService {
 	public Engagement getEngagement(final String municipalityId, final String partyId, final String engagementId) {
 		final var customer = findCustomer(municipalityId, partyId);
 		final var engagement = findEngagement(customer, engagementId);
-		return withDetails(customer.getMunicipalityId(), List.of(engagement.getId())).apply(engagement);
+		return withDetails(customer, List.of(engagement.getId())).apply(engagement);
 	}
 
 	/**
@@ -115,14 +115,15 @@ public class EngagementService {
 
 	/**
 	 * Reads the roles and the contact details of the engagements, with one query each, and gives the mapping that adds
-	 * them to an engagement.
+	 * them and the customer's protection level to an engagement.
 	 */
-	private Function<EngagementEntity, Engagement> withDetails(final String municipalityId, final List<String> engagementIds) {
+	private Function<EngagementEntity, Engagement> withDetails(final CustomerEntity customer, final List<String> engagementIds) {
 		final var roles = rolesOf(engagementIds);
-		final var contacts = contactReader.readOfEngagements(municipalityId, engagementIds);
+		final var contacts = contactReader.readOfEngagements(customer.getMunicipalityId(), engagementIds);
 		return engagement -> toEngagement(engagement,
 			roles.getOrDefault(engagement.getId(), List.of()),
-			contacts.getOrDefault(engagement.getId(), Contacts.none()));
+			contacts.getOrDefault(engagement.getId(), Contacts.none()),
+			customer.getProtectionLevel());
 	}
 
 	private Map<String, List<String>> rolesOf(final List<String> engagementIds) {

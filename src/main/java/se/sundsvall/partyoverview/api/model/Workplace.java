@@ -5,6 +5,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Objects;
 
+import static se.sundsvall.partyoverview.api.model.ProtectionDescriptions.CUSTOMER_PROTECTION_LEVEL;
+
 @Schema(description = "One of a company's workplaces, from LegalEntity")
 public class Workplace {
 
@@ -22,6 +24,11 @@ public class Workplace {
 
 	@Schema(description = "The workplace's phone number", examples = "060194100")
 	private String phoneNumber;
+
+	@Schema(description = CUSTOMER_PROTECTION_LEVEL, examples = "NONE", allowableValues = {
+		"NONE", "UNVERIFIED", "UNKNOWN", "SECRECY_MARKING", "PROTECTED_REGISTRATION"
+	})
+	private String protectionLevel;
 
 	@Schema(description = "The number of employees at the workplace, as a size class")
 	private NamedCode employeeSize;
@@ -98,6 +105,19 @@ public class Workplace {
 		return this;
 	}
 
+	public String getProtectionLevel() {
+		return protectionLevel;
+	}
+
+	public void setProtectionLevel(final String protectionLevel) {
+		this.protectionLevel = protectionLevel;
+	}
+
+	public Workplace withProtectionLevel(final String protectionLevel) {
+		this.protectionLevel = protectionLevel;
+		return this;
+	}
+
 	public NamedCode getEmployeeSize() {
 		return employeeSize;
 	}
@@ -138,13 +158,14 @@ public class Workplace {
 			&& Objects.equals(name, that.name)
 			&& Objects.equals(addresses, that.addresses)
 			&& Objects.equals(phoneNumber, that.phoneNumber)
+			&& Objects.equals(protectionLevel, that.protectionLevel)
 			&& Objects.equals(employeeSize, that.employeeSize)
 			&& Objects.equals(sniCodes, that.sniCodes);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(cfarNumber, name, mainWorkplace, addresses, phoneNumber, employeeSize, sniCodes);
+		return Objects.hash(cfarNumber, name, mainWorkplace, addresses, phoneNumber, protectionLevel, employeeSize, sniCodes);
 	}
 
 	@Override
@@ -155,6 +176,7 @@ public class Workplace {
 			+ ", mainWorkplace=" + mainWorkplace
 			+ ", addresses=" + addresses
 			+ ", phoneNumber='" + phoneNumber + '\''
+			+ ", protectionLevel='" + protectionLevel + '\''
 			+ ", employeeSize=" + employeeSize
 			+ ", sniCodes=" + sniCodes
 			+ '}';

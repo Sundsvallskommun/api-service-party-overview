@@ -350,9 +350,10 @@ service `RESTRICTED`.
 
 ## Protection levels
 
-Every customer and contact person has a protection level. A level other than `NONE` means that the details must not be
-disclosed without an assessment, and the consumer of the service is responsible for the assessment. A customer's level
-is the highest of the population register's and the sources'. The rules are in [section 5.4][skydd].
+Every customer and contact person has a protection level, and every engagement and workplace has its customer's level.
+A level other than `NONE` means that the details must not be disclosed without an assessment, and the consumer of the
+service is responsible for the assessment. A customer's level is the highest of the population register's and the
+sources'. The rules are in [section 5.4][skydd].
 
 |          Level           |                                                                                                                                                                                                                Meaning                                                                                                                                                                                                                 |
 |--------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

@@ -13,6 +13,7 @@
 			"namespace": "BYGGR",
 			"objectId": "errand-2",
 			"objectType": "ERRAND",
+			"protectionLevel": "SECRECY_MARKING",
 			"reference": "BYGG-2026-17",
 			"roles": [
 				"APPLICANT"

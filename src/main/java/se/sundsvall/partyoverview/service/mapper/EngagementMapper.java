@@ -6,6 +6,7 @@ import se.sundsvall.partyoverview.api.model.HistoryEntry;
 import se.sundsvall.partyoverview.api.model.PerformedBy;
 import se.sundsvall.partyoverview.integration.db.model.AbstractHistoryEntity;
 import se.sundsvall.partyoverview.integration.db.model.EngagementEntity;
+import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.service.model.Contacts;
 
 public final class EngagementMapper {
@@ -13,12 +14,13 @@ public final class EngagementMapper {
 	private EngagementMapper() {}
 
 	/**
-	 * @param  engagement the engagement
-	 * @param  roles      the customer's roles in the engagement, sorted
-	 * @param  contacts   the engagement's contact details
-	 * @return            the engagement
+	 * @param  engagement      the engagement
+	 * @param  roles           the customer's roles in the engagement, sorted
+	 * @param  contacts        the engagement's contact details
+	 * @param  protectionLevel the customer's protection level
+	 * @return                 the engagement
 	 */
-	public static Engagement toEngagement(final EngagementEntity engagement, final List<String> roles, final Contacts contacts) {
+	public static Engagement toEngagement(final EngagementEntity engagement, final List<String> roles, final Contacts contacts, final ProtectionLevel protectionLevel) {
 		return Engagement.create()
 			.withId(engagement.getId())
 			.withNamespace(engagement.getNamespace())
@@ -34,6 +36,7 @@ public final class EngagementMapper {
 			.withValidTo(engagement.getValidTo())
 			.withSourceCreated(engagement.getSourceCreated())
 			.withSourceModified(engagement.getSourceModified())
+			.withProtectionLevel(protectionLevel.name())
 			.withContactChannels(contacts.contactChannels())
 			.withContactPersons(contacts.contactPersons());
 	}

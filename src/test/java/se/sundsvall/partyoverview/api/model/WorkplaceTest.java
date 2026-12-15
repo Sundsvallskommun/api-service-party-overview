@@ -31,6 +31,7 @@ class WorkplaceTest {
 		final var mainWorkplace = true;
 		final var addresses = List.of(Address.create().withStreet("Storgatan 1"));
 		final var phoneNumber = "060194100";
+		final var protectionLevel = "UNKNOWN";
 		final var employeeSize = NamedCode.create().withCode("3");
 		final var sniCodes = List.of(SniCode.create().withCode("86212"));
 
@@ -40,6 +41,7 @@ class WorkplaceTest {
 			.withMainWorkplace(mainWorkplace)
 			.withAddresses(addresses)
 			.withPhoneNumber(phoneNumber)
+			.withProtectionLevel(protectionLevel)
 			.withEmployeeSize(employeeSize)
 			.withSniCodes(sniCodes);
 
@@ -49,6 +51,7 @@ class WorkplaceTest {
 		assertThat(workplace.isMainWorkplace()).isEqualTo(mainWorkplace);
 		assertThat(workplace.getAddresses()).isEqualTo(addresses);
 		assertThat(workplace.getPhoneNumber()).isEqualTo(phoneNumber);
+		assertThat(workplace.getProtectionLevel()).isEqualTo(protectionLevel);
 		assertThat(workplace.getEmployeeSize()).isEqualTo(employeeSize);
 		assertThat(workplace.getSniCodes()).isEqualTo(sniCodes);
 	}

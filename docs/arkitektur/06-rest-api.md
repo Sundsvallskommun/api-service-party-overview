@@ -179,11 +179,10 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
     skapades. I kundens `labels[]` och under `/customers/{partyId}/labels` är de när och av vem den lades på kunden
     (`customer_label`).
   - `Engagement`: `id`, `namespace`, `objectType`, `source`, `objectId`, `reference`, `category`, `title`, `status`,
-    `roles[]`, `validFrom`, `validTo`, `sourceCreated`, `sourceModified`, `contactChannels[]` med kundens
-    kontaktuppgifter i objektet och `contactPersons[]` med objektets kontaktpersoner, utan `id` och `version`
-    ([§5.3]). `namespace` saknas för ett globalt engagemang. Engagemanget har ingen egen skyddsnivå: kundens
-    `protectionLevel` gäller också kundens kontaktuppgifter i engagemangen och adresserna på en enskild firmas
-    arbetsställen. En konsument som visar dem läser kundens nivå på kunden ([§5.4]).
+    `roles[]`, `validFrom`, `validTo`, `sourceCreated`, `sourceModified`, `protectionLevel`, `contactChannels[]` med
+    kundens kontaktuppgifter i objektet och `contactPersons[]` med objektets kontaktpersoner, utan `id` och `version`
+    ([§5.3]). `namespace` saknas för ett globalt engagemang. `protectionLevel` är kundens nivå, som också gäller
+    kundens uppgifter i engagemanget ([§5.4], [beslut 103]).
   - `HistoryEntry`: `type`, `description`, `performedBy` (`type` och `value`, som i meddelandet, [§3.1]) och
     `occurred`, för både engagemangets och noteringens historik
   - `TechnicalLogEntry`: `outcome`, `channel`, `source`, `objectType`, `objectId`, `operation`, `sourceVersion`,
@@ -197,8 +196,9 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
     `created`, `createdBy`, `modified` och `modifiedBy`. `namespace` saknas för en global notering. `attachments[]` är
     sorterad på `created` och sedan `id`.
   - `NoteAttachment`: `id`, `fileName`, `mimeType`, `fileSize` (byte), `created` och `createdBy`
-  - `Workplace`: `cfarNumber`, `name`, `mainWorkplace`, `addresses[]`, `phoneNumber`, `employeeSize` (`code` och
-    `name`) och `sniCodes[]` ([§5.5])
+  - `Workplace`: `cfarNumber`, `name`, `mainWorkplace`, `addresses[]`, `phoneNumber`, `protectionLevel`,
+    `employeeSize` (`code` och `name`) och `sniCodes[]` ([§5.5]). `protectionLevel` är kundens nivå, som också gäller
+    arbetsställets uppgifter. En enskild firmas arbetsställen kan ha ägarens adresser ([§5.4], [beslut 103]).
   - `SniCode`: `code`, `name` och `path[]` ([§5.5]). `path[]` har en nod per nivå, från avdelningen till koden själv,
     med `level`, `code` och `name`. `level` är `SECTION`, `DIVISION`, `GROUP`, `CLASS` eller `SUBCLASS`. `path[]` är
     tom när koden saknas i SNI-trädet. Arbetsställets och företagets `sniCodes[]` har båda formen `SniCode`.
@@ -448,4 +448,5 @@ fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3])
 [beslut 98]: 00-beslutslogg.md#beslut-98-en-sida-skrivs-ut-som-spring-datas-pagedmodel
 [beslut 99]: 00-beslutslogg.md#beslut-99-api-designen-följer-rest-på-nivå-2
 [beslut 100]: 00-beslutslogg.md#beslut-100-patch-följer-json-merge-patch
+[beslut 103]: 00-beslutslogg.md#beslut-103-engagemang-och-arbetsställen-har-kundens-skyddsnivå
 

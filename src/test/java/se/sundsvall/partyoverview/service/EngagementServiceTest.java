@@ -42,6 +42,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ERRAND;
+import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
 
 @ExtendWith(MockitoExtension.class)
 class EngagementServiceTest {
@@ -52,7 +53,7 @@ class EngagementServiceTest {
 	private static final String ENGAGEMENT_ID = "0d64beb2-3aa9-4a7c-8d5f-a5e1d1b3a6f1";
 	private static final String OTHER_ENGAGEMENT_ID = "1d64beb2-3aa9-4a7c-8d5f-a5e1d1b3a6f2";
 	private static final Pageable PAGEABLE = PageRequest.of(0, 20);
-	private static final CustomerEntity CUSTOMER = CustomerEntity.create().withId(CUSTOMER_ID).withMunicipalityId(MUNICIPALITY_ID);
+	private static final CustomerEntity CUSTOMER = CustomerEntity.create().withId(CUSTOMER_ID).withMunicipalityId(MUNICIPALITY_ID).withProtectionLevel(SECRECY_MARKING);
 
 	@Mock
 	private CustomerRepository customerRepositoryMock;
@@ -95,6 +96,7 @@ class EngagementServiceTest {
 
 		assertThat(result.getTotalElements()).isEqualTo(2);
 		assertThat(result.getContent()).extracting(Engagement::getId).containsExactly(ENGAGEMENT_ID, OTHER_ENGAGEMENT_ID);
+		assertThat(result.getContent()).extracting(Engagement::getProtectionLevel).containsExactly("SECRECY_MARKING", "SECRECY_MARKING");
 		assertThat(result.getContent().getFirst().getRoles()).containsExactly("APPLICANT", "PROPERTY_OWNER");
 		assertThat(result.getContent().getFirst().getContactChannels()).isEmpty();
 		assertThat(result.getContent().getFirst().getContactPersons()).isEmpty();
@@ -158,6 +160,7 @@ class EngagementServiceTest {
 
 		assertThat(result.getId()).isEqualTo(ENGAGEMENT_ID);
 		assertThat(result.getObjectType()).isEqualTo("ERRAND");
+		assertThat(result.getProtectionLevel()).isEqualTo("SECRECY_MARKING");
 		assertThat(result.getRoles()).containsExactly("APPLICANT");
 		assertThat(result.getContactChannels()).isEqualTo(channels);
 	}

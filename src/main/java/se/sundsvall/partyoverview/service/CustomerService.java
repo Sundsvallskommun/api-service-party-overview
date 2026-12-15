@@ -65,7 +65,8 @@ public class CustomerService {
 	}
 
 	/**
-	 * Reads a page of the company's workplaces, the main workplace first and then by name.
+	 * Reads a page of the company's workplaces, the main workplace first and then by name, each with the customer's
+	 * protection level.
 	 *
 	 * @param  municipalityId   the municipality
 	 * @param  partyId          the customer's partyId, in any case
@@ -74,7 +75,10 @@ public class CustomerService {
 	 * @throws ThrowableProblem 404 when the municipality has no customer with the partyId
 	 */
 	public Page<Workplace> getWorkplaces(final String municipalityId, final String partyId, final Pageable pageable) {
-		return enterpriseProfileReader.readWorkplaces(findCustomer(municipalityId, partyId).getId(), pageable);
+		final var customer = findCustomer(municipalityId, partyId);
+		final var protectionLevel = customer.getProtectionLevel().name();
+		return enterpriseProfileReader.readWorkplaces(customer.getId(), pageable)
+			.map(workplace -> workplace.withProtectionLevel(protectionLevel));
 	}
 
 	private CustomerEntity findCustomer(final String municipalityId, final String partyId) {

@@ -21,6 +21,7 @@
 				"name": "100–199 anställda"
 			},
 			"mainWorkplace": true,
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",
@@ -52,6 +53,7 @@
 			"mainWorkplace": false,
 			"name": "Bollsta sågverk",
 			"phoneNumber": "060193000",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",
@@ -83,6 +85,7 @@
 			"mainWorkplace": false,
 			"name": "Marieberg",
 			"phoneNumber": "060193000",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",
@@ -114,6 +117,7 @@
 			"mainWorkplace": false,
 			"name": "Merlo",
 			"phoneNumber": "060594160",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "91012",
@@ -144,6 +148,7 @@
 			"mainWorkplace": false,
 			"name": "Munksunds pappersbruk",
 			"phoneNumber": "060193000",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",
@@ -174,6 +179,7 @@
 			"mainWorkplace": false,
 			"name": "Obbola",
 			"phoneNumber": "060193000",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",
@@ -205,6 +211,7 @@
 			"mainWorkplace": false,
 			"name": "SCA-HÄLSAN",
 			"phoneNumber": "060194100",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "86212",
@@ -236,6 +243,7 @@
 			"mainWorkplace": false,
 			"name": "Tunadalshamnen",
 			"phoneNumber": "060193000",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",
@@ -267,6 +275,7 @@
 			"mainWorkplace": false,
 			"name": "Umeå C",
 			"phoneNumber": "060193000",
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",
@@ -296,6 +305,7 @@
 				"name": "50–99 anställda"
 			},
 			"mainWorkplace": false,
+			"protectionLevel": "UNKNOWN",
 			"sniCodes": [
 				{
 					"code": "70100",

@@ -546,6 +546,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   okänd kund ger 404. En sortering i anropet ger 400 ([§6.1]).
 - En skyddad kund, också en med `UNKNOWN`, returneras med `protectionLevel`, `classified`, `protectedNr`, namn,
   adresser och kontaktkanaler.
+- Varje engagemang, i listan och ensamt, och varje arbetsställe har kundens `protectionLevel` ([§6.1], [beslut 103]).
 - `protectionLevel` i OpenAPI-specen beskriver alla fem värden, också `UNVERIFIED` för kontaktpersoner. Där står att
   `UNKNOWN` betyder okänd skyddsstatus som ska hanteras som skyddad, och att en nivå som inte är `NONE` betyder att
   uppgifterna inte får lämnas ut utan prövning. `classified` och `protectedNr` beskrivs som Citizens värden ([§5.4]).
@@ -1885,4 +1886,5 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
+[beslut 103]: 00-beslutslogg.md#beslut-103-engagemang-och-arbetsställen-har-kundens-skyddsnivå
 

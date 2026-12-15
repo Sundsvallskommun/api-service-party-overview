@@ -26,6 +26,7 @@
 	"namespace": "CONTACTCENTER",
 	"objectId": "errand-5",
 	"objectType": "ERRAND",
+	"protectionLevel": "UNKNOWN",
 	"reference": "KC-20260005",
 	"roles": [
 		"PRIMARY"

@@ -7,6 +7,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 
+import static se.sundsvall.partyoverview.api.model.ProtectionDescriptions.CUSTOMER_PROTECTION_LEVEL;
+
 @Schema(description = "An object in a source, an errand, an asset or a contract, seen from the customer")
 public class Engagement {
 
@@ -53,6 +55,11 @@ public class Engagement {
 
 	@Schema(description = "When the object was last changed in the source", examples = "2026-11-03T08:00:00+01:00")
 	private OffsetDateTime sourceModified;
+
+	@Schema(description = CUSTOMER_PROTECTION_LEVEL, examples = "NONE", allowableValues = {
+		"NONE", "UNVERIFIED", "UNKNOWN", "SECRECY_MARKING", "PROTECTED_REGISTRATION"
+	})
+	private String protectionLevel;
 
 	@ArraySchema(arraySchema = @Schema(description = """
 		The customer's contact details in the object. A channel with the same type and value is shown once, as on the \
@@ -250,6 +257,19 @@ public class Engagement {
 		return this;
 	}
 
+	public String getProtectionLevel() {
+		return protectionLevel;
+	}
+
+	public void setProtectionLevel(final String protectionLevel) {
+		this.protectionLevel = protectionLevel;
+	}
+
+	public Engagement withProtectionLevel(final String protectionLevel) {
+		this.protectionLevel = protectionLevel;
+		return this;
+	}
+
 	public List<ContactChannel> getContactChannels() {
 		return contactChannels;
 	}
@@ -299,14 +319,15 @@ public class Engagement {
 			&& Objects.equals(validTo, that.validTo)
 			&& Objects.equals(sourceCreated, that.sourceCreated)
 			&& Objects.equals(sourceModified, that.sourceModified)
+			&& Objects.equals(protectionLevel, that.protectionLevel)
 			&& Objects.equals(contactChannels, that.contactChannels)
 			&& Objects.equals(contactPersons, that.contactPersons);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(id, namespace, objectType, source, objectId, reference, category, title, status, roles, validFrom, validTo, sourceCreated, sourceModified, contactChannels,
-			contactPersons);
+		return Objects.hash(id, namespace, objectType, source, objectId, reference, category, title, status, roles, validFrom, validTo, sourceCreated, sourceModified, protectionLevel,
+			contactChannels, contactPersons);
 	}
 
 	@Override
@@ -326,6 +347,7 @@ public class Engagement {
 			+ ", validTo=" + validTo
 			+ ", sourceCreated=" + sourceCreated
 			+ ", sourceModified=" + sourceModified
+			+ ", protectionLevel='" + protectionLevel + '\''
 			+ ", contactChannels=" + contactChannels
 			+ ", contactPersons=" + contactPersons
 			+ '}';
