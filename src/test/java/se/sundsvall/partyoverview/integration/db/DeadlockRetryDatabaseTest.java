@@ -8,6 +8,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,7 @@ class DeadlockRetryDatabaseTest {
 
 	private static final String MUNICIPALITY_ID = "2281";
 	private static final String SECOND_NEVER_WAITED = "second insert never waited";
+	private static final String LOCK_WAIT_TIMEOUT = "select @@session.innodb_lock_wait_timeout";
 
 	@Autowired
 	private DeadlockRetry deadlockRetry;
@@ -93,6 +95,11 @@ class DeadlockRetryDatabaseTest {
 		assertThat(attemptsFirstToSecond.get() + attemptsSecondToFirst.get()).isEqualTo(3);
 	}
 
+	@Test
+	void aConnectionWaitsAtMostTenSecondsForALock() {
+		assertThat(jdbcTemplate.queryForObject(LOCK_WAIT_TIMEOUT, Integer.class)).isEqualTo(10);
+	}
+
 	@ParameterizedTest
 	@EnumSource(AccessPath.class)
 	void transactionThatKeepsTimingOutOnLockFailsAfterThreeAttempts(final AccessPath accessPath) throws Exception {
@@ -112,11 +119,12 @@ class DeadlockRetryDatabaseTest {
 
 				assertThatThrownBy(() -> deadlockRetry.execute(() -> {
 					attempts.incrementAndGet();
+					final var lockWaitTimeout = jdbcTemplate.queryForObject(LOCK_WAIT_TIMEOUT, Integer.class);
 					jdbcTemplate.execute("set session innodb_lock_wait_timeout = 1");
 					try {
 						return lock(accessPath, customer);
 					} finally {
-						jdbcTemplate.execute("set session innodb_lock_wait_timeout = default");
+						jdbcTemplate.execute("set session innodb_lock_wait_timeout = " + lockWaitTimeout);
 					}
 				})).isInstanceOf(PessimisticLockingFailureException.class);
 			} finally {

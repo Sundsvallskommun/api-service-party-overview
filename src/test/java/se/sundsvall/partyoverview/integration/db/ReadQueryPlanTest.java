@@ -30,8 +30,9 @@ import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORT
 import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ASSET;
 
 /**
- * Checks with EXPLAIN that the read API's queries use the indexes of §4.3, for a customer with thousands of
- * engagements. The statements are the ones the repositories send, recorded by {@link RecordingStatementInspector}, and
+ * Checks with EXPLAIN that the read API's queries, and the recalculation of a customer's protection level, use the
+ * indexes of §4.3, for a customer with thousands of engagements. The statements are the ones the repositories send,
+ * recorded by {@link RecordingStatementInspector}, and
  * the data is committed and analyzed so that the optimizer sees realistic statistics.
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector=se.sundsvall.partyoverview.integration.db.RecordingStatementInspector")
@@ -136,6 +137,18 @@ class ReadQueryPlanTest {
 	}
 
 	@Test
+	void protectionLevelsOfTheEngagementsAreReadFromTheIndexOnCustomerAndPartyProtection() {
+		read(() -> engagementRepository.findDistinctPartyProtectionsByCustomerIdAndPartyProtectionNotNull(customerId));
+
+		final var plan = explain(single(RecordingStatementInspector.selectsFrom("engagement")), customerId);
+
+		assertThat(plan).singleElement().satisfies(row -> {
+			assertThat(row).containsEntry("key", "idx_engagement_customer_id_party_protection");
+			assertThat(row.get("Extra")).asString().contains("Using index").doesNotContain("temporary");
+		});
+	}
+
+	@Test
 	void historyUsesTheIndexOnEngagementAndOccurred() {
 		final var engagementId = engagementIds.getFirst();
 		read(() -> engagementHistoryRepository.findByEngagementId(engagementId, PageRequest.of(1, 20, Sort.by(Order.desc("occurred"), Order.desc("id")))));
@@ -232,10 +245,11 @@ class ReadQueryPlanTest {
 		final var ids = IntStream.range(0, count).mapToObj(_ -> UUID.randomUUID().toString()).toList();
 		final var start = LocalDateTime.of(2026, 1, 1, 0, 0);
 		jdbcTemplate.batchUpdate("""
-			insert into engagement (id, customer_id, municipality_id, namespace, object_type, source, object_id, source_modified, created)
-			values (?, ?, ?, ?, ?, 'SUPPORT_MANAGEMENT', ?, ?, now(6))""",
+			insert into engagement (id, customer_id, municipality_id, namespace, object_type, source, object_id, source_modified, party_protection, created)
+			values (?, ?, ?, ?, ?, 'SUPPORT_MANAGEMENT', ?, ?, ?, now(6))""",
 			IntStream.range(0, count).mapToObj(i -> new Object[] {
-				ids.get(i), customer, MUNICIPALITY_ID, i % 3 == 0 ? null : "NS" + (i % 3), i % 2 == 0 ? "ERRAND" : "ASSET", ids.get(i), Timestamp.valueOf(start.plusMinutes(i))
+				ids.get(i), customer, MUNICIPALITY_ID, i % 3 == 0 ? null : "NS" + (i % 3), i % 2 == 0 ? "ERRAND" : "ASSET", ids.get(i), Timestamp.valueOf(start.plusMinutes(i)),
+				i % 50 == 0 ? "SECRECY_MARKING" : null
 			}).toList());
 		final var contacts = new ArrayList<Object[]>();
 		for (final var engagementId : ids) {

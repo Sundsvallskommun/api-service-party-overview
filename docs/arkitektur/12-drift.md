@@ -88,6 +88,7 @@ spring:
   datasource:
     hikari:
       maximum-pool-size: 20      # sju lyssnare, de schemalagda jobben och REST samtidigt (§3.7)
+      connection-init-sql: SET SESSION innodb_lock_wait_timeout = 10  # låsväntan i sekunder (§3.6)
   data:
     web:
       pageable:
@@ -137,6 +138,9 @@ resilience4j:
   gäller. En kö som saknas larmar i stället via `DeadLetterHealthIndicator` ([§12.1]).
 - Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Sex källor och
   ändringskön ger sju lyssnare som kan hålla en databasanslutning var, så poolen är 20 i stället för dept44:s tio.
+- Varje anslutning väntar högst 10 s på ett lås, i stället för MariaDB:s förval på 50 s. En transaktion som väntar på
+  en annan, t.ex. på en stor företagsprofil, ger då lock timeout tidigare, och `DeadlockRetry` gör om den ([§3.6]).
+  Samma källas kö står inte still lika länge.
 - Circuit breakern för Citizen och LegalEntity räknar inte `ClientProblem` (4xx) som fel. Annars skulle en serie 400
   från LegalEntity, som betyder att numret inte finns, öppna den, och varje uppslag skulle bli ett avbrott ([§7.1]).
   Det gäller också 429 och 408, som integrationen sedan behandlar som att den inte svarade ([§3.7]).
@@ -267,4 +271,5 @@ resilience4j:
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
 [§7.2]: 07-integrationer.md#72-citizen-och-legalentity
 [beslut 95]: 00-beslutslogg.md#beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
+[§3.6]: 03-meddelanden.md#36-kundradering
 

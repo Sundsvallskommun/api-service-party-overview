@@ -510,6 +510,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Endpointen för ett företags arbetsställen ([§6.1]).
 - `GET /{municipalityId}/party-roles/{source}`, och mönstret för källnamn på partsrollernas sökväg ([§6.1],
   [beslut 95]).
+- Låsväntan på högst 10 s för varje anslutning ([§12]), och indexet `idx_engagement_customer_id_party_protection` i
+  `V1_1` och i entiteten ([§4.3], [§4.4]).
 
 **Acceptans:**
 
@@ -562,6 +564,10 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   rollerna utan namespace först och sedan på roll utan hänsyn till skiftläge. En konfigurerad källa utan roller ger en
   tom lista. En källa som inte är konfigurerad ger 404, utom när en borttagen källa har lämnat roller, som då
   returneras.
+- En anslutning ur poolen har `innodb_lock_wait_timeout` 10. `EXPLAIN` visar att omräkningen läser engagemangens
+  `party_protection` ur `idx_engagement_customer_id_party_protection` (`Using index`).
+- SNI-koderna för ett företag med tusentals arbetsställen läses med en fråga, och omräkningen av en kunds nivå ställer
+  högst en fråga per tabell.
 - En källa i sökvägen som inte följer mönstret för källnamn, t.ex. `case_data`, ger 400 för både `GET` och `PUT`,
   också med en tom lista, och inga roller raderas ([§6.1]).
 

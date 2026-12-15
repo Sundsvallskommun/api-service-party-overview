@@ -313,6 +313,8 @@ Index:
   och ryms inom InnoDB:s gräns på 3072 byte.
 - `idx_engagement_customer_id_source_modified`: kundvyns lista, och kontrollen om kunden har engagemang kvar.
 - `idx_engagement_customer_id_object_type_source_modified`: listan filtrerad på typ.
+- `idx_engagement_customer_id_party_protection`: omräkningen av kundens skyddsnivå läser engagemangens
+  `party_protection` ur indexet, utan att läsa engagemangens rader ([§5.4]). Det läggs till i `V1_1`.
 
 **`engagement_role`**: kundens roller i objektet, en rad per roll ([§5.3], [beslut 75]). Förekommer kunden flera
 gånger i meddelandet slås rollerna ihop, och varje roll sparas en gång ([§3.5]). Den tomma rollen `""` sparas inte.
@@ -616,6 +618,7 @@ jobb.
 ## 4.4 Flyway
 
 - Allt står i `V1_0__create_tables.sql`. Kommande ändringar blir `V1_<n>__<beskrivning>.sql`.
+- `V1_1__add_engagement_party_protection_index.sql` lägger till `idx_engagement_customer_id_party_protection`.
 - Skripten går att köra flera gånger. Tabeller skapas med `create table if not exists`, med index, unika nycklar och FK
   i tabellens `create table`. Senare skript använder `if not exists` och `if exists` på varje sats, till exempel
   `alter table … add column if not exists` och `create index if not exists`.

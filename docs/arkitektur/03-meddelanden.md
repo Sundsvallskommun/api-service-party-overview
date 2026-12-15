@@ -425,13 +425,13 @@ och skydd ([§3.5]), och de ska inte försvinna för att kundens sista engageman
   notering väntar på sin FK-kontroll.
 - Varje transaktion som låser kunder eller kan skapa en rad som en annan transaktion skapar samtidigt körs med
   `DeadlockRetry`: REST-anropen som skriver, den nattliga kontrollen, ändringskön och meddelandeflödets transaktioner.
-  `DeadlockRetry` gör om transaktionen vid deadlock och lock timeout (`PessimisticLockingFailureException`) och vid en
-  dubblerad nyckel från en rad som en annan transaktion skapade samtidigt ([beslut 92]), så att den körs högst tre
-  gånger. Omförsöket görs utanför transaktionen, så att hela transaktionen körs om. Faller alla tre försöken kastas det
-  sista felet. Är det en deadlock eller lock timeout gör startern om meddelandet ([§3.7]). Är det en dubblerad nyckel
-  efter ett låsfel i ett tidigare försök kastas den som `ConcurrencyFailureException`, som startern gör om på samma
-  sätt. En dubblerad nyckel i alla tre försöken är en bugg, eftersom nästa försök hittar en rad som en annan transaktion
-  har skapat, och kastas som den är.
+  En låsväntan ger lock timeout efter 10 s ([§12]). `DeadlockRetry` gör om transaktionen vid deadlock och lock timeout
+  (`PessimisticLockingFailureException`) och vid en dubblerad nyckel från en rad som en annan transaktion skapade
+  samtidigt ([beslut 92]), så att den körs högst tre gånger. Omförsöket görs utanför transaktionen, så att hela
+  transaktionen körs om. Faller alla tre försöken kastas det sista felet. Är det en deadlock eller lock timeout gör
+  startern om meddelandet ([§3.7]). Är det en dubblerad nyckel efter ett låsfel i ett tidigare försök kastas den som
+  `ConcurrencyFailureException`, som startern gör om på samma sätt. En dubblerad nyckel i alla tre försöken är en bugg,
+  eftersom nästa försök hittar en rad som en annan transaktion har skapat, och kastas som den är.
 
 ## 3.7 Felhantering
 
