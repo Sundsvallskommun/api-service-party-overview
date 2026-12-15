@@ -111,6 +111,10 @@ class ReadQueryPlanTest {
 		});
 	}
 
+	/**
+	 * One engagement in ten is an asset. The index on the type is for a type that the customer has few of, and with half
+	 * of each type, reading the customer's index in order costs nearly as little, so the optimizer can choose either.
+	 */
 	@Test
 	void engagementListOfATypeUsesTheIndexOnCustomerTypeAndSourceModified() {
 		read(() -> engagementRepository.findByCustomerIdAndObjectType(customerId, ASSET, PageRequest.of(0, 20, Sort.by(Order.asc("sourceModified"), Order.asc("id")))));
@@ -248,7 +252,7 @@ class ReadQueryPlanTest {
 			insert into engagement (id, customer_id, municipality_id, namespace, object_type, source, object_id, source_modified, party_protection, created)
 			values (?, ?, ?, ?, ?, 'SUPPORT_MANAGEMENT', ?, ?, ?, now(6))""",
 			IntStream.range(0, count).mapToObj(i -> new Object[] {
-				ids.get(i), customer, MUNICIPALITY_ID, i % 3 == 0 ? null : "NS" + (i % 3), i % 2 == 0 ? "ERRAND" : "ASSET", ids.get(i), Timestamp.valueOf(start.plusMinutes(i)),
+				ids.get(i), customer, MUNICIPALITY_ID, i % 3 == 0 ? null : "NS" + (i % 3), i % 10 == 0 ? "ASSET" : "ERRAND", ids.get(i), Timestamp.valueOf(start.plusMinutes(i)),
 				i % 50 == 0 ? "SECRECY_MARKING" : null
 			}).toList());
 		final var contacts = new ArrayList<Object[]>();
