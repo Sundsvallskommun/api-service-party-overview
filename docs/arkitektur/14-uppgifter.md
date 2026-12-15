@@ -68,7 +68,7 @@ att ta reda på står i [§13.1].
 | 40   | BY4 | ByggR: grundladdning och vitlistor                    | BY2, BY3, T5             |
 | 41   | IC1 | invoice-cache: jämförelse, spärr och historik         | —                        |
 | 42   | T7  | Kön och exchangen för invoice-cache                   | —                        |
-| 43   | C21 | Fakturor i meddelandeformatet och party-overview      | C5, F1, T7               |
+| 43   | C21 | Fakturor i meddelandeformatet och party-overview      | C5, C11, F1, T7          |
 | 44   | IC2 | invoice-cache: partyId, outbox, relay och publicering | IC1, T7, C21             |
 | 45   | IC3 | invoice-cache: grundladdning                          | IC1, IC2, C11, C21       |
 
@@ -81,8 +81,9 @@ att ta reda på står i [§13.1].
 - I `pom.xml`: byt `spring-boot-starter-amqp` mot `dept44-starter-rabbitmq`, och lägg till `dept44-starter-feign` och
   `dept44-starter-scheduler`. `dept44-service-parent` 8.2.0 och `dept44-common-validators` finns redan.
 - Lägg in de inställningar i [§12] som gäller hela tjänsten i `application.yml`: `dept44.rabbitmq.enabled`,
-  PII-maskningen, `integration.sources` utom källan `CONTACT_SETTINGS`, som C17 lägger till, och storleken på
-  trådpoolen för schemalagda jobb och på databaspoolen. Övriga inställningar läggs in av den uppgift som använder dem.
+  PII-maskningen, `integration.sources` utom källorna `CONTACT_SETTINGS` och `INVOICE_CACHE`, som C17 och C21 lägger
+  till, och storleken på trådpoolen för schemalagda jobb och på databaspoolen. Övriga inställningar läggs in av den
+  uppgift som använder dem.
 - `SourceProperties` (`integration.sources`, `@Validated`), som C4 och C11 använder.
 - `SentBy`, som hämtar anroparen ur dept44:s `Identifier` och ger 400 enligt [§6] när `X-Sent-By` saknas, inte går att
   tolka eller har ett värde över 255 tecken. C4, C8, C9, C12, C16, C19 och C20 använder den.
@@ -990,12 +991,13 @@ att ta reda på står i [§13.1].
 - `DeadLetterHealthIndicator` enligt [§12.1].
 - `spring.rabbitmq.listener` (`type: direct`, `direct.missing-queues-fatal: false` och `direct.consumers-per-queue: 1`)
   och `integration.dead-letter-suffix` i `application.yml`, enligt [§12].
-- `MessageIT` enligt [§10], utom fallen med ändringskön och ContactSettings, som C14 och C17 lägger till.
+- `MessageIT` enligt [§10], utom fallen med ändringskön, ContactSettings och fakturorna, som C14, C17 och C21 lägger
+  till.
 
 **Acceptans:**
 
-- Ett meddelande per väg (alla objekttyper och operationer utom `CONTACT_SETTING`, som C17 bygger) går hela vägen från
-  kön, och resultatet syns i läs-API:t från C7 ([§10]).
+- Ett meddelande per väg (alla objekttyper och operationer utom `CONTACT_SETTING` och `INVOICE`, som C17 och C21
+  bygger) går hela vägen från kön, och resultatet syns i läs-API:t från C7 ([§10]).
 - Ett meddelande som ligger i omförsök på en kö hindrar inte att ett meddelande på en annan kö tillämpas.
 - Ett ogiltigt meddelande hamnar i sin dead letter-kö, och likaså ett meddelande utan `message-id` ([§3.1]).
 - Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
@@ -1816,17 +1818,22 @@ att ta reda på står i [§13.1].
 
 ## IC1 — invoice-cache: jämförelse, spärr och historik
 
-**Bygg:** i invoice-cache, enligt [§11.8], [beslut 105], [beslut 106] och [beslut 111]:
+Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger till.
+
+**Bygg:** i invoice-cache, enligt [§11.8], [beslut 105], [beslut 106], [beslut 109], [beslut 110] och [beslut 111]:
 
 - `KUND_TAB_MOT` för RK, `KUNDTYP` för R2 och R2:s tolvsiffriga personnummer i SQL:en, och R2:s rad för en faktura
   som finns i båda reskontrorna.
 - En fast tid på natten i konfigurationen, i stället för varje timme med en spärr på 24 timmar.
 - `invoice_staging`, hashen och spärren, med andelen i konfigurationen.
-- Jämförelsen, som lägger till, uppdaterar och raderar fakturor i cachen, med version och `invoice_history`.
+- Jämförelsen, som lägger till, uppdaterar och raderar fakturor i cachen, med version, tidpunkten för `sourceModified`
+  och `invoice_history`.
 - Spring Batch jobbmetadata i invoice-caches egen databas, konfigurerat på ett ställe. `raindanceJdbcTemplate` tas
   bort.
-- Backupen och återställningen tas bort: `backup_invoice`, backupjobbet, återställningsjobbet och deras
+- Backupen och återställningen tas bort: `backupinvoice`, backupjobbet, återställningsjobbet och deras
   actuator-endpoints.
+- `municipalityId` i konfigurationen, i stället för den hårdkodade `2281` i `RaindanceToInvoiceMapper` och
+  `RaindanceSambaIntegration`.
 
 **Acceptans:**
 
@@ -1838,15 +1845,24 @@ att ta reda på står i [§13.1].
 - En ny faktura läggs till med en version. En faktura som saknas i nattens resultat raderas med sin historik, också när
   den har passerat 18 månader.
 - Två helt identiska rader i resultatet blir en faktura i cachen. invoice-caches befintliga API-tester går igenom
-  oförändrade, utom att `test1_findByOrganizationNumber` svarar med faktura 504013 en gång.
+  oförändrade, utom att `InvoiceCacheBackupIT` tas bort och `test1_findByOrganizationNumber` svarar med faktura 504013
+  en gång.
 - Versionen är högre än den sparade också när klockan har gått bakåt.
+- Versionen är epoch-millisekunder när ändringen sparas. En faktura som har raderats och kommer tillbaka får en högre
+  version än raderingens.
 - Har staging färre rader än andelen av cachen, också noll, ändras ingenting, och jobbets health är `RESTRICTED` till
   nästa lyckade körning.
 - Misslyckas läsningen från Raindance ändras ingenting i cachen.
-- Den första körningen efter driftsättningen ger varje faktura en hash och en version, utan historikrad.
+- Den första körningen efter driftsättningen ger varje faktura en hash och en version, utan historikrad. Fakturans
+  tidpunkt för `sourceModified` är då fakturadatumet som midnatt Europe/Stockholm. En faktura som läggs till eller
+  ändras senare får tidpunkten då ändringen sparades.
+- En faktura till en kund vars namn börjar med `Adresskydd`, och en faktura i R2 med kundreskontratypen `A6` eller
+  `A7`, finns inte i cachen. Byter en kund namn till `Adresskydd`, raderas kundens fakturor ur cachen nästa natt.
+- Har cachen flera rader för samma fakturanummer före den första körningen, har den en rad per fakturanummer efter den.
 - Varje körning loggar på INFO hur många fakturor som lades till, ändrades och raderades.
 - Jobbmetadatan hamnar i invoice-caches databas, och ingen bean utom läsaren använder Raindance-datasourcen.
-- `backup_invoice`, backupjobbet, återställningsjobbet och deras actuator-endpoints finns inte.
+- `backupinvoice`, backupjobbet, återställningsjobbet och deras actuator-endpoints finns inte.
+- Fakturorna i cachen får `municipalityId` från konfigurationen.
 
 ## T7 — Kön och exchangen för invoice-cache
 
@@ -1877,6 +1893,7 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
   mottagande operationer ([§3.1]).
 - `INVOICE_CACHE` under `integration.sources` ([§12]).
 - party-overview tillämpar `INVOICE` som `ERRAND`, `ASSET` och `CONTRACT` ([§3.5]).
+- `INVOICE` bland objekttyperna i REST-API:t, i filtret `objectType` och i `Engagement.objectType` ([§6]).
 
 **Acceptans:**
 
@@ -1885,6 +1902,8 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
 - Ett `DELETE` för `INVOICE` tar bort engagemanget och sparar en tombstone, som för `ERRAND` ([§3.4]).
 - AsyncAPI-dokumentet har kanalerna `invoice.update` och `invoice.delete`, var och en med en mottagande operation, och
   dess `info.version` är höjd.
+- `MessageIT` ([§10]) får fallen `INVOICE UPDATE` och `DELETE`.
+- `?objectType=INVOICE` ger kundens fakturor, och `openapi.yaml` har `INVOICE` bland objekttyperna.
 
 ## IC2 — invoice-cache: partyId, outbox, relay och publicering
 
@@ -1910,8 +1929,9 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
   publiceringen slås på.
 - Relayn publicerar `UPDATE` med cachens aktuella tillstånd och routing key `invoice.update`. En raderad faktura
   publiceras som `DELETE` med outbox-radens version och routing key `invoice.delete`.
-- Meddelandet har `objectType` `INVOICE`, inget namespace och `cloudEvents:source` `INVOICE_CACHE`. `sourceModified`
-  är tidpunkten då ändringen sparades, och `performedBy` saknas. Headrarna följer [§3.1].
+- Meddelandet har `objectType` `INVOICE`, fakturanumret som `objectId`, inget namespace och `cloudEvents:source`
+  `INVOICE_CACHE`. `sourceModified` är fakturans tidpunkt från IC1, och `performedBy` saknas. Headrarna följer
+  [§3.1].
 - Kunden är den enda parten, med partyId, partstyp och rollen `DEBTOR`, utan legalId, namn och adress.
 - Ett tiosiffrigt personnummer från RK slås upp med det århundrade som gör personen yngre än 100 år. Ett tolvsiffrigt
   personnummer från R2 slås upp som det är, och ett tolvsiffrigt organisationsnummer slås upp utan `16` först.
@@ -1921,18 +1941,23 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
   id, och varje felsvar på batchanropet, också 400, stoppar relayn ([beslut 82]).
 - 404 och 400 på uppslaget av ett företag ger en part utan id. 401 och 5xx stoppar relayn, och raderna ligger kvar
   till nästa körning.
-- Ett organisationsnummer ger `ENTERPRISE`. Ett personnummer ger `PRIVATE` med `KUND_TAB_MOT` 860 i RK och med
-  `KUNDTYP` `K2` i R2, och annars `ENTERPRISE`.
-- En faktura vars kundtyp inte går att mappa publiceras med en part utan id.
+- Ett organisationsnummer ger `ENTERPRISE`, oavsett kundtyp. Ett personnummer ger `PRIVATE` med `KUND_TAB_MOT` 860 i
+  RK och `KUNDTYP` `K2` i R2, och `ENTERPRISE` med 850 eller 870 i RK och `K1` eller `K3` i R2.
+- Ett personnummer med en annan kundtyp, t.ex. 823 eller `K5`, eller utan kundtyp, ger en part utan id, också när
+  `PRIVATE` inte står i konfigurationen. Relayn skriver en rad på INFO per körning med kundtyperna och antalen, utan
+  nummer.
 - Ett partyId som redan har hittats slås inte upp igen. En kund som inte hittades slås upp igen nästa gång fakturan
   publiceras.
-- Konfigurationen har `PRIVATE` och `ENTERPRISE` som förval. En faktura vars kund har en partstyp som inte står där
-  publiceras som `DELETE`.
-- Anropen till Party finns inte i payload-loggen. En timeout på uppslaget av ett företag, och en 404 eller 5xx från
-  Party med numret i svarets detail, lämnar numret varken i en loggrad eller i en stacktrace.
+- Konfigurationen har `PRIVATE` och `ENTERPRISE` som förval. En ny eller ändrad faktura vars partstyp inte står där,
+  varken före eller efter ändringen, ger ingen outbox-rad. En ändring som tar fakturans partstyp ut ur konfigurationen
+  publiceras som `DELETE`. En radering ger alltid en rad ([§11.1]).
+- Anropen till Party finns inte i payload-loggen. En timeout på uppslaget av ett företag, och en 400, 404 eller 5xx
+  från Party med numret i svarets detail, också på batchanropet, lämnar numret varken i en loggrad eller i en
+  stacktrace. Ingen loggrad innehåller ett nummer eller ett partyId, och PII-maskningen är påslagen.
 - Relayn låser fakturans rad som första sats, med READ COMMITTED, innan den läser raderna och tillståndet ([§11.1]).
 - Relayn körs bara schemalagt och inte direkt efter commit.
-- Ett anrop till vart och ett av uppslagen med invoice-caches klient ger 200 i testmiljön.
+- Ett anrop till vart och ett av uppslagen med invoice-caches klient ger 200 i testmiljön, också uppslaget med
+  `ENTERPRISE` av en enskild firmas personnummer med tolv siffror.
 - En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Health-indikatorn blir `DOWN` när
   den äldsta väntande raden är äldre än gränsen i konfigurationen.
 - Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.invoice-cache`.
@@ -1941,13 +1966,17 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
 
 Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 
-**Bygg:** `POST /{municipalityId}/invoice-events/republish` enligt [§11.8], med en ny minor-version av invoice-caches
-API och uppdaterad OpenAPI-baslinje.
+**Bygg:** `POST /{municipalityId}/invoice-events/republish` med en valfri partstyp som parameter, `partyType`, enligt
+[§11.8], med en ny minor-version av invoice-caches API och uppdaterad OpenAPI-baslinje.
 
 **Acceptans:**
 
-- Republish svarar 202 och skriver en outbox-rad utan aktiviteter för varje faktura i cachen, utan att läsa Raindance.
-- Republish medan den nattliga körningen eller en annan republish håller låset ger 409.
+- Republish svarar 202 och skriver en outbox-rad utan aktiviteter för varje faktura i cachen, utom de vars partstyp
+  inte står i konfigurationen, utan att läsa Raindance.
+- Republish med en partstyp som inte står i konfigurationen publicerar typens fakturor som `DELETE`. En typ som aldrig
+  har publicerats kommer in direkt när den läggs till och republish körs ([§11.1]).
+- Republish medan den nattliga körningen eller en annan republish håller låset ger 409. Den nattliga körningen håller
+  låset tills den är klar, också när den startas med actuator-endpointen `fetchinvoices`.
 - En republish som pågår längre än låsets `lock-at-most-for` behåller låset, och den nattliga körningen startar inte
   förrän republish är klar.
 - Republish svarar 404 för ett annat `municipalityId` än det i konfigurationen, och 503 med RabbitMQ avslaget.
@@ -2041,4 +2070,5 @@ API och uppdaterad OpenAPI-baslinje.
 [beslut 108]: 00-beslutslogg.md#beslut-108-invoice-cache-slår-upp-partyid-och-skickar-kunden-utan-namn-och-adress
 [beslut 110]: 00-beslutslogg.md#beslut-110-fakturor-till-kunder-med-adresskydd-publiceras-inte
 [beslut 111]: 00-beslutslogg.md#beslut-111-fakturanumret-är-fakturans-nyckel-och-r2-går-före-rk
+[beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 

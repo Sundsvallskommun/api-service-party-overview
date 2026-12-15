@@ -39,6 +39,7 @@ flowchart LR
     FE -->|detaljer om ett objekt| PA
     FE -->|detaljer om ett objekt| CT
     FE -->|detaljer om ett objekt| CD
+    FE -->|detaljer om ett objekt| IC
 ```
 
 |      Del       |                                                                                                                                                Ansvar                                                                                                                                                |
@@ -47,7 +48,7 @@ flowchart LR
 | RabbitMQ       | En exchange per publicerare och en kö per källa för party-overview, och en kö för ändringar av företag och personer. Varje kö har en dead letter-kö. Topologin deklareras i varje tjänsts driftkonfiguration med rabbitmq-topology-chartet.                                                          |
 | party-overview | Gör upsert av kunder och engagemang, för historik och teknisk logg, äger noteringarna, kontaktpersonerna som läggs till via REST och etiketterna och exponerar kundvyn via REST.                                                                                                                     |
 | OpenSearch     | Sökindex för fritextsökning bland kunderna. MariaDB är master, och indexet kan alltid byggas om därifrån.                                                                                                                                                                                            |
-| Frontend       | Bygger kundvyn från party-overview och hämtar detaljer om ett objekt från källsystemet med `source` och `objectId`. ByggR-ärenden visas utan detaljer tills vidare ([beslut 88]), och fakturor med det som står i meddelandet ([§11.8]).                                                             |
+| Frontend       | Bygger kundvyn från party-overview och hämtar detaljer om ett objekt från källsystemet med `source` och `objectId`. ByggR-ärenden visas utan detaljer tills vidare ([beslut 88]).                                                                                                                    |
 
 [§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
 [beslut 88]: 00-beslutslogg.md#beslut-88-byggr-ärenden-visas-utan-detaljer-tills-vidare
