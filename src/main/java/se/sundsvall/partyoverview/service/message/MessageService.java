@@ -95,8 +95,6 @@ public class MessageService {
 	private static final Logger LOG = LoggerFactory.getLogger(MessageService.class);
 	private static final Set<String> PERSON_IDENTITY_TYPES = Set.of("PERSONNUMMER", "SAMORDNINGSNUMMER");
 	private static final Set<String> ORGANIZATION_IDENTITY_TYPES = Set.of("ORGANISATIONSNUMMER");
-	private static final String CITIZEN_NAME = "Citizen";
-	private static final String LEGAL_ENTITY_NAME = "LegalEntity";
 
 	private final PartyRoleRepository partyRoleRepository;
 	private final CustomerRepository customerRepository;
@@ -180,7 +178,7 @@ public class MessageService {
 
 	private PreparedMessage prepareObject(final ObjectChange change) {
 		final var roleRows = partyRoleRepository.findByMunicipalityIdAndSource(change.municipalityId(), change.source());
-		final var classifier = new PartyClassifier(change.objectType(), change.namespace(), RoleClassifications.of(roleRows));
+		final var classifier = new PartyClassifier(change.namespace(), RoleClassifications.of(roleRows));
 		final var classified = classifier.classify(mapLegalIds(change, classifier));
 		saveMissingRoles(change, classifier.missingRoles(change.parties()));
 		return lookUpParties(change, classified);
@@ -290,7 +288,7 @@ public class MessageService {
 		}
 		final var fetched = OffsetDateTime.now(systemDefault());
 		final Optional<LegalEntity> legalEntity = orNoAnswer(noAnswers::customer,
-			() -> ask(LEGAL_ENTITY_NAME, () -> legalEntityIntegration.getLegalEntity(municipalityId, party.partyId())));
+			() -> ask(LegalEntityIntegration.NAME, () -> legalEntityIntegration.getLegalEntity(municipalityId, party.partyId())));
 		final var kind = party.legalId() != null ? kindOf(party.legalId()) : legalEntity.map(LegalEntity::kind).orElse(Kind.UNKNOWN);
 		final var organizationNumber = party.legalId() != null ? party.legalId() : legalEntity.map(LegalEntity::organizationNumber).orElse(null);
 
@@ -321,12 +319,12 @@ public class MessageService {
 		}
 		final var unansweredOfficers = new ArrayList<String>();
 		final Optional<List<OfficerContact>> officerContacts = orNoAnswer(noAnswers::customer, () -> {
-			final var officers = ask(LEGAL_ENTITY_NAME, () -> legalEntityIntegration.getOfficers(municipalityId, organizationNumber));
+			final var officers = ask(LegalEntityIntegration.NAME, () -> legalEntityIntegration.getOfficers(municipalityId, organizationNumber));
 			final var personalIdentityNumbers = officers.stream()
 				.filter(officer -> identityTypeIn(officer, PERSON_IDENTITY_TYPES) && isPersonalIdentityNumber(officer.identityCode()))
 				.map(officer -> LegalIdUtil.toTwelveDigits(officer.identityCode(), LocalDate.now(systemDefault())))
 				.toList();
-			final var personPartyIds = ask(CITIZEN_NAME, () -> citizenIntegration.getPartyIds(municipalityId, personalIdentityNumbers));
+			final var personPartyIds = ask(CitizenIntegration.NAME, () -> citizenIntegration.getPartyIds(municipalityId, personalIdentityNumbers));
 			return Optional.of(officers.stream().map(officer -> toOfficerContact(municipalityId, officer, personPartyIds, unansweredOfficers::add)).toList());
 		});
 		if (officerContacts.isPresent()) {
@@ -348,7 +346,7 @@ public class MessageService {
 				partyId == null ? ContactProtection.unverified() : ContactProtection.registry(partyId));
 		}
 		if (identityTypeIn(officer, ORGANIZATION_IDENTITY_TYPES)) {
-			final var partyId = ask(LEGAL_ENTITY_NAME, () -> legalEntityIntegration.getPartyId(municipalityId, officer.identityCode())).orElse(null);
+			final var partyId = ask(LegalEntityIntegration.NAME, () -> legalEntityIntegration.getPartyId(municipalityId, officer.identityCode())).orElse(null);
 			return new OfficerContact(officer.name(), officer.function(), partyId,
 				partyId == null ? ContactProtection.unverified() : enterpriseProtection(municipalityId, partyId, officer.identityCode(), onNoAnswer));
 		}
@@ -386,7 +384,7 @@ public class MessageService {
 		final Consumer<String> onNoAnswer) {
 		var number = organizationNumber;
 		if (number == null) {
-			final var legalEntity = orNoAnswer(onNoAnswer, () -> ask(LEGAL_ENTITY_NAME, () -> legalEntityIntegration.getLegalEntity(municipalityId, partyId)));
+			final var legalEntity = orNoAnswer(onNoAnswer, () -> ask(LegalEntityIntegration.NAME, () -> legalEntityIntegration.getLegalEntity(municipalityId, partyId)));
 			if (legalEntity.map(LegalEntity::kind).orElse(Kind.UNKNOWN) == Kind.UNKNOWN) {
 				return ContactProtection.unverified();
 			}
@@ -409,7 +407,7 @@ public class MessageService {
 	 */
 	private Optional<String> ownerPartyId(final String municipalityId, final String organizationNumber, final Consumer<String> onNoAnswer) {
 		final var number = LegalIdUtil.toTwelveDigits(organizationNumber, LocalDate.now(systemDefault()));
-		return orNoAnswer(onNoAnswer, () -> Optional.ofNullable(ask(CITIZEN_NAME, () -> citizenIntegration.getPartyIds(municipalityId, List.of(number))).get(number)));
+		return orNoAnswer(onNoAnswer, () -> Optional.ofNullable(ask(CitizenIntegration.NAME, () -> citizenIntegration.getPartyIds(municipalityId, List.of(number))).get(number)));
 	}
 
 	/**
@@ -434,7 +432,7 @@ public class MessageService {
 		}
 		final var checked = OffsetDateTime.now(systemDefault());
 		final var citizens = orNoAnswer(integration -> onNoAnswer.accept(integration, new HashSet<>(toFetch)),
-			() -> Optional.of(ask(CITIZEN_NAME, () -> citizenIntegration.getCitizens(municipalityId, toFetch))));
+			() -> Optional.of(ask(CitizenIntegration.NAME, () -> citizenIntegration.getCitizens(municipalityId, toFetch))));
 		if (citizens.isEmpty()) {
 			return Map.of();
 		}

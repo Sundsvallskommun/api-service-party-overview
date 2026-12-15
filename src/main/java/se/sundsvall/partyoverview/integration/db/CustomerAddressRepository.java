@@ -1,6 +1,7 @@
 package se.sundsvall.partyoverview.integration.db;
 
 import java.util.Collection;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -19,4 +20,10 @@ public interface CustomerAddressRepository extends JpaRepository<CustomerAddress
 	@Modifying(flushAutomatically = true)
 	@Query("delete from CustomerAddressEntity a where a.customer.id = :customerId and a.address.addressType not in :keptTypes")
 	void deleteAllByCustomerIdExceptTypes(String customerId, Collection<AddressType> keptTypes);
+
+	/**
+	 * @param  customerId the customer's id
+	 * @return            the customer's addresses, by street and then by id
+	 */
+	List<CustomerAddressEntity> findByCustomerIdOrderByAddressStreetAscIdAsc(String customerId);
 }

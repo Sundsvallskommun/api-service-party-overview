@@ -396,6 +396,9 @@
     create index idx_engagement_customer_id_object_type_source_modified 
        on engagement (customer_id, object_type, source_modified);
 
+    create index idx_engagement_customer_id_party_protection 
+       on engagement (customer_id, party_protection);
+
     alter table if exists engagement 
        add constraint uq_engagement_source_object_customer_id unique (municipality_id, object_type, object_id, source, customer_id);
 

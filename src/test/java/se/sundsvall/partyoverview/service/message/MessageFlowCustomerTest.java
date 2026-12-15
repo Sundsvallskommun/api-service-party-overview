@@ -65,44 +65,51 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 	/**
 	 * Each cell of the version matrix for a customer, which an errand has created. An active row is reached with an
 	 * {@code UPDATE} with version 5 whose party has only a legalId, and the message under test has the partyId it maps
-	 * to. A row for {@code CUSTOMER} is never kept as deleted.
+	 * to. A deleted row is reached with a {@code DELETE} with version 5, after which the errand creates the customer again.
 	 */
 	static Stream<Arguments> versionGuard() {
 		return Stream.of(
-			arguments("missing", "UPDATE", 1, 1L, "CUSTOMER_UPDATED"),
-			arguments("missing", "DELETE", 1, null, "CUSTOMER_DELETED"),
-			arguments("active", "UPDATE", 4, 5L, "STALE_MESSAGE_IGNORED"),
-			arguments("active", "UPDATE", 5, 5L, "CUSTOMER_UPDATED"),
-			arguments("active", "UPDATE", 6, 6L, "CUSTOMER_UPDATED"),
-			arguments("active", "DELETE", 4, 5L, "STALE_MESSAGE_IGNORED"),
-			arguments("active", "DELETE", 5, null, "CUSTOMER_DELETED"),
-			arguments("active", "DELETE", 6, null, "CUSTOMER_DELETED"));
+			arguments("missing", "UPDATE", 1, 1L, false, "CUSTOMER_UPDATED"),
+			arguments("missing", "DELETE", 1, 1L, true, "CUSTOMER_DELETED"),
+			arguments("active", "UPDATE", 4, 5L, false, "STALE_MESSAGE_IGNORED"),
+			arguments("active", "UPDATE", 5, 5L, false, "CUSTOMER_UPDATED"),
+			arguments("active", "UPDATE", 6, 6L, false, "CUSTOMER_UPDATED"),
+			arguments("active", "DELETE", 4, 5L, false, "STALE_MESSAGE_IGNORED"),
+			arguments("active", "DELETE", 5, 5L, true, "CUSTOMER_DELETED"),
+			arguments("deleted", "UPDATE", 5, 5L, true, "STALE_MESSAGE_IGNORED"),
+			arguments("deleted", "UPDATE", 6, 6L, false, "CUSTOMER_UPDATED"),
+			arguments("deleted", "DELETE", 4, 5L, true, "STALE_MESSAGE_IGNORED"),
+			arguments("deleted", "DELETE", 5, 5L, true, "CUSTOMER_DELETED"),
+			arguments("deleted", "DELETE", 6, 6L, true, "CUSTOMER_DELETED"));
 	}
 
 	@ParameterizedTest(name = "{0} row, {1} with version {2}")
 	@MethodSource("versionGuard")
-	void appliesTheVersionGuardKeyedOnThePartyId(final String stored, final String operation, final long version, final Long storedVersion,
-		final String expectedOutcome) {
+	void appliesTheVersionGuardKeyedOnThePartyId(final String stored, final String operation, final long version, final long storedVersion,
+		final boolean storedDeleted, final String expectedOutcome) {
 		citizenLevels.put(P1, NONE);
 		personPartyIds.put(PERSONAL_NUMBER, P1);
 		handle(update(1, privateParty(P1, "APPLICANT")));
-		if ("active".equals(stored)) {
+		if (!"missing".equals(stored)) {
 			handle(customerUpdate(5, legalIdParty(PartyType.PRIVATE, PERSONAL_NUMBER)));
+		}
+		if ("deleted".equals(stored)) {
+			handle(customerDelete(5, privateParty(P1)));
+			handle(update(2, privateParty(P1, "APPLICANT")));
 		}
 
 		final var messageId = handle("UPDATE".equals(operation) ? customerUpdate(version, privateParty(P1)) : customerDelete(version, privateParty(P1)));
 
 		assertThat(outcomes(P1, messageId)).containsExactly(expectedOutcome);
-		if (storedVersion == null) {
+		if ("CUSTOMER_DELETED".equals(expectedOutcome)) {
 			assertThat(customer(P1)).isNull();
-			assertThat(customerSourceObjectCount(P1)).isZero();
 		} else {
 			assertThat(customer(P1)).isNotNull();
-			assertThat(sourceObject(SOURCE, P1))
-				.containsEntry("object_type", "CUSTOMER")
-				.containsEntry("version", storedVersion)
-				.containsEntry("deleted", false);
 		}
+		assertThat(sourceObject(SOURCE, P1))
+			.containsEntry("object_type", "CUSTOMER")
+			.containsEntry("version", storedVersion)
+			.containsEntry("deleted", storedDeleted);
 	}
 
 	@Test
@@ -201,6 +208,16 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 	}
 
 	@Test
+	void thePartyIsTheCustomerWhateverItsRoles() {
+		citizenLevels.put(P1, NONE);
+
+		handle(customerUpdate(1, privateParty(P1, "CONTACT", "UNKNOWN_ROLE")));
+
+		assertThat(customer(P1)).containsEntry("party_type", "PRIVATE");
+		assertThat(partyRoles("UNKNOWN_ROLE")).isEmpty();
+	}
+
+	@Test
 	void theNewestNameAndAddressesWin() {
 		handle(customerUpdate(2, privateParty(P1).withName("Name 2").withAddresses(new ArrayList<>(List.of(address(POSTAL_ADDRESS, "Post 2"))))));
 
@@ -273,7 +290,7 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 	 * REST.
 	 */
 	@Test
-	void aDeleteDeletesTheCustomerWithEverythingItOwnsAndEverySourcesRow() {
+	void aDeleteDeletesTheCustomerWithEverythingItOwnsAndMakesEverySourcesRowATombstone() {
 		citizenLevels.put(P1, NONE);
 		handle(update(1, privateParty(P1, "APPLICANT").withContactChannels(new ArrayList<>(List.of(channel(EMAIL, "errand@x.se"))))));
 		handle(customerUpdate(1, privateParty(P1).withName("Anna").withProtection(Protection.SECRECY_MARKING)
@@ -288,7 +305,8 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 		final var messageId = handle(customerDelete(2, privateParty(P1)));
 
 		assertThat(customer(P1)).isNull();
-		assertThat(customerSourceObjectCount(P1)).isZero();
+		assertThat(sourceObject(SOURCE, P1)).containsEntry("version", 2L).containsEntry("deleted", true);
+		assertThat(sourceObject(OTHER_SOURCE, P1)).containsEntry("version", 7L).containsEntry("deleted", true);
 		Stream.of("customer_address", "customer_asserted_protection", "engagement", "contact", "note")
 			.forEach(table -> assertThat(jdbcTemplate.queryForObject("select count(*) from " + table + " where customer_id = ?", Integer.class, p1))
 				.as(table).isZero());
@@ -307,35 +325,76 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 		assertThat(marks()).containsOnlyKeys(p1).containsEntry(p1, true);
 	}
 
+	/**
+	 * An {@code UPDATE} that was sent before the {@code DELETE} but is handled after it, such as when it is moved back from
+	 * a dead letter queue, does not create the customer again. A newer {@code UPDATE} does.
+	 */
 	@Test
-	void aDeleteDeliveredAgainDeletesTheCustomerThatAnEngagementCreatedAgain() {
-		final var delete = customerDelete(2, privateParty(P1));
-		handle(customerUpdate(1, privateParty(P1)));
-		handle(delete);
+	void anOlderUpdateHandledAfterTheDeleteDoesNotCreateTheCustomerAgain() {
+		handle(customerDelete(3, privateParty(P1)));
+
 		assertThat(customer(P1)).isNull();
+		assertThat(outcomes(P1)).isEmpty();
+		assertThat(sourceObject(SOURCE, P1)).containsEntry("version", 3L).containsEntry("deleted", true);
+
+		final var older = handle(customerUpdate(2, privateParty(P1)));
+
+		assertThat(outcomes(P1, older)).containsExactly("STALE_MESSAGE_IGNORED");
+		assertThat(customer(P1)).isNull();
+
+		handle(customerUpdate(4, privateParty(P1)));
+
+		assertThat(customer(P1)).isNotNull();
+		assertThat(sourceObject(SOURCE, P1)).containsEntry("version", 4L).containsEntry("deleted", false);
+	}
+
+	/**
+	 * The other source's row became a tombstone with its own version when the source deleted the customer, and an errand
+	 * has then created the customer again. The other source's {@code UPDATE} with that version is stale and a newer one
+	 * applies, and its {@code DELETE} with that version deletes the customer, as it would without the first delete.
+	 */
+	@ParameterizedTest(name = "{0} with version {1}")
+	@MethodSource("anotherSourceAfterTheDelete")
+	void anotherSourcesMessageAfterTheDeleteIsJudgedByItsOwnVersion(final String operation, final long version, final String expectedOutcome, final long storedVersion,
+		final boolean storedDeleted) {
+		citizenLevels.put(P1, NONE);
+		handle(OTHER_SOURCE, customerUpdate(7, privateParty(P1)));
+		handle(customerDelete(3, privateParty(P1)));
 		handle(update(1, privateParty(P1, "APPLICANT")));
+		assertThat(sourceObject(OTHER_SOURCE, P1)).containsEntry("version", 7L).containsEntry("deleted", true);
 		assertThat(customer(P1)).isNotNull();
 
-		final var messageId = handle(delete);
+		final var messageId = handle(OTHER_SOURCE, "UPDATE".equals(operation) ? customerUpdate(version, privateParty(P1)) : customerDelete(version, privateParty(P1)));
 
-		assertThat(customer(P1)).isNull();
-		assertThat(outcomes(P1, messageId)).containsExactly("CUSTOMER_DELETED");
-		assertThat(customerSourceObjectCount(P1)).isZero();
+		assertThat(outcomes(P1, messageId)).containsExactly(expectedOutcome);
+		if ("CUSTOMER_DELETED".equals(expectedOutcome)) {
+			assertThat(customer(P1)).isNull();
+		} else {
+			assertThat(customer(P1)).isNotNull();
+		}
+		assertThat(sourceObject(OTHER_SOURCE, P1))
+			.containsEntry("version", storedVersion)
+			.containsEntry("deleted", storedDeleted);
+	}
+
+	static Stream<Arguments> anotherSourceAfterTheDelete() {
+		return Stream.of(
+			arguments("UPDATE", 7, "STALE_MESSAGE_IGNORED", 7L, true),
+			arguments("UPDATE", 8, "CUSTOMER_UPDATED", 8L, false),
+			arguments("DELETE", 6, "STALE_MESSAGE_IGNORED", 7L, true),
+			arguments("DELETE", 7, "CUSTOMER_DELETED", 7L, true));
 	}
 
 	@Test
-	void aDeleteOfAMissingCustomerKeepsNoRowSoThatALaterUpdateCreatesTheCustomer() {
-		handle(customerDelete(3, privateParty(P1)));
-		handle(customerDelete(3, privateParty(P1)));
-
-		assertThat(customerSourceObjectCount(P1)).isZero();
-		assertThat(customer(P1)).isNull();
-		assertThat(outcomes(P1)).isEmpty();
-
+	void aTombstoneDoesNotKeepACustomerWhoseLastEngagementDisappears() {
 		handle(customerUpdate(1, privateParty(P1)));
-
+		handle(customerDelete(2, privateParty(P1)));
+		handle(update(1, privateParty(P1, "APPLICANT"), privateParty(P2, "APPLICANT")));
 		assertThat(customer(P1)).isNotNull();
-		assertThat(sourceObject(SOURCE, P1)).containsEntry("version", 1L);
+
+		handle(update(2, privateParty(P2, "APPLICANT")));
+
+		assertThat(customer(P1)).isNull();
 	}
 
 	/**
@@ -451,17 +510,6 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 			select concat(p.source, ':', p.protection) from customer_asserted_protection p join customer c on c.id = p.customer_id
 			where c.municipality_id = ? and c.party_id = ? order by p.source
 			""", String.class, MUNICIPALITY_ID, partyId);
-	}
-
-	private void insertContact(final String customerId, final String source, final String partyId) {
-		insertContact(customerId, source, partyId, partyId);
-	}
-
-	private void insertContact(final String customerId, final String source, final String partyId, final String registryPartyId) {
-		jdbcTemplate.update("""
-			insert into contact (id, customer_id, source, contact_type, party_id, registry_party_id, name, version, created)
-			values (uuid(), ?, ?, 'CONTACT_PERSON', ?, ?, 'Anna', 0, now(6))
-			""", customerId, source, partyId, registryPartyId);
 	}
 
 	private static List<String> concat(final List<String> list, final String element) {

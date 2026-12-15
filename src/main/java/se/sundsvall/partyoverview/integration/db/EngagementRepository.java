@@ -1,6 +1,10 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository.CustomerKey;
@@ -42,6 +46,60 @@ public interface EngagementRepository extends JpaRepository<EngagementEntity, St
 	 * @return            true if the customer has an engagement
 	 */
 	boolean existsByCustomerId(String customerId);
+
+	/**
+	 * Reads a page of the customer's engagements through {@code idx_engagement_customer_id_source_modified}.
+	 *
+	 * @param  customerId the customer's id
+	 * @param  pageable   the page and its order
+	 * @return            the page
+	 */
+	Page<EngagementEntity> findByCustomerId(String customerId, Pageable pageable);
+
+	/**
+	 * Reads a page of the customer's engagements of a type through
+	 * {@code idx_engagement_customer_id_object_type_source_modified}.
+	 *
+	 * @param  customerId the customer's id
+	 * @param  objectType the object type
+	 * @param  pageable   the page and its order
+	 * @return            the page
+	 */
+	Page<EngagementEntity> findByCustomerIdAndObjectType(String customerId, ObjectType objectType, Pageable pageable);
+
+	/**
+	 * Reads a page of the customer's engagements in some namespaces and without a namespace. A derived query has no
+	 * parentheses, so the customer is stated in both parts of the condition.
+	 *
+	 * @param  customerId     the customer's id
+	 * @param  namespaces     the namespaces, never empty
+	 * @param  sameCustomerId the customer's id again
+	 * @param  pageable       the page and its order
+	 * @return                the page
+	 */
+	Page<EngagementEntity> findByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(String customerId, Collection<String> namespaces, String sameCustomerId, Pageable pageable);
+
+	/**
+	 * Reads a page of the customer's engagements of a type, in some namespaces and without a namespace. A derived query has
+	 * no parentheses, so the customer and the type are stated in both parts of the condition.
+	 *
+	 * @param  customerId     the customer's id
+	 * @param  objectType     the object type
+	 * @param  namespaces     the namespaces, never empty
+	 * @param  sameCustomerId the customer's id again
+	 * @param  sameObjectType the object type again
+	 * @param  pageable       the page and its order
+	 * @return                the page
+	 */
+	Page<EngagementEntity> findByCustomerIdAndObjectTypeAndNamespaceInOrCustomerIdAndObjectTypeAndNamespaceIsNull(String customerId, ObjectType objectType, Collection<String> namespaces,
+		String sameCustomerId, ObjectType sameObjectType, Pageable pageable);
+
+	/**
+	 * @param  id         the engagement's id
+	 * @param  customerId the customer's id
+	 * @return            the engagement, or empty when the customer has no engagement with the id
+	 */
+	Optional<EngagementEntity> findByIdAndCustomerId(String id, String customerId);
 
 	/**
 	 * @param  customerId the customer's id

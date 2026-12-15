@@ -40,6 +40,15 @@ public final class PartyRoleMapper {
 			.toList();
 	}
 
+	/**
+	 * Maps the rows of one source, in the order of the rows.
+	 */
+	public static List<PartyRole> toPartyRoles(final List<PartyRoleEntity> entities) {
+		return entities.stream()
+			.map(PartyRoleMapper::toPartyRole)
+			.toList();
+	}
+
 	private static PartyRole toPartyRole(final PartyRoleEntity entity) {
 		return PartyRole.create()
 			.withNamespace(entity.getNamespace())

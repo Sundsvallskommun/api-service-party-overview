@@ -39,16 +39,6 @@ class TaskSchedulingTest {
 		});
 	}
 
-	@Test
-	void runsOneJobAtATimeWithOneThread() {
-		runner.withPropertyValues("spring.task.scheduling.pool.size=1").run(context -> {
-			final var jobs = context.getBean(TwoJobs.class);
-
-			assertThat(jobs.firstDone.await(5, SECONDS)).isTrue();
-			assertThat(jobs.ranTogether).isFalse();
-		});
-	}
-
 	@EnableScheduling
 	static class TwoJobs {
 

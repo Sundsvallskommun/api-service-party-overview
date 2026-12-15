@@ -2,6 +2,8 @@ package se.sundsvall.partyoverview.integration.db;
 
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -84,6 +86,44 @@ public interface ContactRepository extends JpaRepository<ContactEntity, String> 
 		where c.partyId = :partyId and cu.municipalityId = :municipalityId and cu.partyId <> :partyId
 		""")
 	List<ContactRow> findRowsOfPersonAtOtherCustomers(String partyId, String municipalityId);
+
+	/**
+	 * Reads the customer's own contact rows, those without an engagement, with their channels in the same query. The
+	 * condition on {@code engagement_id} lets the query read {@code idx_contact_customer_id_engagement_id_namespace}
+	 * without the rows of the customer's engagements.
+	 *
+	 * @param  customerId the customer's id
+	 * @param  sort       the order of the rows
+	 * @return            the rows, with their channels
+	 */
+	@EntityGraph(attributePaths = "channels")
+	List<ContactEntity> findByCustomerIdAndEngagementIsNull(String customerId, Sort sort);
+
+	/**
+	 * Reads the customer's own contact rows, those without an engagement, in some namespaces and without a namespace, with
+	 * their channels in the same query. A derived query has no parentheses, so the customer and the missing engagement are
+	 * stated in both parts of the condition, which is
+	 * {@code (customer and no engagement and namespace in …) or (customer and no engagement and namespace is null)}.
+	 *
+	 * @param  customerId     the customer's id
+	 * @param  namespaces     the namespaces, never empty
+	 * @param  sameCustomerId the customer's id again
+	 * @param  sort           the order of the rows
+	 * @return                the rows, with their channels
+	 */
+	@EntityGraph(attributePaths = "channels")
+	List<ContactEntity> findByCustomerIdAndEngagementIsNullAndNamespaceInOrCustomerIdAndEngagementIsNullAndNamespaceIsNull(String customerId, Collection<String> namespaces,
+		String sameCustomerId, Sort sort);
+
+	/**
+	 * Reads the contact rows of engagements, with their channels, in one query through {@code idx_contact_engagement_id}.
+	 *
+	 * @param  engagementIds the engagements' ids, never empty
+	 * @param  sort          the order of the rows
+	 * @return               the rows, with their channels
+	 */
+	@EntityGraph(attributePaths = "channels")
+	List<ContactEntity> findByEngagementIdIn(Collection<String> engagementIds, Sort sort);
 
 	/**
 	 * A contact row, with the customer it belongs to.

@@ -1,5 +1,6 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -16,4 +17,10 @@ public interface EnterpriseProceedingRepository extends JpaRepository<Enterprise
 	@Modifying(flushAutomatically = true)
 	@Query("delete from EnterpriseProceedingEntity p where p.profile.customerId = :customerId")
 	void deleteAllByCustomerId(String customerId);
+
+	/**
+	 * @param  customerId the id of the customer whose profile it is
+	 * @return            the profile's proceedings, by when they started and then by id
+	 */
+	List<EnterpriseProceedingEntity> findByProfileCustomerIdOrderByStartedAscIdAsc(String customerId);
 }

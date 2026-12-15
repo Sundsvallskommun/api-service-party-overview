@@ -234,6 +234,16 @@ class EnterpriseProfileServiceTest {
 		});
 	}
 
+	/**
+	 * A stored hash only matches a profile serialized the same way. A new format makes every company's profile be written
+	 * again at its next fetch, so it has to be changed on purpose.
+	 */
+	@Test
+	void theHashOfAKnownProfileIsUnchanged() {
+		assertThat(EnterpriseProfileService.contentHash(profile("Övriga aktiebolag"), List.of(officer("Anna Andersson", "Styrelseledamot"))))
+			.isEqualTo("ec0cf2e015a3de6f02b9bd50f4133b3a13d58d77d1cbb4dcf9676477f5cf0d78");
+	}
+
 	private static EnterpriseProfile profile(final String legalFormName) {
 		return new EnterpriseProfile("49", legalFormName, null, null, null, null, null, null, null, null, null, null, null, null, 1, null, null, null,
 			List.of(new Proceeding("KK", "Konkurs", null)), List.of(new Workplace("12345678", "Kontoret", true, List.of(address(POSTAL_ADDRESS, "Box 1")), null,

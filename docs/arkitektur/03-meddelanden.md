@@ -248,9 +248,10 @@ MessageListener (alla köer)                          ingen transaktion
 - Ett `CUSTOMER`-meddelande hoppar över steg 2 och klassningen i steg 4, eftersom parten alltid är kunden ([§3.5]).
   Ett `CUSTOMER UPDATE` slås annars upp som kundparten i andra meddelanden. Ett `CUSTOMER DELETE` mappar bara legalId i
   steg 3. I steg 6a låses då alla källors rader i `source_object` för `CUSTOMER` med kundens partyId, i källornas
-  ordning, och ingen rad skapas. Sedan låses kunden, bara med `FOR UPDATE`. Har en annan källa hunnit spara en ny rad
-  för kunden när kunden är låst, körs transaktionen om av `DeadlockRetry` ([§3.6]) och låser den raden också. Ett
-  `CUSTOMER UPDATE` som inte har sparat sin rad då tillämpas efter raderingen och skapar kunden på nytt.
+  ordning, och källans rad skapas som en tombstone om den saknas ([§3.4]). Sedan låses kunden, bara med
+  `FOR UPDATE`. Har en annan källa hunnit spara en ny rad för kunden när kunden är låst, körs transaktionen om av
+  `DeadlockRetry` ([§3.6]) och låser den raden också. Ett `CUSTOMER UPDATE` som inte har sparat sin rad då tillämpas
+  efter raderingen och skapar kunden på nytt.
 - Kunderna med engagemang i objektet läses efter att `source_object` har låsts. Låset hindrar andra meddelanden om
   samma objekt, men inte en kundradering via REST eller `CUSTOMER DELETE`, som tar bort engagemangen genom kaskaden.
   Därför låses de kunderna bara med `FOR UPDATE`, och en kund som har hunnit raderas hoppas över i stället för att
@@ -288,17 +289,24 @@ MessageListener (alla köer)                          ingen transaktion
 | raderat, version s     | `v ≤ s`: inaktuellt.<br/>`v > s`: objektet väcks till liv. Tillämpa med historik.                           | `v ≤ s`: inaktuellt.<br/>`v > s`: höj versionen, inget mer.                                  |
 
 - Ett inaktuellt meddelande ändrar ingenting utom den tekniska loggen (`STALE_MESSAGE_IGNORED`).
-- För `CUSTOMER` sparas aldrig någon tombstone, eftersom `object_id` är kundens partyId. En `DELETE` som inte är
-  inaktuell raderar kunden om den finns, även när `source_object` saknas, och raderar alla rader i `source_object` för
-  `CUSTOMER` med partyId:t, även när kunden saknas. Kunden kan ha skapats av engagemang från andra källor ([§3.5]).
+- För `CUSTOMER` är `object_id` kundens partyId. En `DELETE` som inte är inaktuell raderar kunden om den finns, också
+  när källans rad saknas eller är en tombstone, eftersom kunden kan ha skapats av engagemang från andra källor
+  ([§3.5]). Den gör alla källors rader för `CUSTOMER` med partyId:t till tombstones med sina versioner, källans egen
+  med meddelandets version, och skapar källans rad som en tombstone om den saknas, också när kunden saknas. Ett äldre
+  `CUSTOMER UPDATE` som hanteras efter raderingen, t.ex. ett som flyttas tillbaka från en dead letter-kö, är då
+  inaktuellt och skapar inte kunden igen ([beslut 101]). En `CUSTOMER DELETE` är inaktuell bara när `v < s`, också
+  när källans rad är en tombstone, eftersom en annan källas `DELETE` gör raden till en tombstone utan att höja dess
+  version.
 - Om samma meddelande levereras igen blir det en rättning med samma version, och därmed ingen dubblerad historik.
   Därför behövs inget register över message-id. Görs en publicering med okänt utfall om tillsammans med en senare
   ändring har meddelandet en högre version, och då skrivs den första ändringens aktiviteter en gång till ([§11.1],
   [§13.3]).
 - En grundladdning medan publiceraren är i drift är ofarlig. Tombstonen stoppar en ögonblicksbild som är äldre än en
   DELETE.
-- Raderade `source_object`-rader (tombstones) sparas för alltid och innehåller inga personuppgifter, eftersom rader för
-  `CUSTOMER` aldrig blir tombstones utan tas bort med kunden ([§3.6]).
+- Raderade `source_object`-rader (tombstones) sparas för alltid och innehåller inga personuppgifter, utom de för
+  `CUSTOMER`, som har kundens partyId. De gallras av den nattliga kontrollen när de har varit tombstones i 30 dagar
+  ([§5.4], [beslut 101]). Ett äldre `CUSTOMER UPDATE` som hanteras efter det skapar kunden igen, så ett sådant
+  meddelande som har legat längre i en dead letter-kö kontrolleras innan det flyttas tillbaka (README).
 
 ## 3.5 Tillämpning
 
@@ -351,8 +359,9 @@ som en ny version, eftersom kunden inte har någon historik.
 Saknar parten både partyId och ett legalId som går att mappa ignoreras meddelandet, som vid `UPDATE`.
 
 Radera kunden med allt den äger ([§3.6]), om den finns, och logga `CUSTOMER_DELETED`. Det gäller i varje cell i
-versionsmatrisen som inte är inaktuell ([§3.4]). Alla rader i `source_object` för `CUSTOMER` med partyId:t raderas, även
-när kunden saknas, så ingen tombstone med partyId sparas. Personens kontaktrader hos andra kunder i kommunen raderas
+versionsmatrisen som inte är inaktuell ([§3.4]). Alla källors rader i `source_object` för `CUSTOMER` med partyId:t
+blir tombstones, och källans rad skapas som en tombstone om den saknas, också när kunden saknas ([beslut 101]). De
+gallras efter 30 dagar ([§5.4]). Personens kontaktrader hos andra kunder i kommunen raderas
 från alla källor, också när kunden saknas. Det gäller även kontaktpersonerna från REST ([§5.3]) och funktionärsraderna
 från LegalEntity ([§5.5]). Personens rad i `contact_setting` raderas också ([§5.6]).
 
@@ -373,9 +382,9 @@ En kund raderas i följande fall:
 | Den nattliga kontrollen hittar en kund som inte har något kvar ([§5.4], [beslut 69])                                                                                            | `SCHEDULER`    | —                                    |
 
 De tre sista är automatisk radering. Kontaktpersoner från REST är raderna i `contact` med `source = REST` ([§5.3]).
-`CUSTOMER`-data betyder att kunden har en rad i `source_object` för `CUSTOMER`, alltså att någon källa har skickat ett
-`CUSTOMER UPDATE` för den. Raden bär källans kontaktuppgifter och skydd ([§3.5]), och de ska inte försvinna
-för att kundens sista engagemang gör det.
+`CUSTOMER`-data betyder att kunden har en rad i `source_object` för `CUSTOMER` som inte är en tombstone, alltså att
+någon källa har skickat ett `CUSTOMER UPDATE` för den efter den senaste raderingen. Raden bär källans kontaktuppgifter
+och skydd ([§3.5]), och de ska inte försvinna för att kundens sista engagemang gör det.
 
 - Raderingen görs som en bulk-delete (`@Modifying(flushAutomatically = true, clearAutomatically = true)`). Databasens
   kaskad tar resten. Hibernate får inte ha barnrader laddade som det sedan försöker skriva tillbaka.
@@ -404,9 +413,11 @@ för att kundens sista engagemang gör det.
   för sig, efter ett uppslag med ägarens personnummer och `ENTERPRISE` ([§6.1]). README beskriver det.
 - Den nattliga kontrollen raderar personens rad i `registry_person` när varken någon kund eller någon kontaktrad pekar
   på den längre ([§5.4]).
-- Med kunden raderas också raderna i `source_object` för `CUSTOMER` med kundens partyId, eftersom de innehåller
-  partyId. Ett senare, äldre `CUSTOMER UPDATE` kan då skapa kunden igen.
-- Ett senare meddelande som nämner kunden skapar den på nytt. Det är avsiktligt, eftersom källsystemet är master.
+- Vid ett `CUSTOMER DELETE` och en radering via REST blir kundens rader i `source_object` för `CUSTOMER` tombstones,
+  så att ett äldre `CUSTOMER UPDATE` inte skapar kunden igen ([§3.4], [beslut 101]). En automatisk radering rör dem
+  inte, eftersom en kund med `CUSTOMER`-data aldrig raderas automatiskt.
+- Ett senare meddelande som nämner kunden skapar den på nytt. Det är avsiktligt, eftersom källsystemet är master. Ett
+  `CUSTOMER UPDATE` gör det bara när dess version är högre än tombstonens ([§3.4]).
 - En kund som bara har `CUSTOMER`-data raderas aldrig automatiskt, bara av ett `CUSTOMER DELETE` eller via REST.
 - En radering via REST låser först kundens rader i `source_object` för `CUSTOMER` och sedan kunden, i samma ordning och
   med samma omförsök som meddelandeflödet ([§3.3]).
@@ -418,13 +429,13 @@ för att kundens sista engagemang gör det.
   notering väntar på sin FK-kontroll.
 - Varje transaktion som låser kunder eller kan skapa en rad som en annan transaktion skapar samtidigt körs med
   `DeadlockRetry`: REST-anropen som skriver, den nattliga kontrollen, ändringskön och meddelandeflödets transaktioner.
-  `DeadlockRetry` gör om transaktionen vid deadlock och lock timeout (`PessimisticLockingFailureException`) och vid en
-  dubblerad nyckel från en rad som en annan transaktion skapade samtidigt ([beslut 92]), så att den körs högst tre
-  gånger. Omförsöket görs utanför transaktionen, så att hela transaktionen körs om. Faller alla tre försöken kastas det
-  sista felet. Är det en deadlock eller lock timeout gör startern om meddelandet ([§3.7]). Är det en dubblerad nyckel
-  efter ett låsfel i ett tidigare försök kastas den som `ConcurrencyFailureException`, som startern gör om på samma
-  sätt. En dubblerad nyckel i alla tre försöken är en bugg, eftersom nästa försök hittar en rad som en annan transaktion
-  har skapat, och kastas som den är.
+  En låsväntan ger lock timeout efter 10 s ([§12]). `DeadlockRetry` gör om transaktionen vid deadlock och lock timeout
+  (`PessimisticLockingFailureException`) och vid en dubblerad nyckel från en rad som en annan transaktion skapade
+  samtidigt ([beslut 92]), så att den körs högst tre gånger. Omförsöket görs utanför transaktionen, så att hela
+  transaktionen körs om. Faller alla tre försöken kastas det sista felet. Är det en deadlock eller lock timeout gör
+  startern om meddelandet ([§3.7]). Är det en dubblerad nyckel efter ett låsfel i ett tidigare försök kastas den som
+  `ConcurrencyFailureException`, som startern gör om på samma sätt. En dubblerad nyckel i alla tre försöken är en bugg,
+  eftersom nästa försök hittar en rad som en annan transaktion har skapat, och kastas som den är.
 
 ## 3.7 Felhantering
 
@@ -491,4 +502,5 @@ konsument i en egen virtuell tråd ([§9], [§12]), så under ett omförsök st�
 [§11.7]: 11-publicerare.md#117-byggr-via-byggr-integrator-errand-källan-byggr
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
 

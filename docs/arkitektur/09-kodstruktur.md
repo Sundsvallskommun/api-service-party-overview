@@ -7,28 +7,33 @@ se.sundsvall.partyoverview
 ├─ api/                         CustomerResource, CustomerSearchResource, EngagementResource,
 │  │                            NoteResource, NoteAttachmentResource, ContactPersonResource, TechnicalLogResource,
 │  │                            PartyRoleResource, SearchIndexResource, WorkplaceResource, LabelResource,
-│  │                            CustomerLabelResource, AsyncApiResource, SentBy (anroparen ur X-Sent-By, §6)
+│  │                            CustomerLabelResource, AsyncApiResource, SentBy (anroparen ur X-Sent-By, §6),
+│  │                            Paging (de tillåtna sorteringsfälten och id sist, §6), NamespaceFilter
+│  │                            (namespace-filtret i anropet, §6)
 │  ├─ validation/               MessageValidationConfiguration, ValidObjectMessage: reglerna som de genererade
-│  │                            meddelandeklasserna saknar (§3.1)
-│  └─ model/                    Customer, EnterpriseProfile, Workplace, Engagement, HistoryEntry, Note,
-│                               NoteAttachment, Participant, Label, …
-├─ service/                     CustomerService, EngagementService, NoteService, NoteAttachmentService (med
-│  │                            minnesbudgeten för filer), ContactPersonService, TechnicalLogService,
-│  │                            PartyRoleService, LabelService (katalogen och kundens etiketter), PartyResolver
-│  │                            (avgör partytypen för ett partyId med Citizen och LegalEntity, §7.2)
+│  │                            meddelandeklasserna saknar (§3.1), ValidLegalId (numret i uppslaget, §3.1)
+│  └─ model/                    Customer, CustomerLookup, ContactPerson, EnterpriseProfile, Workplace, Engagement,
+│                               HistoryEntry, Note, NoteAttachment, Participant, Label, …
+├─ service/                     CustomerService, CustomerLookupService (ingen tx, mappar numret till partyId och
+│  │                            läser kunden), EngagementService, ContactReader (kontaktraderna och kontaktpersonernas
+│  │                            nivå, §5.3), NoteService, NoteAttachmentService (med minnesbudgeten för filer),
+│  │                            ContactPersonService, TechnicalLogService, PartyRoleService, LabelService (katalogen
+│  │                            och kundens etiketter), PartyResolver (avgör partytypen för ett partyId med Citizen
+│  │                            och LegalEntity, §7.2)
 │  ├─ message/                  MessageService (ingen tx), MessageWriter (tx via DeadlockRetry), PartyClassifier och
 │  │                            RoleClassifications (klassar parterna, §5.3), PreparedMessage (meddelandet med svaren
 │  │                            från Citizen och LegalEntity), VersionDecision (versionsmatrisen, §3.4)
 │  ├─ protection/               ProtectionService (räknar om kundens skyddsnivå och skriver personer i registry_person)
-│  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseSniCodes (räknar fram
-│  │                            företagets SNI-koder ur arbetsställenas), SniClassificationService (skriver och läser
-│  │                            SNI-trädet)
+│  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileReader (läser profilen
+│  │                            och arbetsställena), EnterpriseSniCodes (räknar fram företagets SNI-koder ur
+│  │                            arbetsställenas), SniClassificationService (skriver och läser SNI-trädet)
 │  ├─ search/                   CustomerSearchService, SearchIndexMarker, SearchIndexRelay,
 │  │                            SearchReindexService, SearchAvailability, SearchSchemaInitializer
 │  ├─ mapper/
 │  ├─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty, LogContext, ContactProtection,
-│  │                            FetchedProfile, OfficerContact, RegistryAnswer
-│  └─ util/                     ColumnValueUtil (anpassar värden från Citizen och LegalEntity till kolumnerna, §5.5)
+│  │                            FetchedProfile, OfficerContact, RegistryAnswer, ContactLevel, Contacts
+│  └─ util/                     ColumnValueUtil (anpassar värden från Citizen och LegalEntity till kolumnerna, §5.5),
+│                               PhoneNumberUtil (normaliserar telefonnummer som i §6.2)
 ├─ integration/                 IntegrationOutageException (avbrott utan URL, §7.1)
 │  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), IntegrationFailureUtil (Citizens och
 │  │                            LegalEntitys fel utan svarets detail), IntegrationUrlUtil (URL:er som Logbook skriver

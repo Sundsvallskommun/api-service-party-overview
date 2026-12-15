@@ -47,9 +47,9 @@ public interface SourceObjectRepository extends JpaRepository<SourceObjectEntity
 	 * @param  municipalityId the municipality
 	 * @param  objectType     the object type
 	 * @param  objectId       the object's id in the source, or the customer's partyId for {@code CUSTOMER}
-	 * @return                true if any source has a row for the object, also a deleted one
+	 * @return                true if any source has a row for the object that is not a tombstone
 	 */
-	boolean existsByMunicipalityIdAndObjectTypeAndObjectId(String municipalityId, ObjectType objectType, String objectId);
+	boolean existsByMunicipalityIdAndObjectTypeAndObjectIdAndDeletedFalse(String municipalityId, ObjectType objectType, String objectId);
 
 	/**
 	 * Counts every source's row for an object in the version register, without locking them or waiting for a row that

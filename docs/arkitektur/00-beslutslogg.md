@@ -124,9 +124,10 @@ lagringstid ([beslut 60]) eller raderas manuellt via REST ([§8.2]).
 
 Versionsvakten ligger i ett register per källobjekt, `source_object`, som saknar FK till kunderna. En DELETE lämnar en
 tombstone, och en senare UPDATE med högre version väcker objektet till liv igen. Tombstones sparas för alltid, utom för
-`CUSTOMER`, vars rader har kundens partyId och raderas med kunden ([§3.6]).
+`CUSTOMER`, vars rader har kundens partyId och gallras efter 30 dagar ([beslut 101]).
 
-**Valdes bort:** En vakt på engagemangsraderna, ett register över message-id, eller gallring av tombstones.
+**Valdes bort:** En vakt på engagemangsraderna, ett register över message-id, eller gallring av andra tombstones än de
+för `CUSTOMER`.
 
 **Skäl:** När objektet är raderat finns inga engagemangsrader kvar att jämföra mot, och en gammal UPDATE från en
 grundladdning skulle då väcka det till liv. Övriga tombstones innehåller inga personuppgifter.
@@ -545,14 +546,17 @@ kort.
 ## Beslut 41: Tolkningen av Citizens skyddsflaggor
 
 `classified = "J"` i Citizen tolkas som sekretessmarkering, och `protectedNR = "J"` som skyddad folkbokföring.
-Värdena sparas också som Citizen gav dem, i `classified` och `protected_nr` i `registry_person` ([§5.4]).
+`"N"` och inget värde betyder att flaggan inte är satt. Ett annat värde ger `UNKNOWN`, och personen får den högsta
+av flaggornas nivåer. Värdena sparas också som Citizen gav dem, i `classified` och `protected_nr` i
+`registry_person` ([§5.4]).
 
 **Valdes bort:** Den omvända tolkningen, som api-service-caremanagement har i sin javadoc. Att bara spara den tolkade
-nivån.
+nivån. Att allt utom `"J"` betyder att flaggan inte är satt.
 
 **Skäl:** "NR" betyder folkbokföring (jämför fältet `nrDate`), och Citizen-dokumentationen skiljer på sekretessmarkerade
 personer och personer med skyddad folkbokföring. Det verifieras mot testpersoner i C3. Med Citizens värden sparade kan
-verksamheten avgöra hanteringen själv, också om tolkningen visar sig vara fel.
+verksamheten avgöra hanteringen själv, också om tolkningen visar sig vara fel. Ett värde som tolkningen inte känner till
+kan betyda ett skydd, så personen behandlas som skyddad tills tolkningen har uppdaterats.
 
 ## Beslut 42: Kontaktkanalens typ är en fast uppräkning
 
@@ -1027,7 +1031,8 @@ Verksamheterna sätter etiketter på kunder, som etiketter i Jira ([§5.7]). Eti
 kommun med valfritt namespace, och kunden pekar på sina etiketter i `customer_label` ([§4.3]). Båda FK:erna i
 `customer_label` har `on delete cascade`, så referenserna raderas med kunden och med etiketten, både via Hibernate och
 direkt i databasen. Namnet är unikt per kommun och namespace utan hänsyn till stora och små bokstäver, och ett `POST`
-med ett namn som redan finns ger den befintliga etiketten. Det går inte att byta namn på en etikett. Namnet har högst
+med ett namn som redan finns svarar 303 See Other till den befintliga etiketten ([beslut 99]). En etikett läggs på
+kunden med `PUT` på kundens etikett. Det går inte att byta namn på en etikett. Namnet har högst
 64 tecken, och en kund har högst 50 etiketter. Etiketter skapar ingen kund och håller ingen kund kvar ([§3.6]). Namnen
 är sökbara i fritext ([§6.2]).
 
@@ -1037,6 +1042,7 @@ med ett namn som redan finns ger den befintliga etiketten. Det går inte att byt
 - `@ManyToMany` från kunden till etiketterna.
 - En vanlig unik nyckel på `(municipality_id, namespace, name)`.
 - 409 när etiketten redan finns.
+- 200 med den befintliga etiketten.
 - Att etiketter skapar kunden och håller den kvar, som noteringar.
 - Namnbyte.
 
@@ -1045,8 +1051,10 @@ Utan katalog skulle samma etikett stavas på flera sätt, och en radering skulle
 `@ManyToMany` skulle Hibernate äga kopplingstabellen och kunden få en kollektion, vilket [§4.2] inte tillåter. MariaDB
 räknar varje null som ett eget värde i en unik nyckel, så en vanlig nyckel skulle släppa igenom samma globala etikett
 flera gånger. Två användare som skapar samma etikett samtidigt ska få samma, och då är den befintliga ett bättre svar
-än ett fel. En etikett beskriver kunden men är inget innehåll i sig, så en kund som inget annat har raderas som andra.
-Ett namnbyte skulle ändra etiketten hos alla kunder i alla namespaces, och det behövs inte i den första versionen.
+än ett fel. 303 är HTTP:s svar när ett `POST` motsvarar en resurs som redan finns (RFC 9110, avsnitt 9.3.3), och en
+klient som följer omdirigeringen får etiketten med `GET`. En etikett beskriver kunden men är inget innehåll i sig, så
+en kund som inget annat har raderas som andra. Ett namnbyte skulle ändra etiketten hos alla kunder i alla
+namespaces, och det behövs inte i den första versionen.
 
 ## Beslut 74: En radering publiceras alltid
 
@@ -1465,8 +1473,10 @@ vad PII-maskningen känner igen.
 
 `GET /{municipalityId}/party-roles` returnerar kommunens alla partsroller utan sidindelning, grupperade per källa. Varje
 källas `roles[]` har samma form som kroppen till `PUT /{municipalityId}/party-roles/{source}`, som ersätter källans alla
-roller ([§6.1]). `role` krävs i varje post. Den tomma rollen `""` måste skrivas ut, och en post utan `role` ger 400.
-Listan har högst 10 000 roller. En tom lista godtas också för en källa som inte finns i `integration.sources`.
+roller ([§6.1]). `GET /{municipalityId}/party-roles/{source}` returnerar en källas roller i just den formen. `role`
+krävs i varje post. Den tomma rollen `""` måste skrivas ut, och en post utan `role` ger 400. Listan har högst 10 000
+roller. En tom lista godtas också för en källa som inte finns i `integration.sources`, men källans namn ska alltid
+följa mönstret för källnamn.
 
 **Valdes bort:**
 
@@ -1490,7 +1500,10 @@ om ([beslut 92]), men inte alltid. Det accepteras, eftersom rollerna ändras sä
 90 namespaces har något tusental roller. En källa som har tagits bort ur konfigurationen kan ha lämnat oklassade roller,
 som annars skulle hålla tjänsten `RESTRICTED` tills någon ändrade i databasen ([§12.2]). En tom lista kan bara radera,
 så den godtas för vilken källa som helst. Räknade indikatorn bara konfigurerade källor skulle raderna ligga kvar i `GET`
-utan att gå att ta bort.
+utan att gå att ta bort. Kolumnen `source` jämförs med databasens förvalda kollation, utan hänsyn till skiftläge, så
+`PUT` med `support_management` och en tom lista skulle radera rollerna för `SUPPORT_MANAGEMENT`. Mönstret för
+källnamn stoppar det. Den som klassar en källa läser den med `GET` på källan och skickar tillbaka svaret med `PUT` på
+samma URI ([beslut 99]).
 
 ## Beslut 96: En oklassad partsroll ger RESTRICTED
 
@@ -1532,6 +1545,144 @@ t.ex. ett dead letter. Det accepteras. Blir det ett problem kan jobbet köra om 
 det inte gick att avgöra vem som äger det har ingen person att kontrollera och omfattas inte. Det har `UNKNOWN` och
 hanteras som skyddat ([§5.4]).
 
+## Beslut 98: En sida skrivs ut som Spring Datas PagedModel
+
+En lista med sidindelning returneras som `Page<T>`, och Spring Data skriver ut sidan som `PagedModel`, med
+`spring.data.web.pageable.serialization-mode: via-dto` ([§6], [§12]). Svaret har `content` med posterna och `page` med
+`size`, `number`, `totalElements` och `totalPages`. Anropet är detsamma som förut: `page` från 0, `size` och `sort`.
+
+**Valdes bort:**
+
+- Att skriva ut `PageImpl` som den är, vilket är Spring Datas förval.
+- dept44-models: en parameterklass med `page` från 1, `limit`, `sortBy` och `sortDirection`, och ett svar med listan
+  och `PagingAndSortingMetaData`.
+
+**Skäl:** Spring Data garanterar inte att formatet för `PageImpl` är stabilt, så det kan ändras när Spring Data
+uppgraderas, och Spring loggar en varning om det. Det visar också tjänstens interna sortering, t.ex. `id` sist och
+null-hanteringen för arbetsställenas namn. `PagedModel` har ett format som Spring Data håller stabilt. Det kräver bara
+en inställning, och controllers, services och anrop är desamma. springdoc beskriver `PagedModel` i OpenAPI-specen.
+dept44-models hade krävt en klass för svaret och en för anropet för varje lista, sidnummer från 1 och samma riktning för
+alla sorteringsfält. Dess `@MaxPagingLimit` ger dessutom 400 för en för stor sida, medan en sida här begränsas till 100.
+
+## Beslut 99: API-designen följer REST på nivå 2
+
+API:t följer REST på nivå 2 i Richardsons modell ([§6]): resurser med egna URI:er, HTTP-metoderna med sin betydelse
+och statuskoderna enligt RFC 9110. En resurs som går att ersätta eller radera går också att läsa på samma URI. Det ger:
+
+- `GET /{municipalityId}/party-roles/{source}` på samma URI som `PUT` ([beslut 95]).
+- Kundens etiketter läggs på med `PUT …/customers/{partyId}/labels/{labelId}`, som svarar 201 eller 204, och läses med
+  `GET` på samlingen och på etiketten. En kund som redan har 50 etiketter ger 409 ([§5.7]).
+- Den tekniska loggen raderas på samma resurs som den läses, `…/customers/{partyId}/technical-log` ([§8.2]).
+- En ombyggnad av sökindexet är ett jobb. `POST /search/reindex-jobs` svarar 202 med `Location` till jobbet, som går
+  att läsa med `GET` ([§6.2]).
+- `POST /labels` med ett namn som redan finns svarar 303 See Other till den befintliga etiketten ([beslut 73]).
+
+Uppslaget och sökningarna är undantagen: de är `POST` med frågan i kroppen och svarar 200 ([beslut 24], [beslut 46]).
+Kommunens `DELETE /{municipalityId}/technical-log?createdBefore=` är också ett undantag. Den gallrar kommunens logg
+efter ålder och har ingen `GET`, eftersom loggen läses per kund ([§8.2]). Svaren har inga länkar till andra resurser.
+
+**Valdes bort:**
+
+- `GET` med personnummer, sökfrågor och etikettnamn i URL:en.
+- HTTP-metoden `QUERY` för uppslaget och sökningarna.
+- Länkar i svaren (HATEOAS, nivå 3), t.ex. med HAL.
+- `POST` på kundens etiketter med en lista med id:n.
+- 400 när kunden redan har 50 etiketter.
+- `DELETE` på den tekniska loggen med `partyId` som filter.
+- `GET /{municipalityId}/technical-log` för hela kommunens logg.
+- `POST /search/reindex` utan någon resurs för jobbet.
+
+**Skäl:** När resurserna och metoderna följer HTTP går ett anrop att förstå utan tjänstens egna regler: `GET` ändrar
+ingenting, `PUT` och `DELETE` kan göras om utan att resultatet ändras, och statuskoden säger vad som hände. Kundens
+etiketter är en mängd, och att lägga på en etikett är idempotent, så det passar `PUT` på etikettens URI. En klient som
+gör om anropet efter en timeout får 204 i stället för ett fel. 409 säger att anropet är giltigt men krockar med
+resursens nuvarande tillstånd. Ett jobb med egen URI visar om ombyggnaden är klar, har misslyckats eller har avbrutits,
+vilket annars bara syns i loggen. En `GET` på kommunens tekniska logg skulle lämna ut alla kunders händelser i ett
+anrop, och loggen behövs bara för en kund i taget. Med `GET` skulle uppslaget och sökningarna lägga personnummer, namn
+och bedömningar i URL:en, som loggas av dept44 och gatewayen ([beslut 46]). `QUERY` är gjord för en fråga med kropp, men
+stödet i WSO2 och i klienterna är inte verifierat. Länkar i svaren används inte av någon konsument, och bakom gatewayen
+skulle de peka på tjänstens interna adress. `Location` i 201, 202 och 303 har samma problem, och det är en risk
+([§13.3]).
+
+## Beslut 100: PATCH följer JSON Merge Patch
+
+`PATCH` på noteringar och kontaktpersoner tar en JSON Merge Patch enligt RFC 7396, med
+`Content-Type: application/merge-patch+json` ([§6]). Ett fält som saknas lämnas orört, `null` tömmer fältet, ett
+objekt slås ihop med det sparade och en lista ersätter den sparade. Resultatet valideras som en kropp till `POST`.
+
+**Valdes bort:**
+
+- En egen tolkning, där `null` lämnar fältet orört och en tom sträng eller ett tomt objekt tömmer det.
+- JSON Patch enligt RFC 6902.
+- `PUT` med hela resursen.
+
+**Skäl:** Med en standardiserad patch-typ säger `Content-Type` hur kroppen ska tolkas, och klienter och bibliotek kan
+skapa den utan att känna till tjänstens regler, t.ex. som skillnaden mellan två versioner av resursen. En egen
+tolkning skulle kräva att varje klient lär sig att en tom sträng tömmer ett fält men att `null` inte gör det. JSON
+Patch kan uttrycka mer, t.ex. ändringar inne i en lista, men listorna här är korta och ersätts hela, och JSON Patch är
+svårare att skriva och att validera. Med `PUT` skulle klienten skicka fält som den inte ändrar, och ett fält som den
+inte känner till skulle tömmas. Nackdelen är att `null` inte kan vara ett värde, men inget fält har `null` som ett
+värde skilt från tomt. Tjänsten måste skilja ett saknat fält från `null`, så kroppen läses som ett JSON-träd och läggs
+på resursens nuvarande värden innan resultatet valideras.
+
+## Beslut 101: En raderad kund får en tombstone i 30 dagar
+
+Ett `CUSTOMER DELETE` och en radering via REST gör kundens rader i `source_object` för `CUSTOMER` till tombstones
+([§3.4], [§3.6]). Ett äldre `CUSTOMER UPDATE` som hanteras efter raderingen är då inaktuellt och skapar inte kunden
+igen. Ett `CUSTOMER DELETE` är inaktuellt bara när versionen är lägre än källans rad, också när raden är en tombstone.
+Den nattliga kontrollen gallrar tombstonerna efter 30 dagar ([§5.4]).
+
+**Valdes bort:**
+
+- Ingen tombstone för `CUSTOMER`, med en kontroll mot senare raderingar i rutinen för dead letters.
+- En tombstone som sparas för alltid, med partyId eller en hash av det.
+- En tid som kan ändras i driftkonfigurationen.
+- Ett `CUSTOMER DELETE` som är inaktuellt på en tombstone när versionen är lika med radens, som för andra objekt.
+- En kolumn som skiljer källans egna tombstones från dem som en annan källas `DELETE` har skapat.
+
+**Skäl:** Ett `CUSTOMER UPDATE` kan hamna i en dead letter-kö, t.ex. när Citizen svarar 401, och flyttas tillbaka
+efter att källan har raderat kunden. Utan tombstone skapas kunden då igen, med de uppgifter som källan ville radera,
+och en kontroll i rutinen är lätt att glömma. Tombstonen innehåller kundens partyId, som är en personuppgift, och en
+hash av partyId är det också. Den sparas därför bara så länge som ett meddelande rimligen ligger i en dead letter-kö,
+eftersom det larmar när en kö inte är tom ([§12.1]). Ett meddelande som har legat längre kontrolleras innan det
+flyttas tillbaka, enligt README. En annan källas `DELETE` gör källans rad till en tombstone utan att höja versionen.
+Med samma regel som för andra objekt skulle källans egen `DELETE` med versionen från dess senaste `UPDATE` då vara
+inaktuell, och kunden finnas kvar om ett engagemang har skapat den igen. Om en begäran om radering utförs skulle då bero
+på vad en annan källa har gjort. Samma `DELETE` levererad igen körs om, vilket bara ändrar något när ett
+engagemang har skapat kunden igen, och då ska kunden raderas ([§3.4]).
+
+## Beslut 102: IT-tester får täcka felfall
+
+IT-tester täcker happy case för alla vägar och får också täcka felfall ([§10]). Varje felfall testas i ett JUnit- eller
+resource-test, och ett IT-test kan dessutom visa felet genom hela stacken, t.ex. statuskoden, Problem-svaret eller att
+ett värde inte loggas. De felfall som bara går att visa mot en riktig broker eller en riktig OpenSearch testas bara i
+IT.
+
+**Valdes bort:**
+
+- IT-tester som bara täcker happy case.
+- 404 i `*ResourceFailureTest`, med en mockad service som kastar ett Problem.
+
+**Skäl:** Ett felfall genom hela stacken visar den statuskod och det Problem-svar som klienten får, med tjänstens egna
+detaljer. Ett resource-test med en mockad service visar bara hur ett Problem som testet själv kastar mappas. Bara
+Logbook i den riktiga stacken kan visa att numret i uppslaget aldrig loggas ([§6.1]). Att varje felfall också testas i
+ett JUnit- eller resource-test håller logiken testad nära koden.
+
+## Beslut 103: Engagemang och arbetsställen har kundens skyddsnivå
+
+Varje engagemang och arbetsställe i API:et har kundens `protectionLevel`, samma som på kunden ([§6]). Nivån gäller också
+kundens uppgifter i engagemanget och arbetsställets uppgifter, som för en enskild firma kan vara ägarens ([§5.4]).
+
+**Valdes bort:**
+
+- Nivån bara på kunden, som en konsument läser med ett eget anrop.
+- Nivån på sidan, bredvid `content`.
+
+**Skäl:** En konsument som visar ett engagemang eller ett arbetsställe ska se nivån i samma svar, utan ett andra anrop
+som kan glömmas, och en genererad klient visar inte operationens beskrivning. Kunden läses redan för att ge 404, i samma
+transaktion, så nivån kostar ingen extra fråga. En sida har bara `content` och `page` ([beslut 98]), och ett enskilt
+engagemang har ingen sida.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -1567,6 +1718,11 @@ hanteras som skyddat ([§5.4]).
 [§3.5]: 03-meddelanden.md#35-tillämpning
 [§3.7]: 03-meddelanden.md#37-felhantering
 [§12]: 12-drift.md
+[§6]: 06-rest-api.md
+[beslut 24]: #beslut-24-uppslag-på-personnummer-eller-organisationsnummer
+[beslut 46]: #beslut-46-sökfrågan-skickas-i-kroppen
+[beslut 95]: #beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
+[beslut 99]: #beslut-99-api-designen-följer-rest-på-nivå-2
 [§5.2]: 05-synlighet-och-kunddata.md#52-namn-och-adress
 [beslut 58]: #beslut-58-företagsuppgifter-lagras-i-en-egen-profil
 [§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter
@@ -1614,4 +1770,7 @@ hanteras som skyddat ([§5.4]).
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
 [beslut 97]: #beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[beslut 101]: #beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
+[beslut 98]: #beslut-98-en-sida-skrivs-ut-som-spring-datas-pagedmodel
+[§10]: 10-teststrategi.md
 

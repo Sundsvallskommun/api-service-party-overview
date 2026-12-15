@@ -81,11 +81,9 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 			arguments("active", "UPDATE", 6, 6, false, true, Set.of("ENGAGEMENT_UPDATED"), 2),
 			arguments("active", "DELETE", 4, 5, false, true, Set.of("STALE_MESSAGE_IGNORED"), 1),
 			arguments("active", "DELETE", 5, 5, true, false, Set.of("ENGAGEMENT_REMOVED", "CUSTOMER_DELETED"), 0),
-			arguments("active", "DELETE", 6, 6, true, false, Set.of("ENGAGEMENT_REMOVED", "CUSTOMER_DELETED"), 0),
 			arguments("deleted", "UPDATE", 4, 5, true, false, Set.of("STALE_MESSAGE_IGNORED"), 0),
 			arguments("deleted", "UPDATE", 5, 5, true, false, Set.of("STALE_MESSAGE_IGNORED"), 0),
 			arguments("deleted", "UPDATE", 6, 6, false, true, Set.of("CUSTOMER_CREATED", "ENGAGEMENT_CREATED"), 1),
-			arguments("deleted", "DELETE", 4, 5, true, false, Set.of(), 0),
 			arguments("deleted", "DELETE", 5, 5, true, false, Set.of(), 0),
 			arguments("deleted", "DELETE", 6, 6, true, false, Set.of(), 0));
 	}

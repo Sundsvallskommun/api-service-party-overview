@@ -58,9 +58,10 @@ erDiagram
     }
 ```
 
-`source_object`, `technical_log`, `party_role`, `registry_person`, `contact_setting`, `search_index_queue` och
-`shedlock` står fristående, utan FK. Kunder och kontaktrader slås upp i `registry_person` med `registry_party_id`, utan
-FK ([beslut 90]). `sni_classification` har bara en FK till sig själv, och arbetsställenas SNI-koder
+`source_object`, `technical_log`, `party_role`, `registry_person`, `contact_setting`, `search_index_queue`,
+`search_reindex_job` och `shedlock` står fristående, utan FK. Kunder och kontaktrader slås upp i `registry_person`
+med `registry_party_id`, utan FK ([beslut 90]). `sni_classification` har bara en FK till sig själv, och
+arbetsställenas SNI-koder
 slås upp i den med koden, utan FK ([beslut 72]). `label` hör inte till någon kund, och `customer_label` har en FK till
 både kunden och etiketten ([beslut 73]).
 
@@ -100,9 +101,9 @@ både kunden och etiketten ([beslut 73]).
   kanaltabellerna och `note_participant`, vars rader raderas med sin förälder, och `shedlock` och Flyways
   `flyway_schema_history`. `created` är not null.
   - Tabellerna vars rader ändras har också `modified`: `customer`, `customer_asserted_protection`, `enterprise_profile`,
-    `sni_classification`, `engagement`, `contact`, `registry_person`, `contact_setting`, `note` och `source_object`.
-    `modified` är null tills raden ändras första gången. Övriga tabellers rader skrivs en gång, eller ersätts som
-    helhet, och har bara `created`.
+    `sni_classification`, `engagement`, `contact`, `registry_person`, `contact_setting`, `note`, `source_object` och
+    `search_reindex_job`. `modified` är null tills raden ändras första gången. Övriga tabellers rader skrivs en
+    gång, eller ersätts som helhet, och har bara `created`.
   - De sätts i `@PrePersist`/`@PreUpdate` och trunkeras till millisekunder.
   - Native satser och bulk-uppdateringar kör inte de metoderna. De sätter själva `created` när de skapar en rad och
     `modified` när de ändrar värden i en befintlig rad, med tiden från Java som parameter.
@@ -312,6 +313,8 @@ Index:
   och ryms inom InnoDB:s gräns på 3072 byte.
 - `idx_engagement_customer_id_source_modified`: kundvyns lista, och kontrollen om kunden har engagemang kvar.
 - `idx_engagement_customer_id_object_type_source_modified`: listan filtrerad på typ.
+- `idx_engagement_customer_id_party_protection`: omräkningen av kundens skyddsnivå läser engagemangens
+  `party_protection` ur indexet, utan att läsa engagemangens rader ([§5.4]). Det läggs till i `V1_1`.
 
 **`engagement_role`**: kundens roller i objektet, en rad per roll ([§5.3], [beslut 75]). Förekommer kunden flera
 gånger i meddelandet slås rollerna ihop, och varje roll sparas en gång ([§3.5]). Den tomma rollen `""` sparas inte.
@@ -515,8 +518,8 @@ Primärnyckeln är `(customer_id, label_id)`, så en etikett finns högst en gå
 Index: `idx_customer_label_label_id`, som hittar kunderna när en etikett raderas.
 
 **`source_object`**: versionsregistret ([beslut 12]). Tabellen har ingen FK. För `CUSTOMER` är `object_id` kundens
-partyId. De raderna blir aldrig tombstones utan raderas med kunden ([§3.6]). Övriga rader innehåller inga
-kunduppgifter.
+partyId. De raderna blir tombstones när kunden raderas med `CUSTOMER DELETE` eller via REST, och den nattliga
+kontrollen gallrar dem efter 30 dagar ([§3.6], [beslut 101]). Övriga rader innehåller inga kunduppgifter.
 
 |        Kolumn         |     Typ      |                                      Null                                      |
 |-----------------------|--------------|--------------------------------------------------------------------------------|
@@ -529,8 +532,12 @@ kunduppgifter.
 | `deleted`             | bit          | nej                                                                            |
 | `created`, `modified` | datetime(6)  | nej/ja                                                                         |
 
-Index: `uq_source_object_municipality_id_object_type_object_id_source`. Med källan sist hittas alla källors rader för
-ett objekt, t.ex. en kunds rader för `CUSTOMER`, med nyckelns början.
+Index:
+
+- `uq_source_object_municipality_id_object_type_object_id_source`. Med källan sist hittas alla källors rader för ett
+  objekt, t.ex. en kunds rader för `CUSTOMER`, med nyckelns början.
+- `idx_source_object_object_type_deleted (object_type, deleted)`: den nattliga kontrollen hittar tombstonerna för
+  `CUSTOMER` som ska gallras utan att läsa hela tabellen ([§5.4]). Det läggs till med C10.
 
 **`technical_log`**: den tekniska loggen ([beslut 11], [§8]). Tabellen har ingen FK.
 
@@ -592,11 +599,26 @@ att en raderad kund finns kvar i kön tills den har tagits bort ur indexet.
 Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Relayn läser de prioriterade raderna och
 övriga rader med var sin fråga, med likhet på `prioritized`, så att indexet ger `created`-ordningen ([§6.2]).
 
+**`search_reindex_job`**: reindexeringsjobben ([§6.2]).
+
+|        Kolumn         |     Typ      |  Null  |                      Anmärkning                      |
+|-----------------------|--------------|--------|------------------------------------------------------|
+| `id`                  | varchar(36)  | nej    | PK                                                   |
+| `status`              | varchar(16)  | nej    | `RUNNING`, `COMPLETED`, `FAILED` eller `INTERRUPTED` |
+| `heartbeat`           | datetime(6)  | nej    | Skrivs en gång i minuten medan jobbet pågår          |
+| `finished`            | datetime(6)  | ja     | När jobbet avslutades                                |
+| `created_by`          | varchar(255) | nej    | Anroparen från `X-Sent-By`                           |
+| `created`, `modified` | datetime(6)  | nej/ja | `created` är när jobbet tog låset                    |
+
+Index: `idx_search_reindex_job_created (created)`, för listan med det senaste jobbet först och för raderingen av äldre
+jobb.
+
 **`shedlock`**: standardtabellen för dept44-starter-scheduler.
 
 ## 4.4 Flyway
 
 - Allt står i `V1_0__create_tables.sql`. Kommande ändringar blir `V1_<n>__<beskrivning>.sql`.
+- `V1_1__add_engagement_party_protection_index.sql` lägger till `idx_engagement_customer_id_party_protection`.
 - Skripten går att köra flera gånger. Tabeller skapas med `create table if not exists`, med index, unika nycklar och FK
   i tabellens `create table`. Senare skript använder `if not exists` och `if exists` på varje sats, till exempel
   `alter table … add column if not exists` och `create index if not exists`.
@@ -651,4 +673,5 @@ Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Rela
 [beslut 91]: 00-beslutslogg.md#beslut-91-tidsstämplar-lagras-i-utc
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
 

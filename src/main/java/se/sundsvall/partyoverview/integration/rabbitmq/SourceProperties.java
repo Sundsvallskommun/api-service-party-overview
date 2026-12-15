@@ -5,14 +5,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
 import java.util.Collections;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
-
-import static se.sundsvall.partyoverview.integration.db.model.ContactSource.LEGAL_ENTITY;
-import static se.sundsvall.partyoverview.integration.db.model.ContactSource.REST;
+import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 
 /**
  * The sources that publish to party-overview, bound from {@code integration.sources}.
@@ -33,9 +30,12 @@ import static se.sundsvall.partyoverview.integration.db.model.ContactSource.REST
  */
 @Validated
 @ConfigurationProperties("integration")
-public record SourceProperties(@NotEmpty Map<@Pattern(regexp = "[A-Z][A-Z0-9_]{0,63}") String, @NotBlank String> sources) {
+public record SourceProperties(@NotEmpty Map<@Pattern(regexp = SourceProperties.SOURCE_NAME) String, @NotBlank String> sources) {
 
-	private static final List<String> RESERVED_NAMES = List.of(LEGAL_ENTITY, REST);
+	/**
+	 * What a source name looks like, here and in the API.
+	 */
+	public static final String SOURCE_NAME = "^[A-Z][A-Z0-9_]{0,63}$";
 
 	/**
 	 * Binds a missing {@code integration.sources} as an empty map, which {@code @NotEmpty} rejects, so the checks below
@@ -49,7 +49,7 @@ public record SourceProperties(@NotEmpty Map<@Pattern(regexp = "[A-Z][A-Z0-9_]{0
 
 	@AssertTrue(message = "LEGAL_ENTITY and REST are reserved for the contact rows and cannot name a source")
 	public boolean isWithoutReservedNames() {
-		return Collections.disjoint(sources.keySet(), RESERVED_NAMES);
+		return Collections.disjoint(sources.keySet(), ContactSource.ALL);
 	}
 
 	@AssertTrue(message = "Two sources cannot have the same queue, in any letter case")

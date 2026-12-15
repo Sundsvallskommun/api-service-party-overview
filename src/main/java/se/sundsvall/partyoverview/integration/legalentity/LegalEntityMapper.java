@@ -106,12 +106,8 @@ final class LegalEntityMapper {
 				.withCity(trimToNull(value.getCity())));
 		return Stream.of(postal, visiting)
 			.flatMap(Optional::stream)
-			.filter(LegalEntityMapper::hasAnyField)
+			.filter(AddressEmbeddable::hasAnyField)
 			.toList();
-	}
-
-	private static boolean hasAnyField(final AddressEmbeddable address) {
-		return Stream.of(address.getCareOf(), address.getStreet(), address.getPostalCode(), address.getCity(), address.getCountry()).anyMatch(Objects::nonNull);
 	}
 
 	/**

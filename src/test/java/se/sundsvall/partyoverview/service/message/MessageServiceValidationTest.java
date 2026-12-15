@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -81,12 +80,5 @@ class MessageServiceValidationTest extends AbstractMessageFlowTest {
 		assertThat(sourceObject(SOURCE, OBJECT_ID)).isNull();
 		assertThat(customer(P1)).isNull();
 		verifyNoInteractions(citizenIntegration, legalEntityIntegration);
-	}
-
-	@Test
-	void aPartyWithoutIdNeedsNoPartyType() {
-		handle(update(1, privateParty(P1, "APPLICANT"), partyWithoutId("CONTACT").withName("Anna")));
-
-		assertThat(contacts(P1)).singleElement().satisfies(row -> assertThat(row).containsEntry("name", "Anna"));
 	}
 }

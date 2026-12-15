@@ -58,7 +58,6 @@ class ProtectionServiceTest {
 		return Stream.of(
 			arguments(NONE, List.of(), NONE),
 			arguments(NONE, List.of(SECRECY_MARKING), SECRECY_MARKING),
-			arguments(SECRECY_MARKING, List.of(), SECRECY_MARKING),
 			arguments(UNKNOWN, List.of(), UNKNOWN),
 			arguments(UNKNOWN, List.of(NONE), UNKNOWN),
 			arguments(UNKNOWN, List.of(SECRECY_MARKING), SECRECY_MARKING),

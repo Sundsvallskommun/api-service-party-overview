@@ -88,7 +88,6 @@ abstract class AbstractMessageFlowTest {
 				.forEach(partyId -> answer.put(partyId, new Citizen(partyId, citizenLevels.get(partyId), null, null, null, List.of())));
 			return answer;
 		}));
-		lenient().when(citizenIntegration.getCitizen(anyString(), anyString())).thenAnswer(recorded(invocation -> Optional.empty()));
 		lenient().when(citizenIntegration.getPartyIds(anyString(), anyCollection())).thenAnswer(recorded(invocation -> {
 			final Collection<String> numbers = invocation.getArgument(1);
 			final var answer = new LinkedHashMap<String, String>();
@@ -204,6 +203,21 @@ abstract class AbstractMessageFlowTest {
 	}
 
 	/**
+	 * Inserts a contact person named Anna on the customer, whose protection is read from {@code registry_person} by the
+	 * partyId.
+	 */
+	void insertContact(final String customerId, final String source, final String partyId) {
+		insertContact(customerId, source, partyId, partyId);
+	}
+
+	void insertContact(final String customerId, final String source, final String partyId, final String registryPartyId) {
+		jdbcTemplate.update("""
+			insert into contact (id, customer_id, source, contact_type, party_id, registry_party_id, name, version, created)
+			values (uuid(), ?, ?, 'CONTACT_PERSON', ?, ?, 'Anna', 0, now(6))
+			""", customerId, source, partyId, registryPartyId);
+	}
+
+	/**
 	 * @return the customer's contact rows, the customer's own first, then by the contact person's partyId and name
 	 */
 	List<Map<String, Object>> contacts(final String customerPartyId) {
@@ -234,14 +248,6 @@ abstract class AbstractMessageFlowTest {
 		final var rows = jdbcTemplate.queryForList("select * from source_object where municipality_id = ? and source = ? and object_id = ?", MUNICIPALITY_ID, source,
 			objectId);
 		return rows.isEmpty() ? null : rows.getFirst();
-	}
-
-	/**
-	 * @return the number of rows in {@code source_object} for {@code CUSTOMER} with the partyId, from any source
-	 */
-	int customerSourceObjectCount(final String partyId) {
-		return jdbcTemplate.queryForObject("select count(*) from source_object where municipality_id = ? and object_type = 'CUSTOMER' and object_id = ?",
-			Integer.class, MUNICIPALITY_ID, partyId);
 	}
 
 	Map<String, Boolean> marks() {

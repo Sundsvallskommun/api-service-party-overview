@@ -19,7 +19,6 @@ import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
 import se.sundsvall.partyoverview.service.model.RegistryAnswer;
 import se.sundsvall.partyoverview.service.util.ColumnValueUtil;
 
-import static java.util.Comparator.naturalOrder;
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
@@ -81,10 +80,7 @@ public class ProtectionService {
 	 * @return               the highest of them
 	 */
 	static ProtectionLevel effectiveLevel(final ProtectionLevel registryLevel, final Collection<ProtectionLevel> sourceLevels) {
-		return Stream.concat(Stream.of(registryLevel), sourceLevels.stream())
-			.filter(Objects::nonNull)
-			.max(naturalOrder())
-			.orElse(NONE);
+		return ProtectionLevel.highest(Stream.concat(Stream.of(registryLevel), sourceLevels.stream())).orElse(NONE);
 	}
 
 	private ProtectionLevel registryLevel(final CustomerEntity customer) {

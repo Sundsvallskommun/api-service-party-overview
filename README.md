@@ -210,6 +210,8 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.security.oauth2.client.registration.{citizen,legalentity}.*`     | The OAuth2 clients: `client-id` and `client-secret`                                     |
 | `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                        |
 | `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below          |
+| `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                    |
+| `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                    |
 
 `integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
 underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
@@ -238,7 +240,10 @@ that needed Citizen are dead-lettered, which sets off the dead letter alarm.
 1. Register party-overview's application in the API gateway as allowed to call Citizen with `ShowClassified=true`, in
    Metakatalogen's table.
 2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
-3. Move the messages back from each source's dead letter queue to its queue.
+3. Move the messages back from each source's dead letter queue to its queue. A `CUSTOMER UPDATE` that has been in a
+   dead letter queue for more than 30 days is checked first: a deleted customer's tombstone is kept for 30 days, so
+   after that an older `CUSTOMER UPDATE` creates the customer again. If the customer's technical log has a later
+   `CUSTOMER_DELETED`, delete the message instead.
 
 ### Verified in the test environment
 
@@ -275,6 +280,21 @@ Integration tests check their results through the service's GET endpoints, and t
 the body. They never check with SQL, but test data may be inserted and removed with SQL scripts. What only shows in the
 database is tested in JUnit tests, as above.
 
+## Reading customers
+
+- `GET /{municipalityId}/customers/{partyId}` returns the customer with its own contact details and contact persons,
+  and for a company its profile. Nothing from the engagements is shown on the customer.
+- `POST /{municipalityId}/customers/lookup` takes `legalId` and `partyType` in the body and returns the same customer.
+  The number is mapped to a partyId with Citizen or LegalEntity, and it is never stored or logged. A sole trader is
+  looked up with `ENTERPRISE` and the owner's personal identity number.
+- `GET /{municipalityId}/customers/{partyId}/engagements` returns the engagements, each with its own contact details
+  and contact persons. One engagement and its history are read under `/engagements/{engagementId}`.
+- `GET /{municipalityId}/customers/{partyId}/workplaces` returns a company's workplaces, with the main workplace first.
+
+`namespace` is an optional query parameter that may be repeated. With it, only the details in those namespaces and the
+global ones are returned. Lists are pages of at most 100 items, with the items in `content` and `size`, `number`,
+`totalElements` and `totalPages` in `page`. The rules are in [section 6][rest-api].
+
 ## Party roles
 
 The role codes of a party in a message decide whether it becomes a customer or a contact person. Each source's role
@@ -282,8 +302,12 @@ codes are classified over REST, as `CUSTOMER`, `CONTACT_PERSON` or `IGNORED`. Th
 [section 5.3][partsroller].
 
 - `GET /{municipalityId}/party-roles` returns all roles in the municipality, with `source` and `roles` for each source.
+- `GET /{municipalityId}/party-roles/{source}` returns the roles of one source, as the list that `PUT` takes.
 - `PUT /{municipalityId}/party-roles/{source}` replaces all roles of the source with the list in the body. A role that
   is left out is removed, and an empty list removes them all. The caller is required in the header `X-Sent-By`.
+
+The source in the path is written as in `integration.sources`: upper case letters A to Z, digits and underscores,
+starting with a letter. Any other name gives 400.
 
 ```http
 PUT /2281/party-roles/SUPPORT_MANAGEMENT
@@ -306,8 +330,8 @@ A role that occurs in a message without being classified is saved as `UNCLASSIFI
 source, but not the role codes. Spring Boot Admin alerts in Slack when the status of the service changes, so a new role
 gives no alert of its own while another one waits. To classify the roles:
 
-1. Read the roles with `GET`.
-2. Take the source's `roles`, replace every `UNCLASSIFIED` with a classification and send the whole list with `PUT`.
+1. Read the source's roles with `GET /{municipalityId}/party-roles/{source}`.
+2. Replace every `UNCLASSIFIED` with a classification and send the whole list back with `PUT` to the same path.
    `UNCLASSIFIED` is not accepted in a `PUT`.
 
 The `PUT` also removes a role that was saved after the `GET`. It comes back as `UNCLASSIFIED` the next time it occurs in
@@ -326,20 +350,40 @@ service `RESTRICTED`.
 
 ## Protection levels
 
-Every customer and contact person has a protection level. A level other than `NONE` means that the details must not be
-disclosed without an assessment, and the consumer of the service is responsible for the assessment. A customer's level
-is the highest of the population register's and the sources'. The rules are in [section 5.4][skydd].
+Every customer and contact person has a protection level, and every engagement and workplace has its customer's level.
+A level other than `NONE` means that the details must not be disclosed without an assessment, and the consumer of the
+service is responsible for the assessment. A customer's level is the highest of the population register's and the
+sources'. The rules are in [section 5.4][skydd].
 
 |          Level           |                                                                                                                                                                                                                Meaning                                                                                                                                                                                                                 |
 |--------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `NONE`                   | No protection is known.                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `UNVERIFIED`             | Only for contact persons. The protection cannot be checked, since the contact person has neither partyId nor legalId, it could not be told whether a company is a sole trader or who owns it, or an officer from LegalEntity has a number that is not found or an unknown identity type. The level is not replaced until the source writes the contact person again, or, for an officer, until the company's profile is written again. |
-| `UNKNOWN`                | The population register's status could not be fetched: Citizen did not answer or has no record of the person, or it could not be told whether a new company customer is a sole trader or who owns it. The customer is handled as protected, and the nightly check replaces the level.                                                                                                                                                  |
+| `UNKNOWN`                | The population register's status could not be fetched: Citizen did not answer or has no record of the person, Citizen gave a protection flag a value other than `J` and `N`, or it could not be told whether a new company customer is a sole trader or who owns it. The customer is handled as protected, and the nightly check replaces the level.                                                                                   |
 | `SECRECY_MARKING`        | The person has a secrecy marking in the population register, or a source states one.                                                                                                                                                                                                                                                                                                                                                   |
 | `PROTECTED_REGISTRATION` | The person has protected registration in the population register, or a source states it. The highest level.                                                                                                                                                                                                                                                                                                                            |
 
 A source's `SECRECY_MARKING` or `PROTECTED_REGISTRATION` takes precedence over `UNKNOWN`, while a source that states no
 protection leaves `UNKNOWN` as it is.
+
+### A protection flag with an unknown value
+
+Citizen's `protectedNR` and `classified` are read as `J` or `N`, in either case. Any other value makes the person
+`UNKNOWN`, and each answer with it logs a WARN without the value or the person, such as `Citizen's classified has a
+value other than J and N, so the person's protection is UNKNOWN`. The nightly check gets the same value again, so the
+person stays `UNKNOWN` and the WARN comes back every night until the interpretation in section 5.4 and
+`CitizenMapper` is updated. The persons, with the values, are found with:
+
+```sql
+select municipality_id, party_id, classified, protected_nr
+from registry_person
+where classified collate utf8mb4_nopad_bin not in ('J', 'j', 'N', 'n')
+   or protected_nr collate utf8mb4_nopad_bin not in ('J', 'j', 'N', 'n');
+```
+
+The collation compares the values as they are, also a trailing space or an accent, which the table's collation
+ignores. A missing value is not listed, since `not in` is not true for null. Once the interpretation is updated, the
+nightly check gives the persons their levels.
 
 ## RabbitMQ topology
 
@@ -375,4 +419,5 @@ Copyright (c) 2026 Sundsvalls kommun
 [topologi]: docs/arkitektur/03-meddelanden.md#32-topologi
 [partsroller]: docs/arkitektur/05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [skydd]: docs/arkitektur/05-synlighet-och-kunddata.md#54-skyddad-identitet
+[rest-api]: docs/arkitektur/06-rest-api.md
 

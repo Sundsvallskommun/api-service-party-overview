@@ -63,6 +63,30 @@ class PartyRoleIT extends AbstractAppTest {
 			{"status": "UP"}""");
 	}
 
+	@Test
+	void test05_getPartyRolesOfSource() {
+		getPartyRolesOf("SUPPORT_MANAGEMENT");
+	}
+
+	@Test
+	void test06_getPartyRolesOfSourceWithoutRoles() {
+		getPartyRolesOf("CONTRACT");
+	}
+
+	@Test
+	void test07_getPartyRolesOfRemovedSource() {
+		getPartyRolesOf("REMOVED_SOURCE");
+	}
+
+	private void getPartyRolesOf(final String source) {
+		setupCall()
+			.withServicePath(PATH + "/" + source)
+			.withHttpMethod(GET)
+			.withExpectedResponseStatus(OK)
+			.withExpectedResponse(RESPONSE_FILE)
+			.sendRequestAndVerifyResponse();
+	}
+
 	private void replaceSupportManagement() {
 		setupCall()
 			.withServicePath(PATH + "/SUPPORT_MANAGEMENT")

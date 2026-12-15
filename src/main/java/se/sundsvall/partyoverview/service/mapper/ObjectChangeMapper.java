@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
@@ -111,16 +110,9 @@ public final class ObjectChangeMapper {
 				.withPostalCode(stripToNull(address.getPostalCode()))
 				.withCity(stripToNull(address.getCity()))
 				.withCountry(stripToNull(address.getCountry())))
-			.filter(ObjectChangeMapper::hasAnyField)
+			.filter(AddressEmbeddable::hasAnyField)
 			.distinct()
 			.toList();
-	}
-
-	private static boolean hasAnyField(final AddressEmbeddable address) {
-		return Stream.<Function<AddressEmbeddable, String>>of(AddressEmbeddable::getCareOf, AddressEmbeddable::getStreet, AddressEmbeddable::getPostalCode,
-			AddressEmbeddable::getCity, AddressEmbeddable::getCountry)
-			.map(field -> field.apply(address))
-			.anyMatch(Objects::nonNull);
 	}
 
 	/**

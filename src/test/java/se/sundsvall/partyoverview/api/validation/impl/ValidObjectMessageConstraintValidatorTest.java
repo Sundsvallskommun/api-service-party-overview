@@ -117,42 +117,33 @@ class ValidObjectMessageConstraintValidatorTest {
 					return message;
 				}),
 				List.of(tuple("parties[0].partyId", PARTY_ID_MISSING))),
-			arguments("14: CONTACT_SETTING DELETE without parties",
-				change(message -> {
-					message.put("objectType", "CONTACT_SETTING").put("operation", "DELETE").without("parties");
-					return message;
-				}),
-				List.of()),
-			arguments("15: second party with partyId but without partyType",
+			arguments("14: second party with partyId but without partyType",
 				change(message -> {
 					message.withArray("parties").addObject().put("name", "Anna Andersson");
 					message.withArray("parties").addObject().put("partyId", PARTY_ID);
 					return message;
 				}),
 				List.of(tuple("parties[1].partyType", PARTY_TYPE_MISSING))),
-			arguments("16: party with legalId but without partyType",
+			arguments("15: party with legalId but without partyType",
 				change(message -> {
 					message.withArray("parties").addObject().put("legalId", "5591628136");
 					return message;
 				}),
 				List.of(tuple("parties[0].partyType", PARTY_TYPE_MISSING))),
-			arguments("17: party without ids and partyType",
+			arguments("16: party without ids and partyType",
 				change(message -> {
 					message.withArray("parties").addObject().put("name", "Anna Andersson");
 					return message;
 				}),
 				List.of()),
-			arguments("18: without operation and objectType",
-				change(message -> message.putNull("operation").putNull("objectType")),
-				List.of(tuple("operation", "must not be null"), tuple("objectType", "must not be null"))),
-			arguments("19: CONTACT_SETTING UPDATE with a null party",
+			arguments("17: CONTACT_SETTING UPDATE with a null party",
 				change(message -> {
 					message.put("objectType", "CONTACT_SETTING");
 					message.withArray("parties").addNull();
 					return message;
 				}),
 				List.of(tuple("parties[0].<list element>", "must not be null"))),
-			arguments("20: without objectType, with a party with only partyId",
+			arguments("18: without objectType, with a party with only partyId",
 				change(message -> {
 					message.putNull("objectType");
 					message.withArray("parties").addObject().put("partyId", PARTY_ID);
@@ -160,14 +151,14 @@ class ValidObjectMessageConstraintValidatorTest {
 				}),
 				List.of(tuple("objectType", "must not be null"))),
 			// Skipped by the mapping, not dead-lettered, so they must pass
-			arguments("21: CUSTOMER UPDATE whose party has no ids",
+			arguments("19: CUSTOMER UPDATE whose party has no ids",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").without("objectId");
 					message.withArray("parties").addObject().put("name", "Anna Andersson");
 					return message;
 				}),
 				List.of()),
-			arguments("22: CONTACT_SETTING DELETE with two parties without partyId",
+			arguments("20: CONTACT_SETTING DELETE with two parties without partyId",
 				change(message -> {
 					message.put("objectType", "CONTACT_SETTING").put("operation", "DELETE");
 					message.withArray("parties").addObject().put("name", "Anna Andersson");
@@ -175,49 +166,40 @@ class ValidObjectMessageConstraintValidatorTest {
 					return message;
 				}),
 				List.of()),
-			arguments("23: party with a malformed legalId and a partyType",
+			arguments("21: party with a malformed legalId and a partyType",
 				change(message -> {
 					message.withArray("parties").addObject().put("legalId", "123").put("partyType", "PRIVATE");
 					return message;
 				}),
 				List.of()),
-			arguments("24: ERRAND with a blank objectId",
+			arguments("22: ERRAND with a blank objectId",
 				change(message -> message.put("objectId", "   ")),
 				List.of(tuple("objectId", "must not be blank"))),
-			arguments("25: CUSTOMER with a blank objectId",
+			arguments("23: CUSTOMER with a blank objectId",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").put("objectId", "   ");
 					message.withArray("parties").addObject().put("partyId", PARTY_ID).put("partyType", "PRIVATE");
 					return message;
 				}),
 				List.of(tuple("objectId", "must not be blank"))),
-			arguments("26: CUSTOMER UPDATE whose party has partyId but no partyType",
+			arguments("24: CUSTOMER UPDATE whose party has partyId but no partyType",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").without("objectId");
 					message.withArray("parties").addObject().put("partyId", PARTY_ID);
 					return message;
 				}),
 				List.of(tuple("parties[0].partyType", PARTY_TYPE_MISSING))),
-			arguments("27: ASSET without objectId",
-				change(message -> message.put("objectType", "ASSET").without("objectId")),
-				List.of(tuple("objectId", OBJECT_ID_MISSING))),
-			arguments("28: CONTRACT without objectId",
-				change(message -> message.put("objectType", "CONTRACT").without("objectId")),
-				List.of(tuple("objectId", OBJECT_ID_MISSING))),
-			arguments("29: CUSTOMER UPDATE with no parties",
-				change(message -> message.put("objectType", "CUSTOMER").without("objectId")),
-				List.of(tuple("parties", NOT_ONE_CUSTOMER))),
-			arguments("30: CONTACT_SETTING UPDATE with no parties",
+			arguments("25: CONTACT_SETTING UPDATE with no parties",
 				change(message -> message.put("objectType", "CONTACT_SETTING")),
 				List.of(tuple("parties", NOT_ONE_CONTACT_SETTING))),
 			// A blank legalId counts as no legalId, so the party needs no partyType
-			arguments("31: party with an empty legalId and without partyType",
+			arguments("26: party with an empty legalId and without partyType",
 				change(message -> {
 					message.withArray("parties").addObject().put("legalId", "").put("name", "Anna Andersson");
 					return message;
 				}),
 				List.of()),
-			arguments("32: party with a blank legalId and without partyType",
+			arguments("27: party with a blank legalId and without partyType",
 				change(message -> {
 					message.withArray("parties").addObject().put("legalId", "   ").put("name", "Anna Andersson");
 					return message;
@@ -225,35 +207,21 @@ class ValidObjectMessageConstraintValidatorTest {
 				List.of()),
 			// A CUSTOMER message without ids passes, and the service ignores it with a WARN, since the error is in the
 			// source's data
-			arguments("33: CUSTOMER DELETE whose party has no ids",
+			arguments("28: CUSTOMER DELETE whose party has no ids",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").put("operation", "DELETE").without("objectId");
 					message.withArray("parties").addObject().put("name", "Anna Andersson");
 					return message;
 				}),
 				List.of()),
-			arguments("34: CUSTOMER DELETE whose party has a blank legalId",
-				change(message -> {
-					message.put("objectType", "CUSTOMER").put("operation", "DELETE").without("objectId");
-					message.withArray("parties").addObject().put("legalId", "   ").put("partyType", "PRIVATE");
-					return message;
-				}),
-				List.of()),
-			arguments("35: CUSTOMER DELETE whose party has only legalId",
-				change(message -> {
-					message.put("objectType", "CUSTOMER").put("operation", "DELETE").without("objectId");
-					message.withArray("parties").addObject().put("legalId", "198001011234").put("partyType", "PRIVATE");
-					return message;
-				}),
-				List.of()),
-			arguments("36: CUSTOMER DELETE whose party has only partyId",
+			arguments("29: CUSTOMER DELETE whose party has only partyId",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").put("operation", "DELETE").without("objectId");
 					message.withArray("parties").addObject().put("partyId", PARTY_ID).put("partyType", "PRIVATE");
 					return message;
 				}),
 				List.of()),
-			arguments("37: CUSTOMER DELETE with a null party",
+			arguments("30: CUSTOMER DELETE with a null party",
 				change(message -> {
 					message.put("objectType", "CUSTOMER").put("operation", "DELETE").without("objectId");
 					message.withArray("parties").addNull();

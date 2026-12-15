@@ -32,6 +32,7 @@ import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.AddressType;
 import se.sundsvall.partyoverview.integration.db.model.ChannelEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ContactEntity;
+import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAssertedProtectionEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
@@ -59,7 +60,6 @@ import static se.sundsvall.partyoverview.integration.db.model.AddressType.CITIZE
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.INVOICE_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.POSTAL_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.VISITING_ADDRESS;
-import static se.sundsvall.partyoverview.integration.db.model.ContactSource.LEGAL_ENTITY;
 import static se.sundsvall.partyoverview.integration.db.model.ContactSource.REST;
 import static se.sundsvall.partyoverview.integration.db.model.ContactType.CONTACT_PERSON;
 import static se.sundsvall.partyoverview.integration.db.model.ContactType.CUSTOMER;
@@ -107,8 +107,8 @@ import static se.sundsvall.partyoverview.service.message.VersionDecision.STALE;
  * </ol>
  * A {@code CUSTOMER} message is about its only party, the customer, and its version is kept under the customer's
  * partyId. An {@code UPDATE} creates or updates the customer with the source's protection, name and addresses, and own
- * contact row. A {@code DELETE} deletes the customer, every source's row for it in {@code source_object} and the
- * person's contact rows at other customers, from every source.
+ * contact row. A {@code DELETE} deletes the customer and the person's contact rows at other customers, from every
+ * source, and makes every source's row for the customer in {@code source_object} a tombstone.
  * <p>
  * Every outcome is written in the technical log, which marks the customer for indexing.
  */
@@ -117,7 +117,6 @@ import static se.sundsvall.partyoverview.service.message.VersionDecision.STALE;
 class MessageWriter {
 
 	private static final Logger LOG = LoggerFactory.getLogger(MessageWriter.class);
-	private static final List<String> KEPT_CONTACT_SOURCES = List.of(LEGAL_ENTITY, REST);
 	private static final List<AddressType> CONTACT_ADDRESS_TYPES = List.of(POSTAL_ADDRESS, VISITING_ADDRESS, INVOICE_ADDRESS);
 	private static final Comparator<LockKey> LOCK_ORDER = comparing(LockKey::partyId).thenComparing(LockKey::municipalityId);
 
@@ -247,9 +246,13 @@ class MessageWriter {
 
 	/**
 	 * Writes a {@code CUSTOMER DELETE}. Every source's row for the customer in {@code source_object} is locked before the
-	 * customer, and the version guard uses the row of the message's source. A {@code DELETE} that is not stale deletes the
-	 * person's contact rows at the other customers in the municipality, from every source, also when the person is no
-	 * customer, then the locked rows, so that no tombstone is kept, and last the customer, if it exists.
+	 * customer. The message is stale only when its version is lower than the source's row, also when the row is a
+	 * tombstone ({@link VersionDecision#isStaleCustomerDelete}). A {@code DELETE} that is not stale creates the
+	 * source's row as a tombstone when it is missing, before the customer is locked as in an {@code UPDATE}. It then
+	 * deletes the person's contact rows at the other customers in the municipality, from every source, also when the
+	 * person is no customer, makes every source's row a tombstone, the source's own with the message's version, and last
+	 * deletes the customer, if it exists. A tombstone stops an older {@code CUSTOMER UPDATE} from creating the customer
+	 * again.
 	 *
 	 * @throws PessimisticLockingFailureException if another source's row for the customer was committed after the rows
 	 *                                            were locked, so that {@code DeadlockRetry} runs the transaction again
@@ -258,20 +261,24 @@ class MessageWriter {
 	private void deleteCustomer(final PreparedMessage prepared) {
 		final var change = prepared.change();
 		final var partyId = prepared.customers().getFirst().party().partyId();
-		final var sourceObjects = sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(change.municipalityId(),
-			ObjectType.CUSTOMER, partyId);
+		final var sourceObjects = new ArrayList<>(sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(
+			change.municipalityId(), ObjectType.CUSTOMER, partyId));
 		final var stored = sourceObjects.stream().filter(row -> change.source().equals(row.getSource())).findFirst();
 		final var write = new WriteState(prepared, LogContext.of(change));
-		if (VersionDecision.decide(stored.orElse(null), change.operation(), change.version()) == STALE) {
+		if (VersionDecision.isStaleCustomerDelete(stored.orElse(null), change.version())) {
 			logStale(write);
 			return;
+		}
+		if (stored.isEmpty()) {
+			sourceObjects.add(createSourceObject(change, partyId));
 		}
 		final var customer = customerRepository.findForUpdateByMunicipalityIdAndPartyId(change.municipalityId(), partyId);
 		if (sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId(change.municipalityId(), ObjectType.CUSTOMER, partyId) != sourceObjects.size()) {
 			throw new PessimisticLockingFailureException("Another source's CUSTOMER row was committed while the customer was being deleted");
 		}
 		removeContactRows(write, contactRepository.findRowsOfPersonAtOtherCustomers(partyId, change.municipalityId()));
-		sourceObjectRepository.deleteAll(sourceObjects);
+		sourceObjects.forEach(row -> row.setDeleted(true));
+		stored.ifPresent(row -> row.setVersion(change.version()));
 		customer.ifPresent(deleted -> deleteCustomers(write, List.of(deleted)));
 	}
 
@@ -510,7 +517,7 @@ class MessageWriter {
 	 * @return a copy of the first postal address, or else the first visiting address, or else the first invoice address,
 	 *         or null when the party has none of them
 	 */
-	static AddressEmbeddable contactAddress(final List<AddressEmbeddable> addresses) {
+	private static AddressEmbeddable contactAddress(final List<AddressEmbeddable> addresses) {
 		return CONTACT_ADDRESS_TYPES.stream()
 			.flatMap(type -> addresses.stream().filter(address -> address.getAddressType() == type).limit(1))
 			.findFirst()
@@ -548,7 +555,7 @@ class MessageWriter {
 	private void writePersons(final WriteState write) {
 		final var partyIds = new TreeSet<>(write.contactRegistryPartyIds);
 		partyIds.addAll(write.prepared.registryAnswers().keySet());
-		write.createdCustomers.forEach((customerId, customerParty) -> {
+		write.createdCustomers.values().forEach(customerParty -> {
 			final var customer = write.customersByPartyId.get(customerParty.party().partyId());
 			if (customer.getRegistryPartyId() != null) {
 				partyIds.add(customer.getRegistryPartyId());
@@ -562,7 +569,7 @@ class MessageWriter {
 	}
 
 	private void writeProfiles(final WriteState write) {
-		write.createdCustomers.forEach((customerId, customerParty) -> profileOf(customerParty)
+		write.createdCustomers.values().forEach(customerParty -> profileOf(customerParty)
 			.ifPresent(profile -> enterpriseProfileService.write(write.customersByPartyId.get(customerParty.party().partyId()), profile)));
 	}
 
@@ -579,8 +586,8 @@ class MessageWriter {
 			.filter(customer -> !engagementRepository.existsByCustomerId(customer.getId()))
 			.filter(customer -> !noteRepository.existsByCustomerId(customer.getId()))
 			.filter(customer -> !contactRepository.existsByCustomerIdAndSource(customer.getId(), REST))
-			.filter(customer -> !sourceObjectRepository.existsByMunicipalityIdAndObjectTypeAndObjectId(customer.getMunicipalityId(), ObjectType.CUSTOMER,
-				customer.getPartyId()))
+			.filter(customer -> !sourceObjectRepository.existsByMunicipalityIdAndObjectTypeAndObjectIdAndDeletedFalse(customer.getMunicipalityId(),
+				ObjectType.CUSTOMER, customer.getPartyId()))
 			.toList();
 	}
 
@@ -615,7 +622,7 @@ class MessageWriter {
 		final var change = write.change;
 		final var customerIds = deletable.stream().map(CustomerEntity::getId).toList();
 		final var partyIds = deletable.stream().map(CustomerEntity::getPartyId).toList();
-		removeContactRows(write, contactRepository.findRowsOfPersons(partyIds, change.municipalityId(), KEPT_CONTACT_SOURCES, customerIds, change.objectType(),
+		removeContactRows(write, contactRepository.findRowsOfPersons(partyIds, change.municipalityId(), ContactSource.ALL, customerIds, change.objectType(),
 			change.objectId(), change.source()));
 	}
 

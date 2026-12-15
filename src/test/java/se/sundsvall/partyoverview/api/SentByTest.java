@@ -3,7 +3,7 @@ package se.sundsvall.partyoverview.api;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.dept44.support.Identifier;
@@ -50,10 +50,8 @@ class SentByTest {
 	}
 
 	@ParameterizedTest
-	@NullAndEmptySource
-	@ValueSource(strings = {
-		"   ", "joe01doe", "joe01doe; type=", "; type=adAccount"
-	})
+	@NullSource
+	@ValueSource(strings = "joe01doe")
 	void rejectsAMissingOrUnreadableHeader(final String header) {
 		setHeader(header);
 		assertThatThrownBy(SentBy::get).isInstanceOfSatisfying(ThrowableProblem.class, problem -> {

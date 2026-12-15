@@ -123,6 +123,10 @@ kunden ([beslut 22], [§6.2]). På kunden visas:
 - `contactPersons[]`: ett företags funktionärer från LegalEntity ([§5.5]) och kontaktpersonerna som har lagts till via
   REST.
 
+Kanalerna sorteras på typ och sedan värde, och av två kanaler som räknas som samma visas den som kommer först.
+Kontaktpersonerna sorteras på namn, med de utan namn sist, och sedan på radens `id`. Det gäller både kunden och
+engagemangen.
+
 En ändring av partsrollerna gäller från nästa meddelande om varje objekt. Befintliga engagemang och kontaktrader räknas
 om vid nästa ändring i källan eller vid en grundladdning.
 
@@ -263,17 +267,25 @@ skyddad folkbokföring filtreras bort helt, om man inte frågar med `ShowClassif
   Metakatalogen. Annars svarar Citizen 401, oavsett vilken person man frågar efter.
 - party-overviews applikation måste därför registreras i Metakatalogen innan meddelandeflödet och noteringarna slås
   på ([§13.2]).
-- Flaggorna `classified` och `protectedNR` har värdet `"J"` när de är satta.
+- Flaggorna `classified` och `protectedNR` har värdet `"J"` när de är satta och `"N"` när de inte är det.
 
 party-overview frågar alltid med `ShowClassified=true`, i alla anrop till Citizen ([beslut 93]), och tolkar svaret så
 här ([beslut 41]):
 
-|                           `protectedNR`                           | `classified` | `registry_person.protection` |
-|-------------------------------------------------------------------|--------------|------------------------------|
-| `J`                                                               | valfritt     | `PROTECTED_REGISTRATION`     |
-| inte `J`                                                          | `J`          | `SECRECY_MARKING`            |
-| inte `J`                                                          | inte `J`     | `NONE`                       |
-| Citizen har ingen post (204), eller personen saknas i batchsvaret |              | `UNKNOWN`                    |
+|                           `protectedNR`                           |     `classified`      | `registry_person.protection` |
+|-------------------------------------------------------------------|-----------------------|------------------------------|
+| `J`                                                               | valfritt              | `PROTECTED_REGISTRATION`     |
+| inte `J`                                                          | `J`                   | `SECRECY_MARKING`            |
+| `N` eller inget värde                                             | `N` eller inget värde | `NONE`                       |
+| ett annat värde                                                   | inte `J`              | `UNKNOWN`                    |
+| `N` eller inget värde                                             | ett annat värde       | `UNKNOWN`                    |
+| Citizen har ingen post (204), eller personen saknas i batchsvaret |                       | `UNKNOWN`                    |
+
+Varje flagga ger alltså sin nivå när den är `J`, ingen nivå när den är `N` eller saknas och `UNKNOWN` för ett annat
+värde, och personen får den högsta av de två. Ett annat värde kan vara ett skydd som tolkningen inte känner till, och
+loggas på WARN med flaggans namn men utan värdet, som finns i `registry_person`. Den nattliga kontrollen får samma
+värde igen, så personen förblir `UNKNOWN` och varningen kommer tillbaka varje natt tills tolkningen har uppdaterats.
+README har frågan som hittar personerna.
 
 Ingen post tolkas som okänd status och inte som `NONE`. Utan `ShowClassified=true`, eller med en behörighet som
 filtrerar i stället för att ge 401, saknas just de skyddade personerna i svaret. De ska då inte räknas som oskyddade. C3
@@ -372,6 +384,9 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   - Varje kund raderas i en egen transaktion med READ COMMITTED. Den låses som vid en radering via REST, och
     kontrollen görs om efter låset, så att en kund som har hunnit få något av dem står kvar.
   - Raderingen är automatisk och följer reglerna i [§3.6]. Den loggas som `CUSTOMER_DELETED` med kanalen `SCHEDULER`.
+- Därefter gallras tombstonerna för `CUSTOMER` i `source_object` som har varit tombstones i 30 dagar, räknat från
+  `modified`, eller från `created` för en rad som raderingen skapade ([§3.4], [beslut 101]). De hittas med
+  `idx_source_object_object_type_deleted` och raderas i batchar om `protection.batch-size`.
 - Sedan hämtas tre slags kunder ([beslut 28]):
   - företag med `registry_party_unknown`, vars uppslag av organisationsnumret och ägaren görs om
   - företagskunder som saknar företagsprofil, och så länge ändringskön inte är konfigurerad även de vars natt för
@@ -656,24 +671,26 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
   `query` i kroppen, så att den aldrig står i en URL ([§6.1], [beslut 46]). Svaret är de etiketter vars namn innehåller
   texten, utan hänsyn till stora och små bokstäver, enligt filtret i [§5.1]. `%` och `_` i `query` matchar sig själva.
 - Finns ingen etikett som passar skapas den med `POST /{municipalityId}/labels`. Etiketten läses först med den unika
-  nyckeln. Saknas den skapas den med `saveAndFlush`, och svaret blir 201. Annars fanns den redan, och den befintliga
-  returneras med 200. Skapar någon annan samma etikett samtidigt ger det en dubblerad nyckel, och `DeadlockRetry` gör
-  om anropet, som då hittar etiketten och svarar 200 ([beslut 92]).
+  nyckeln. Saknas den skapas den med `saveAndFlush`, och svaret blir 201 med `Location`. Annars fanns den redan, och
+  svaret blir 303 See Other med den befintliga etikettens URI i `Location` ([beslut 73]). Skapar någon annan samma
+  etikett samtidigt ger det en dubblerad nyckel, och `DeadlockRetry` gör om anropet, som då hittar etiketten och svarar
+  303 ([beslut 92]).
 
 **Kundens etiketter**
 
-- `POST /{municipalityId}/customers/{partyId}/labels` lägger en eller flera etiketter på kunden, och
-  `DELETE /{municipalityId}/customers/{partyId}/labels/{labelId}` tar bort en ([§6.1]). En etikett som kunden redan har
-  hoppas över, och ett id som står flera gånger i anropet räknas en gång.
-- Etiketten ska finnas i kundens kommun, annars blir svaret 400. Namespace är ett filter och ingen behörighet, så vilken
+- `PUT /{municipalityId}/customers/{partyId}/labels/{labelId}` lägger etiketten på kunden, och `DELETE` på samma URI
+  tar bort den ([§6.1]). Svaret på `PUT` är 201 med `Location` när etiketten läggs på och 204 när kunden redan har den.
+  Då ändras ingenting och ingen loggrad skrivs.
+- Etiketten ska finnas i kundens kommun, annars blir svaret 404. Namespace är ett filter och ingen behörighet, så vilken
   etikett som helst i kommunen kan läggas på ([§5.1]).
-- En kund har högst 50 etiketter. Ett anrop som skulle ge fler ger 400, och ingen etikett läggs på.
+- En kund har högst 50 etiketter. `PUT` på en 51:a etikett ger 409, och etiketten läggs inte på.
 - Etiketter skapar aldrig en kund, och saknas kunden blir svaret 404. De håller inte heller kvar en kund vid en
   automatisk radering ([§3.6]).
-- Kunden låses med `FOR UPDATE` ([§3.6]). Sedan läses kundens etiketter, och bara de nya skrivs. Varje etikett som läggs
-  på eller tas bort loggas som `LABEL_ADDED` eller `LABEL_REMOVED` med `performed_by`, och kunden markeras för
-  omindexering ([§8.1]).
-- Kundens etiketter finns i kundens `labels[]`, sorterade på namn, och följer filtret i [§5.1].
+- Kunden låses med `FOR UPDATE` ([§3.6]). Sedan läses kundens etiketter, och etiketten skrivs bara om kunden inte redan
+  har den. Varje etikett som läggs på eller tas bort loggas som `LABEL_ADDED` eller `LABEL_REMOVED` med
+  `performed_by`, och kunden markeras för omindexering ([§8.1]).
+- Kundens etiketter finns i kundens `labels[]` och under `GET /{municipalityId}/customers/{partyId}/labels`, sorterade
+  på namn och enligt filtret i [§5.1]. `GET` på en enskild etikett hos kunden ger 404 när kunden inte har den.
 - Namnen indexeras i `labels_ns_<namespace>`, och namnen på etiketter utan namespace i `labels_global` ([§6.2]).
 - Etikettnamnen skrivs aldrig till applikationsloggen, eftersom de är fritext om kunden.
 
@@ -690,7 +707,7 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
      `customer_id`-ordning, som andra markeringar ([§6.2]).
 - Samma kaskad gäller när etiketten raderas direkt i databasen med `delete from label where id = ?`. Då skrivs ingen
   loggrad, och sökindexet byggs om som efter andra raderingar direkt i databasen ([beslut 25a]).
-- Läggs en etikett på en kund medan etiketten raderas misslyckas FK-kontrollen när raderingen är klar. Svaret blir 400,
+- Läggs en etikett på en kund medan etiketten raderas misslyckas FK-kontrollen när raderingen är klar. Svaret blir 404,
   som för en okänd etikett, och ingen etikett läggs på.
 - Anropen görs om vid deadlock, som andra REST-anrop som skriver ([§3.6]).
 
@@ -751,4 +768,5 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [beslut 21]: 00-beslutslogg.md#beslut-21-namn-och-adress-nyast-vinner
+[beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
 

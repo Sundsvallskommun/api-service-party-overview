@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON;
@@ -36,6 +37,7 @@ class PartyRoleResourceFailureTest {
 		[{"role": "APPLICANT", "classification": "CUSTOMER"}]""";
 	private static final String INVALID_NAMESPACE_MESSAGE = "not a valid namespace. Must be 2-32 characters and can only contain A-Z, a-z, 0-9, - and _";
 	private static final String INVALID_CLASSIFICATION_MESSAGE = "must be one of: [CUSTOMER, CONTACT_PERSON, IGNORED]";
+	private static final String INVALID_SOURCE_MESSAGE = "not a valid source. Must be 1-64 characters, start with A-Z and can only contain A-Z, 0-9 and _";
 
 	@Autowired
 	private PartyRoleService partyRoleServiceMock;
@@ -60,6 +62,76 @@ class PartyRoleResourceFailureTest {
 			.getResponseBody();
 
 		assertSingleViolation(problem, "municipalityId", "not a valid municipality ID");
+	}
+
+	@Test
+	void getSourcePartyRolesWithInvalidMunicipalityId() {
+		final var problem = webTestClient.get()
+			.uri("/{municipalityId}/party-roles/{source}", INVALID_MUNICIPALITY_ID, "CASE_DATA")
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectHeader().contentType(APPLICATION_PROBLEM_JSON)
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		assertSingleViolation(problem, "municipalityId", "not a valid municipality ID");
+	}
+
+	/**
+	 * The database compares the source without regard to case, so a name in lower case would read and delete the roles of
+	 * the configured source.
+	 */
+	@ParameterizedTest
+	@MethodSource("invalidSources")
+	void getSourcePartyRolesWithInvalidSource(final String source) {
+		final var problem = webTestClient.get()
+			.uri("/{municipalityId}/party-roles/{source}", MUNICIPALITY_ID, source)
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectHeader().contentType(APPLICATION_PROBLEM_JSON)
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		assertSingleViolation(problem, "source", INVALID_SOURCE_MESSAGE);
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidSources")
+	void replacePartyRolesWithInvalidSource(final String source) {
+		final var problem = webTestClient.put()
+			.uri("/{municipalityId}/party-roles/{source}", MUNICIPALITY_ID, source)
+			.header(Identifier.HEADER_NAME, SENT_BY)
+			.contentType(APPLICATION_JSON)
+			.bodyValue("[]")
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectHeader().contentType(APPLICATION_PROBLEM_JSON)
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		assertSingleViolation(problem, "source", INVALID_SOURCE_MESSAGE);
+	}
+
+	private static Stream<String> invalidSources() {
+		return Stream.of("case_data", "Case_Data", "1CASE_DATA", "_CASE_DATA", "CASE-DATA", "A".repeat(65));
+	}
+
+	@Test
+	void getSourcePartyRolesReturnsTheProblemFromTheService() {
+		when(partyRoleServiceMock.getPartyRoles(MUNICIPALITY_ID, "REMOVED_SOURCE")).thenThrow(Problem.notFound("Unknown source 'REMOVED_SOURCE'"));
+
+		webTestClient.get()
+			.uri("/{municipalityId}/party-roles/{source}", MUNICIPALITY_ID, "REMOVED_SOURCE")
+			.exchange()
+			.expectStatus().isNotFound()
+			.expectHeader().contentType(APPLICATION_PROBLEM_JSON)
+			.expectBody(Problem.class)
+			.value(problem -> assertThat(problem.getDetail()).isEqualTo("Unknown source 'REMOVED_SOURCE'"));
+
+		verify(partyRoleServiceMock).getPartyRoles(MUNICIPALITY_ID, "REMOVED_SOURCE");
 	}
 
 	@Test

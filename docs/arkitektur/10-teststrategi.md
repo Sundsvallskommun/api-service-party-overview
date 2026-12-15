@@ -2,10 +2,11 @@
 
 Del av [arkitekturen för party-overview](README.md).
 
-**Regel:** IT-tester täcker bara happy case, men för alla vägar. Felfall testas i JUnit- och resource-tester, och varje
-felfall testas på ett ställe. Undantagen är de felfall som bara går att visa mot en riktig broker eller en riktig
-OpenSearch: ett ogiltigt meddelande som hamnar i dead letter-kön, en kö som saknas vid start (C11), och en OpenSearch
-som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
+**Regel:** IT-tester täcker happy case för alla vägar och får också täcka felfall ([beslut 102]). Varje felfall testas i
+ett JUnit- eller resource-test, och ett IT-test kan dessutom visa felet genom hela stacken, t.ex. statuskoden,
+Problem-svaret eller att ett värde inte loggas. De felfall som bara går att visa mot en riktig broker eller en riktig
+OpenSearch testas bara i IT: ett ogiltigt meddelande som hamnar i dead letter-kön, en kö som saknas vid start (C11),
+och en OpenSearch som inte går att nå (C12). JaCoCo-gränsen i dept44-service-parent gäller.
 
 **Regel:** IT-tester verifierar resultatet genom tjänstens GET-endpoints, och sökningarna, som tar frågan i kroppen.
 De verifierar aldrig med SQL. Testdata får läggas in och tömmas med SQL-skript. Det som bara syns i databasen, som
@@ -50,10 +51,10 @@ FK-kaskaderna, markeringen för omindexering och att Flyway och entiteterna ger 
   källan slås upp från kön. `RegistryChangeListener`: ett meddelande som inte berör någon kund kastas utan anrop.
 - **Resource-tester** (`@ResourceTest`, WebTestClient): Happy path per endpoint. `*ResourceFailureTest`: alla
   valideringsfel och Problem-mappningar.
-- **IT** (`AbstractAppTest`, WireMock): En klass per resurs (happy case). `MessageIT`: en `RabbitMQContainer` som
-  deklarerar köerna som topologin gör, och ett meddelande per väg: `UPDATE` och `DELETE` för varje objekttyp,
-  `CUSTOMER UPDATE`/`DELETE`, `CONTACT_SETTING UPDATE`/`DELETE` ([§5.6]), legalId stubbat i WireMock, en kontaktperson
-  och ett meddelande i ändringskön ([§5.5]).
+- **IT** (`AbstractAppTest`, WireMock): En klass per resurs, med happy case och felfall enligt regeln ovan. `MessageIT`:
+  en `RabbitMQContainer` som deklarerar köerna som topologin gör, och ett meddelande per väg: `UPDATE` och `DELETE` för
+  varje objekttyp, `CUSTOMER UPDATE`/`DELETE`, `CONTACT_SETTING UPDATE`/`DELETE` ([§5.6]), legalId stubbat i WireMock,
+  en kontaktperson och ett meddelande i ändringskön ([§5.5]).
   Allt ligger i en klass, eftersom `@DynamicPropertySource` ger en egen Spring-context. Mönster: party-assets
   `origin/publish-asset-events` `AssetEventsIT`. IT-databasen har `max_allowed_packet` som driften ([§12]), och
   `NoteAttachmentIT` lägger till och hämtar en fil på 50 MB.
@@ -97,4 +98,5 @@ i PR:en mot driftkonfigurationen.
 [§12]: 12-drift.md
 [§4.4]: 04-datamodell.md#44-flyway
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[beslut 102]: 00-beslutslogg.md#beslut-102-it-tester-får-täcka-felfall
 

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
 import se.sundsvall.dept44.problem.Problem;
+import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.partyoverview.api.model.PartyRole;
 import se.sundsvall.partyoverview.api.model.SourcePartyRoles;
 import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
@@ -15,6 +16,7 @@ import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
 import static se.sundsvall.partyoverview.service.mapper.PartyRoleMapper.toPartyRoleEntity;
+import static se.sundsvall.partyoverview.service.mapper.PartyRoleMapper.toPartyRoles;
 import static se.sundsvall.partyoverview.service.mapper.PartyRoleMapper.toSourcePartyRoles;
 
 /**
@@ -42,6 +44,25 @@ public class PartyRoleService {
 	 */
 	public List<SourcePartyRoles> getPartyRoles(final String municipalityId) {
 		return toSourcePartyRoles(partyRoleRepository.findByMunicipalityIdOrderBySourceAscNamespaceKeyAscRoleKeyAsc(municipalityId));
+	}
+
+	/**
+	 * Reads the roles of one source in the form that {@link #replacePartyRoles} takes. A source in
+	 * {@code integration.sources} without roles gives an empty list. A removed source that left roles gives them, so
+	 * that they can be read before they are removed.
+	 *
+	 * @param  municipalityId   the municipality
+	 * @param  source           the source
+	 * @return                  the source's roles, also the unclassified ones, by namespace with the roles without
+	 *                          namespace first, and then by role regardless of case
+	 * @throws ThrowableProblem 404 when the source is not in {@code integration.sources} and has no roles
+	 */
+	public List<PartyRole> getPartyRoles(final String municipalityId, final String source) {
+		final var roles = partyRoleRepository.findByMunicipalityIdAndSourceOrderByNamespaceKeyAscRoleKeyAsc(municipalityId, source);
+		if (roles.isEmpty() && !sourceProperties.sources().containsKey(source)) {
+			throw Problem.notFound(UNKNOWN_SOURCE.formatted(source));
+		}
+		return toPartyRoles(roles);
 	}
 
 	/**

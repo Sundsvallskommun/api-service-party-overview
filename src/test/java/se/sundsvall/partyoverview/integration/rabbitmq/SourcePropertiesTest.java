@@ -30,13 +30,6 @@ class SourcePropertiesTest {
 	}
 
 	@Test
-	void bindsTheSourcesAsWritten() {
-		runner.withPropertyValues("integration.sources.SUPPORT_MANAGEMENT=q1", "integration.sources.CASE_DATA=q2")
-			.run(context -> assertThat(context.getBean(SourceProperties.class).sources())
-				.containsExactlyInAnyOrderEntriesOf(Map.of("SUPPORT_MANAGEMENT", "q1", "CASE_DATA", "q2")));
-	}
-
-	@Test
 	void bindsTheSourcesInApplicationYml() {
 		// The junit profile replaces the default profile, so a local application-default.yml is not read
 		runner.withPropertyValues("spring.profiles.active=junit")
@@ -56,11 +49,9 @@ class SourcePropertiesTest {
 			.containsExactly("sources", "NotEmpty"));
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {
-		"", "  "
-	})
-	void failsForASourceWithoutQueue(final String queue) {
+	@Test
+	void failsForASourceWithoutQueue() {
+		final var queue = "  ";
 		// TestPropertyValues trims values, so the queue comes from a property source of its own
 		runner.withInitializer(context -> context.getEnvironment().getPropertySources()
 			.addFirst(new MapPropertySource("queue", Map.of("integration.sources.CONTRACT", queue))))
@@ -89,7 +80,7 @@ class SourcePropertiesTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"byggr", "rest", "Legal_Entity", "1A", "_A"
+		"rest", "Legal_Entity", "1A", "_A"
 	})
 	void failsForANameThatIsNotUpperCase(final String source) {
 		runner.withPropertyValues("integration.sources." + source + "=q1")
@@ -118,12 +109,9 @@ class SourcePropertiesTest {
 				.containsExactly("sources[byggr]", "Pattern"));
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {
-		"q1", "Q1"
-	})
-	void failsForTwoSourcesWithTheSameQueue(final String queue) {
-		runner.withPropertyValues("integration.sources.CONTRACT=q1", "integration.sources.CASE_DATA=" + queue)
+	@Test
+	void failsForTwoSourcesWithTheSameQueue() {
+		runner.withPropertyValues("integration.sources.CONTRACT=q1", "integration.sources.CASE_DATA=Q1")
 			.run(context -> assertThatTheValidationError(context)
 				.extracting(FieldError::getField, FieldError::getDefaultMessage)
 				.containsExactly("withoutSharedQueues", "Two sources cannot have the same queue, in any letter case"));

@@ -289,12 +289,10 @@ class EntityMappingTest {
 		assertThatNoException().isThrownBy(entityManager::flush);
 	}
 
-	@ParameterizedTest
-	@NullSource
-	@ValueSource(strings = "NS1")
-	void partyRoleIsUniqueRegardlessOfCase(final String namespace) {
-		entityManager.persist(partyRole(namespace, "Applicant"));
-		entityManager.persist(partyRole(namespace, "APPLICANT"));
+	@Test
+	void partyRoleIsUniqueRegardlessOfCase() {
+		entityManager.persist(partyRole(null, "Applicant"));
+		entityManager.persist(partyRole(null, "APPLICANT"));
 
 		assertThatThrownBy(entityManager::flush).isInstanceOf(ConstraintViolationException.class);
 	}

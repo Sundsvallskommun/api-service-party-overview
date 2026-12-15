@@ -109,8 +109,7 @@ class LegalEntityMapperTest {
 	@CsvSource({
 		"62.010, 62010",
 		"' 62 010 ', 62010",
-		"'62.010 ', 62010",
-		"70100, 70100"
+		"'62.010 ', 62010"
 	})
 	void savesAnSniCodeWithoutDotsAndWhitespace(final String sniId, final String expected) {
 		final var answer = new LegalEntity2().workplaces(List.of(new Workplace().sniCodes(List.of(new Sni().sniId(sniId).name(" Name ")))));

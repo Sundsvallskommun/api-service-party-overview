@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Enumerated;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 import static jakarta.persistence.EnumType.STRING;
 
@@ -114,6 +115,13 @@ public class AddressEmbeddable {
 	public AddressEmbeddable withCountry(final String country) {
 		this.country = country;
 		return this;
+	}
+
+	/**
+	 * @return true when a field other than the address type has a value
+	 */
+	public boolean hasAnyField() {
+		return Stream.of(careOf, street, postalCode, city, country).anyMatch(Objects::nonNull);
 	}
 
 	@Override

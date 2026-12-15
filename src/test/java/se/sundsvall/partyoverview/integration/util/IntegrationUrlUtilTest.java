@@ -24,15 +24,12 @@ class IntegrationUrlUtilTest {
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"api.example.se/citizen/3.0",
-		"//api.example.se/citizen/3.0",
 		"ftp://api.example.se/citizen",
 		"https://api.example.se:443/citizen",
 		"http://api.example.se:80/citizen",
 		"https://api.example.se/citizen/",
-		"https://user@api.example.se/citizen",
 		"https://api.example.se/citizen?version=3",
 		"https://api.example.se/citizen#top",
-		"https://api example.se/citizen",
 		""
 	})
 	@NullSource

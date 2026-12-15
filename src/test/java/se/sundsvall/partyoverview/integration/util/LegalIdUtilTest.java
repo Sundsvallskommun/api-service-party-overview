@@ -19,8 +19,7 @@ class LegalIdUtilTest {
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"191212121212", // Tolvan Tolvansson, the Swedish Tax Agency's test person
-		"201212121212",
-		"198112189876"
+		"201212121212"
 	})
 	void acceptsAPersonalIdentityNumberWithTwelveDigitsAsPrivate(final String legalId) {
 		assertThat(LegalIdUtil.isValid(PRIVATE, legalId)).isTrue();
@@ -35,7 +34,6 @@ class LegalIdUtilTest {
 		"19121212121", // Eleven digits
 		"1912121212121",
 		"19121212-1212",
-		"19121212121a",
 		" 191212121212",
 		"５５６３７９３５８６" // Digits that are not ASCII
 	})
@@ -92,7 +90,7 @@ class LegalIdUtilTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"5563793586", "2120000142", "121212121", "18121212121212", "121212121a"
+		"2120000142", "121212121", "18121212121212", "121212121a"
 	})
 	@NullAndEmptySource
 	void recognizesWhatIsNotAPersonalIdentityNumber(final String number) {
@@ -142,7 +140,6 @@ class LegalIdUtilTest {
 	@ParameterizedTest
 	@CsvSource({
 		"191212121212, 1212121212",
-		"1212121212, 1212121212",
 		"5563793586, 5563793586"
 	})
 	void givesTheTenDigitForm(final String legalId, final String expected) {

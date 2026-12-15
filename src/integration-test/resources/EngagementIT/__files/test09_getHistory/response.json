@@ -1,0 +1,28 @@
+{
+	"content": [
+		{
+			"description": "Status ändrades till ONGOING",
+			"occurred": "2026-11-03T19:00:00+09:00",
+			"performedBy": {
+				"type": "ADMINISTRATOR",
+				"value": "joe01doe"
+			},
+			"type": "STATUS_CHANGED"
+		},
+		{
+			"description": "Ärendet uppdaterades",
+			"occurred": "2026-10-15T18:30:00+09:00",
+			"performedBy": {
+				"type": "ADMINISTRATOR",
+				"value": "joe01doe"
+			},
+			"type": "UPDATED"
+		}
+	],
+	"page": {
+		"number": 0,
+		"size": 2,
+		"totalElements": 3,
+		"totalPages": 2
+	}
+}

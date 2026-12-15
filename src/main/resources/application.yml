@@ -38,10 +38,16 @@ resilience4j:
 spring:
   application:
     name: api-partyoverview
+  data:
+    web:
+      pageable:
+        max-page-size: 100 # A larger size in a request is cut to 100
+        serialization-mode: via-dto # A page is written as content and page (size, number, totalElements, totalPages)
   datasource:
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
       maximum-pool-size: 20 # Seven listeners, the scheduled jobs and REST at the same time
+      connection-init-sql: SET SESSION innodb_lock_wait_timeout = 10 # A lock wait fails after 10 s instead of 50, and DeadlockRetry tries again
   flyway:
     enabled: false
   jpa:

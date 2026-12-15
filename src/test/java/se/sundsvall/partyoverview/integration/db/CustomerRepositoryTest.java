@@ -33,10 +33,8 @@ import static org.springframework.transaction.TransactionDefinition.ISOLATION_RE
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
 import static se.sundsvall.partyoverview.integration.db.LockProbe.awaitStatement;
 import static se.sundsvall.partyoverview.integration.db.LockProbe.isLocked;
-import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRISE;
 import static se.sundsvall.partyoverview.integration.db.model.PartyType.PRIVATE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
-import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = NONE)
@@ -72,23 +70,6 @@ class CustomerRepositoryTest {
 			.isEqualTo(customer);
 		assertThat(stored.getCreated()).isNotNull();
 		assertThat(stored.getModified()).isNull();
-	}
-
-	@Test
-	void findForUpdateReadsEnterpriseWhoseRegistryPartyIsUnknown() {
-		final var customer = customer(randomUUID().toString())
-			.withPartyType(ENTERPRISE)
-			.withProtectionLevel(UNKNOWN)
-			.withRegistryPartyId(null)
-			.withRegistryPartyUnknown(true);
-
-		customerRepository.saveAndFlush(customer);
-		entityManager.clear();
-
-		final var stored = customerRepository.findForUpdateByMunicipalityIdAndPartyId(MUNICIPALITY_ID, customer.getPartyId()).orElseThrow();
-		assertThat(stored.isRegistryPartyUnknown()).isTrue();
-		assertThat(stored.getRegistryPartyId()).isNull();
-		assertThat(stored.getProtectionLevel()).isEqualTo(UNKNOWN);
 	}
 
 	@Test

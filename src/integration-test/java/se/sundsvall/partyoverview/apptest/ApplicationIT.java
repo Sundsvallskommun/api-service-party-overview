@@ -16,7 +16,6 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import se.sundsvall.partyoverview.Application;
-import se.sundsvall.partyoverview.integration.rabbitmq.SourceProperties;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,11 +67,6 @@ class ApplicationIT {
 		assertThat(poolSize).isEqualTo(4);
 		assertThat(context.getBean("taskScheduler")).isInstanceOfSatisfying(ThreadPoolTaskScheduler.class,
 			scheduler -> assertThat(scheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(poolSize));
-	}
-
-	@Test
-	void bindsTheSources() {
-		assertThat(context.getBean(SourceProperties.class).sources()).isNotEmpty();
 	}
 
 	@Test

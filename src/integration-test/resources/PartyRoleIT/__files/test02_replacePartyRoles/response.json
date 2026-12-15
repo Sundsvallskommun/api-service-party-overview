@@ -9,6 +9,15 @@
 		]
 	},
 	{
+		"source": "REMOVED_SOURCE",
+		"roles": [
+			{
+				"role": "APPLICANT",
+				"classification": "CUSTOMER"
+			}
+		]
+	},
+	{
 		"source": "SUPPORT_MANAGEMENT",
 		"roles": [
 			{
