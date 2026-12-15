@@ -66,14 +66,14 @@ public class CustomerLookupService {
 				try {
 					yield Optional.ofNullable(citizenIntegration.getPartyIds(municipalityId, List.of(legalId)).get(legalId));
 				} catch (final RuntimeException e) {
-					throw failureOf(e, "Citizen");
+					throw failureOf(e, CitizenIntegration.NAME);
 				}
 			}
 			case ENTERPRISE -> {
 				try {
 					yield legalEntityIntegration.getPartyId(municipalityId, legalId);
 				} catch (final RuntimeException e) {
-					throw failureOf(e, "LegalEntity");
+					throw failureOf(e, LegalEntityIntegration.NAME);
 				}
 			}
 		};

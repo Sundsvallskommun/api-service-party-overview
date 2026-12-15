@@ -44,6 +44,9 @@ import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil
 @Component
 public class CitizenIntegration {
 
+	/** The integration's name in log lines and problems. */
+	public static final String NAME = "Citizen";
+
 	private static final String UNAUTHORIZED_DETAIL = CLIENT_ID + " answered 401 Unauthorized. party-overview's application has no permission in Metakatalogen to call "
 		+ "Citizen with ShowClassified=true. Register the permission, then move the messages back from the dead letter queues";
 

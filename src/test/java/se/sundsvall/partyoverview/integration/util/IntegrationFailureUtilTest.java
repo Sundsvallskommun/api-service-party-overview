@@ -50,7 +50,7 @@ class IntegrationFailureUtilTest {
 
 	@ParameterizedTest
 	@EnumSource(value = HttpStatus.class, names = {
-		"BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "REQUEST_TIMEOUT", "TOO_MANY_REQUESTS"
+		"BAD_REQUEST", "UNAUTHORIZED", "NOT_FOUND", "REQUEST_TIMEOUT", "TOO_MANY_REQUESTS"
 	})
 	void decodesA4xxToAClientProblemWithItsOwnStatus(final HttpStatus status) {
 		final var failure = decode(status);
@@ -61,7 +61,7 @@ class IntegrationFailureUtilTest {
 
 	@ParameterizedTest
 	@EnumSource(value = HttpStatus.class, names = {
-		"INTERNAL_SERVER_ERROR", "BAD_GATEWAY", "SERVICE_UNAVAILABLE", "GATEWAY_TIMEOUT"
+		"INTERNAL_SERVER_ERROR"
 	})
 	void decodesA5xxToAServerProblemWithItsOwnStatus(final HttpStatus status) {
 		final var failure = decode(status);

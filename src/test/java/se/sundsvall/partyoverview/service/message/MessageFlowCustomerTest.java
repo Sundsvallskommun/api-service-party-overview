@@ -75,8 +75,7 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 			arguments("active", "UPDATE", 5, 5L, "CUSTOMER_UPDATED"),
 			arguments("active", "UPDATE", 6, 6L, "CUSTOMER_UPDATED"),
 			arguments("active", "DELETE", 4, 5L, "STALE_MESSAGE_IGNORED"),
-			arguments("active", "DELETE", 5, null, "CUSTOMER_DELETED"),
-			arguments("active", "DELETE", 6, null, "CUSTOMER_DELETED"));
+			arguments("active", "DELETE", 5, null, "CUSTOMER_DELETED"));
 	}
 
 	@ParameterizedTest(name = "{0} row, {1} with version {2}")
@@ -198,6 +197,16 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 
 		handle(customerUpdate(2, privateParty(P1).withContactChannels(new ArrayList<>(List.of(channel(EMAIL, "anna@x.se"))))).withNamespace(null));
 		assertThat(ownContacts(P1)).containsExactly(SOURCE + " null CUSTOMER [EMAIL:anna@x.se]");
+	}
+
+	@Test
+	void thePartyIsTheCustomerWhateverItsRoles() {
+		citizenLevels.put(P1, NONE);
+
+		handle(customerUpdate(1, privateParty(P1, "CONTACT", "UNKNOWN_ROLE")));
+
+		assertThat(customer(P1)).containsEntry("party_type", "PRIVATE");
+		assertThat(partyRoles("UNKNOWN_ROLE")).isEmpty();
 	}
 
 	@Test
@@ -451,17 +460,6 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 			select concat(p.source, ':', p.protection) from customer_asserted_protection p join customer c on c.id = p.customer_id
 			where c.municipality_id = ? and c.party_id = ? order by p.source
 			""", String.class, MUNICIPALITY_ID, partyId);
-	}
-
-	private void insertContact(final String customerId, final String source, final String partyId) {
-		insertContact(customerId, source, partyId, partyId);
-	}
-
-	private void insertContact(final String customerId, final String source, final String partyId, final String registryPartyId) {
-		jdbcTemplate.update("""
-			insert into contact (id, customer_id, source, contact_type, party_id, registry_party_id, name, version, created)
-			values (uuid(), ?, ?, 'CONTACT_PERSON', ?, ?, 'Anna', 0, now(6))
-			""", customerId, source, partyId, registryPartyId);
 	}
 
 	private static List<String> concat(final List<String> list, final String element) {

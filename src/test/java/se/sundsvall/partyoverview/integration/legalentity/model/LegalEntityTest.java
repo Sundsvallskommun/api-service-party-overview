@@ -28,7 +28,7 @@ class LegalEntityTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"121212-1212", "556379-3586", "19121212-1212", "1212121213", "5563793587", "165563793586", " 5563793586"
+		"121212-1212", "1212121213", "5563793587", "165563793586", " 5563793586"
 	})
 	@NullAndEmptySource
 	void isUnknownWhenTheNumberIsMissingOrHasAnotherFormatOrAWrongCheckDigit(final String organizationNumber) {

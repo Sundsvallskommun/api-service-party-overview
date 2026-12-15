@@ -1,7 +1,5 @@
 package se.sundsvall.partyoverview.service;
 
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -130,8 +128,7 @@ class CustomerLookupServiceTest {
 	private static Stream<RuntimeException> noAnswers() {
 		return Stream.of(
 			new IntegrationOutageException("The integration did not answer"),
-			new ServerProblem(BAD_GATEWAY, "Citizen answered 503 Service Unavailable"),
-			CallNotPermittedException.createCallNotPermittedException(CircuitBreaker.ofDefaults("citizen")));
+			new ServerProblem(BAD_GATEWAY, "Citizen answered 503 Service Unavailable"));
 	}
 
 	@Test

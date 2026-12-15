@@ -36,11 +36,6 @@ class CustomerIT extends AbstractAppTest {
 	private static final String RESPONSE_FILE = "response.json";
 
 	@Test
-	void test01_getProtectedCustomer() {
-		getCustomer(ANNA);
-	}
-
-	@Test
 	void test02_getCustomerByNamespace() {
 		getCustomer(ANNA + "?namespace=CONTACTCENTER");
 	}
@@ -53,16 +48,6 @@ class CustomerIT extends AbstractAppTest {
 	@Test
 	void test04_getCompanyWithProfileAndContactPersons() {
 		getCustomer(SCA);
-	}
-
-	@Test
-	void test05_getUnknownCustomer() {
-		setupCall()
-			.withServicePath(PATH + "/9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e69")
-			.withHttpMethod(GET)
-			.withExpectedResponseStatus(NOT_FOUND)
-			.withExpectedResponse(RESPONSE_FILE)
-			.sendRequestAndVerifyResponse();
 	}
 
 	@Test

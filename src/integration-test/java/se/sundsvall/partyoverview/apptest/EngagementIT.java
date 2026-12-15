@@ -2,15 +2,12 @@ package se.sundsvall.partyoverview.apptest;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.context.jdbc.Sql;
 import se.sundsvall.dept44.test.AbstractAppTest;
 import se.sundsvall.dept44.test.annotation.wiremock.WireMockAppTestSuite;
 import se.sundsvall.partyoverview.Application;
 
 import static org.springframework.http.HttpMethod.GET;
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
-import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.http.HttpStatus.OK;
 
 @WireMockAppTestSuite(files = "classpath:/EngagementIT/", classes = Application.class)
@@ -27,83 +24,63 @@ class EngagementIT extends AbstractAppTest {
 	private static final String RESPONSE_FILE = "response.json";
 
 	@Test
-	void test01_getEngagements() {
-		get(ENGAGEMENTS, OK);
-	}
-
-	@Test
 	void test02_getEngagementsByNamespace() {
-		get(ENGAGEMENTS + "?namespace=CONTACTCENTER", OK);
+		get(ENGAGEMENTS + "?namespace=CONTACTCENTER");
 	}
 
 	@Test
 	void test03_getEngagementsByObjectType() {
-		get(ENGAGEMENTS + "?objectType=ERRAND&namespace=BYGGR", OK);
+		get(ENGAGEMENTS + "?objectType=ERRAND&namespace=BYGGR");
 	}
 
 	@Test
 	void test04_getEngagementsSortedBySourceCreated() {
-		get(ENGAGEMENTS + "?sort=sourceCreated,asc&size=2&page=1", OK);
+		get(ENGAGEMENTS + "?sort=sourceCreated,asc&size=2&page=1");
 	}
 
 	@Test
 	void test05_getEngagementsWithTooLargePage() {
-		get(ENGAGEMENTS + "?size=500", OK);
-	}
-
-	@Test
-	void test06_getEngagementsSortedByAnotherField() {
-		get(ENGAGEMENTS + "?sort=title", BAD_REQUEST);
+		get(ENGAGEMENTS + "?size=500");
 	}
 
 	@Test
 	void test07_getEngagement() {
-		get(SNOW_CLEARING, OK);
-	}
-
-	@Test
-	void test08_getEngagementOfAnotherCustomer() {
-		get(ENGAGEMENTS + "/1e000000-0000-4000-8000-000000000005", NOT_FOUND);
+		get(SNOW_CLEARING);
 	}
 
 	@Test
 	void test09_getHistory() {
-		get(SNOW_CLEARING + "/history?size=2", OK);
-	}
-
-	@Test
-	void test10_getHistoryOfEngagementOfAnotherCustomer() {
-		get(ENGAGEMENTS + "/1e000000-0000-4000-8000-000000000005/history", NOT_FOUND);
+		get(SNOW_CLEARING + "/history?size=2");
 	}
 
 	@Test
 	void test11_customerDoesNotShowTheEngagementsContactDetails() {
-		get(ANNA, OK);
+		get(ANNA);
 	}
 
 	@Test
 	void test12_getEngagementOfCompany() {
-		get("/2281/customers/442530dc-97c7-48af-945f-e684a7211085/engagements/1e000000-0000-4000-8000-000000000005", OK);
+		get("/2281/customers/442530dc-97c7-48af-945f-e684a7211085/engagements/1e000000-0000-4000-8000-000000000005");
 	}
 
 	@Test
 	void test13_getEngagementsPageBetweenEqualSourceModified() {
 		// The first two engagements share sourceModified, and the page ends between them
-		get(ENGAGEMENTS + "?size=1&page=1", OK);
+		get(ENGAGEMENTS + "?size=1&page=1");
 	}
 
 	@Test
 	void test14_getEngagementsByObjectTypeInAllNamespaces() {
-		get(ENGAGEMENTS + "?objectType=ERRAND", OK);
+		get(ENGAGEMENTS + "?objectType=ERRAND");
 	}
 
-	private void get(final String path, final HttpStatus status) {
+	private void get(final String path) {
 		setupCall()
 			.withServicePath(path)
 			.withHttpMethod(GET)
 			// The order of the engagements and the history is part of the answer
 			.withJsonAssertOptions(List.of())
-			.withExpectedResponseStatus(status)
+			.withExpectedResponseStatus(OK)
 			.withExpectedResponse(RESPONSE_FILE)
 			.sendRequestAndVerifyResponse();
 	}

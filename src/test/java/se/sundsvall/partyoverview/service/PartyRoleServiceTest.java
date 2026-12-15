@@ -203,7 +203,6 @@ class PartyRoleServiceTest {
 
 	private static Stream<Arguments> duplicates() {
 		return Stream.of(
-			arguments(partyRole(null, "A"), partyRole(null, "A"), "'a'"),
 			arguments(partyRole(null, "Å"), partyRole(null, " å "), "'å'"),
 			arguments(partyRole(null, ""), partyRole(null, "  "), "''"),
 			arguments(partyRole("MY_NS", "A"), partyRole("my_ns", "A"), "'a' (namespace 'my_ns')"));

@@ -95,11 +95,7 @@ final class CitizenMapper {
 				.withPostalCode(trimToNull(address.getPostalCode()))
 				.withCity(trimToNull(address.getCity()))
 				.withCountry(trimToNull(address.getCountry())))
-			.filter(CitizenMapper::hasAnyField)
+			.filter(AddressEmbeddable::hasAnyField)
 			.findFirst();
-	}
-
-	private static boolean hasAnyField(final AddressEmbeddable address) {
-		return Stream.of(address.getCareOf(), address.getStreet(), address.getPostalCode(), address.getCity(), address.getCountry()).anyMatch(Objects::nonNull);
 	}
 }

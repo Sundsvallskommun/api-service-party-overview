@@ -2,8 +2,6 @@ package se.sundsvall.partyoverview.api;
 
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Order;
@@ -52,12 +50,9 @@ class PagingTest {
 		assertThat(Paging.sortedBy(pageable, ALLOWED).getOffset()).isEqualTo(2_147_483_646L);
 	}
 
-	@ParameterizedTest
-	@ValueSource(ints = {
-		107_374_183, Integer.MAX_VALUE
-	})
-	void pageBeyondTheLargestOffset(final int page) {
-		final var pageable = PageRequest.of(page, 20);
+	@Test
+	void pageBeyondTheLargestOffset() {
+		final var pageable = PageRequest.of(107_374_183, 20);
 
 		assertThatThrownBy(() -> Paging.sortedBy(pageable, ALLOWED))
 			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> {

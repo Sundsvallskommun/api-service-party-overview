@@ -88,7 +88,6 @@ abstract class AbstractMessageFlowTest {
 				.forEach(partyId -> answer.put(partyId, new Citizen(partyId, citizenLevels.get(partyId), null, null, null, List.of())));
 			return answer;
 		}));
-		lenient().when(citizenIntegration.getCitizen(anyString(), anyString())).thenAnswer(recorded(invocation -> Optional.empty()));
 		lenient().when(citizenIntegration.getPartyIds(anyString(), anyCollection())).thenAnswer(recorded(invocation -> {
 			final Collection<String> numbers = invocation.getArgument(1);
 			final var answer = new LinkedHashMap<String, String>();
@@ -201,6 +200,21 @@ abstract class AbstractMessageFlowTest {
 	List<String> history(final String partyId, final String source, final String objectId) {
 		return jdbcTemplate.queryForList("select h.description from engagement_history h where h.engagement_id = ? order by h.occurred", String.class,
 			engagement(partyId, source, objectId).get("id"));
+	}
+
+	/**
+	 * Inserts a contact person named Anna on the customer, whose protection is read from {@code registry_person} by the
+	 * partyId.
+	 */
+	void insertContact(final String customerId, final String source, final String partyId) {
+		insertContact(customerId, source, partyId, partyId);
+	}
+
+	void insertContact(final String customerId, final String source, final String partyId, final String registryPartyId) {
+		jdbcTemplate.update("""
+			insert into contact (id, customer_id, source, contact_type, party_id, registry_party_id, name, version, created)
+			values (uuid(), ?, ?, 'CONTACT_PERSON', ?, ?, 'Anna', 0, now(6))
+			""", customerId, source, partyId, registryPartyId);
 	}
 
 	/**

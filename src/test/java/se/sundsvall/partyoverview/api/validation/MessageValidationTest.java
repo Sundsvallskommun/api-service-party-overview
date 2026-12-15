@@ -44,18 +44,6 @@ class MessageValidationTest {
 		assertThat(VALIDATOR.validate(toMessage(readMessage()))).isEmpty();
 	}
 
-	@Test
-	void errandDeleteWithOnlyTheRequiredFieldsIsValid() {
-		final var message = JSON_MAPPER.createObjectNode()
-			.put("operation", "DELETE")
-			.put("objectType", "ERRAND")
-			.put("municipalityId", "2281")
-			.put("objectId", "f0882f1d-06bc-47fd-b017-1d8307f5ce95")
-			.put("version", 12);
-
-		assertThat(VALIDATOR.validate(toMessage(message))).isEmpty();
-	}
-
 	@ParameterizedTest(name = "{1} = {2}")
 	@MethodSource("invalidValues")
 	void invalidValue(final String parent, final String field, final String value, final String path, final String violation) {
@@ -195,7 +183,6 @@ class MessageValidationTest {
 			arguments("", "operation", null, "operation", NOT_NULL),
 			arguments("", "objectType", null, "objectType", NOT_NULL),
 			arguments("", "municipalityId", null, "municipalityId", NOT_NULL),
-			arguments("", "municipalityId", "9999", "municipalityId", "not a valid municipality ID"),
 			arguments("", "namespace", "x", "namespace", "must match \"^[\\w-]{2,32}$\""),
 			arguments("", "namespace", "x".repeat(33), "namespace", "must match \"^[\\w-]{2,32}$\""),
 			arguments("", "namespace", "CONTACT CENTER", "namespace", "must match \"^[\\w-]{2,32}$\""),

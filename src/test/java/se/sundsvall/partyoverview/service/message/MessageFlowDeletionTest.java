@@ -38,9 +38,9 @@ class MessageFlowDeletionTest extends AbstractMessageFlowTest {
 		final var p1 = customerId(P1);
 		final var p3 = insertCustomer(MUNICIPALITY_ID, P3, "PRIVATE", NONE, P3);
 		final var otherMunicipality = insertCustomer(OTHER_MUNICIPALITY_ID, P1, "PRIVATE", NONE, P1);
-		insertContact(p1, "REST");
-		insertContact(p3, "LEGAL_ENTITY");
-		insertContact(otherMunicipality, SOURCE);
+		insertContact(p1, "REST", P2);
+		insertContact(p3, "LEGAL_ENTITY", P2);
+		insertContact(otherMunicipality, SOURCE, P2);
 		assertThat(contacts(P1)).hasSize(4);
 		jdbcTemplate.update("delete from search_index_queue");
 
@@ -73,12 +73,5 @@ class MessageFlowDeletionTest extends AbstractMessageFlowTest {
 
 		handle(update(2, privateParty(P1, "APPLICANT"), privateParty(P2, "CONTACT")).withObjectId(OTHER_OBJECT_ID));
 		assertThat(contacts(P1)).extracting(row -> row.get("source") + ":" + row.get("party_id")).containsExactlyInAnyOrder("REST:" + P2, SOURCE + ":" + P2);
-	}
-
-	private void insertContact(final String customerId, final String source) {
-		jdbcTemplate.update("""
-			insert into contact (id, customer_id, source, contact_type, party_id, registry_party_id, name, version, created)
-			values (uuid(), ?, ?, 'CONTACT_PERSON', ?, ?, 'Anna', 0, now(6))
-			""", customerId, source, P2, P2);
 	}
 }

@@ -1,5 +1,0 @@
-{
-	"detail": "The list can only be sorted by sourceCreated, sourceModified",
-	"status": 400,
-	"title": "Bad Request"
-}

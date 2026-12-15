@@ -191,7 +191,7 @@ public class EnterpriseProfileService {
 	/**
 	 * @return the profile with every value fitted to its column
 	 */
-	static EnterpriseProfile normalize(final EnterpriseProfile profile) {
+	private static EnterpriseProfile normalize(final EnterpriseProfile profile) {
 		return new EnterpriseProfile(
 			fit(profile.legalFormCode(), 8),
 			fit(profile.legalFormName(), 255),

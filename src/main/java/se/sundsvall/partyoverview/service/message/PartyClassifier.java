@@ -10,12 +10,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.ObjectUtils;
-import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.RoleClassification;
 import se.sundsvall.partyoverview.service.model.PartyChange;
 
 import static java.util.Comparator.naturalOrder;
-import static se.sundsvall.partyoverview.integration.db.model.ObjectType.CUSTOMER;
 import static se.sundsvall.partyoverview.integration.db.model.RoleClassification.CONTACT_PERSON;
 import static se.sundsvall.partyoverview.integration.db.model.RoleClassification.IGNORED;
 
@@ -31,18 +29,15 @@ import static se.sundsvall.partyoverview.integration.db.model.RoleClassification
  * <li>A role is {@code CONTACT_PERSON}: a contact person in the object, when the object has a customer.</li>
  * <li>Otherwise the party is ignored.</li>
  * </ol>
- * In a {@code CUSTOMER} message, the party is the customer whatever its roles.
  */
 final class PartyClassifier {
 
 	private static final String EMPTY_ROLE = "";
 
-	private final ObjectType objectType;
 	private final String namespace;
 	private final RoleClassifications roleClassifications;
 
-	PartyClassifier(final ObjectType objectType, final String namespace, final RoleClassifications roleClassifications) {
-		this.objectType = objectType;
+	PartyClassifier(final String namespace, final RoleClassifications roleClassifications) {
 		this.namespace = namespace;
 		this.roleClassifications = roleClassifications;
 	}
@@ -54,9 +49,6 @@ final class PartyClassifier {
 	 * @return       the classification of the roles
 	 */
 	RoleSummary summarize(final List<String> roles) {
-		if (objectType == CUSTOMER) {
-			return new RoleSummary(true, null, List.of(), false);
-		}
 		var customer = false;
 		String contactRole = null;
 		final var missingRoles = new ArrayList<String>();
@@ -82,7 +74,7 @@ final class PartyClassifier {
 	 * The roles that the source has not classified, in the order they occur, each once regardless of case.
 	 *
 	 * @param  parties the object's parties
-	 * @return         the missing roles, empty for a {@code CUSTOMER} message, whose roles are not used
+	 * @return         the missing roles
 	 */
 	List<String> missingRoles(final Collection<PartyChange> parties) {
 		final var missing = new LinkedHashMap<String, String>();

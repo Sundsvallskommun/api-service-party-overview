@@ -40,6 +40,9 @@ import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil
 @Component
 public class LegalEntityIntegration {
 
+	/** The integration's name in log lines and problems. */
+	public static final String NAME = "LegalEntity";
+
 	private static final Pattern UUID_FORMAT = Pattern.compile("\\p{XDigit}{8}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{12}");
 
 	private final LegalEntityClient client;

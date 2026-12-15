@@ -32,6 +32,7 @@ import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.AddressType;
 import se.sundsvall.partyoverview.integration.db.model.ChannelEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ContactEntity;
+import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAssertedProtectionEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
@@ -59,7 +60,6 @@ import static se.sundsvall.partyoverview.integration.db.model.AddressType.CITIZE
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.INVOICE_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.POSTAL_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.VISITING_ADDRESS;
-import static se.sundsvall.partyoverview.integration.db.model.ContactSource.LEGAL_ENTITY;
 import static se.sundsvall.partyoverview.integration.db.model.ContactSource.REST;
 import static se.sundsvall.partyoverview.integration.db.model.ContactType.CONTACT_PERSON;
 import static se.sundsvall.partyoverview.integration.db.model.ContactType.CUSTOMER;
@@ -117,7 +117,6 @@ import static se.sundsvall.partyoverview.service.message.VersionDecision.STALE;
 class MessageWriter {
 
 	private static final Logger LOG = LoggerFactory.getLogger(MessageWriter.class);
-	private static final List<String> KEPT_CONTACT_SOURCES = List.of(LEGAL_ENTITY, REST);
 	private static final List<AddressType> CONTACT_ADDRESS_TYPES = List.of(POSTAL_ADDRESS, VISITING_ADDRESS, INVOICE_ADDRESS);
 	private static final Comparator<LockKey> LOCK_ORDER = comparing(LockKey::partyId).thenComparing(LockKey::municipalityId);
 
@@ -510,7 +509,7 @@ class MessageWriter {
 	 * @return a copy of the first postal address, or else the first visiting address, or else the first invoice address,
 	 *         or null when the party has none of them
 	 */
-	static AddressEmbeddable contactAddress(final List<AddressEmbeddable> addresses) {
+	private static AddressEmbeddable contactAddress(final List<AddressEmbeddable> addresses) {
 		return CONTACT_ADDRESS_TYPES.stream()
 			.flatMap(type -> addresses.stream().filter(address -> address.getAddressType() == type).limit(1))
 			.findFirst()
@@ -548,7 +547,7 @@ class MessageWriter {
 	private void writePersons(final WriteState write) {
 		final var partyIds = new TreeSet<>(write.contactRegistryPartyIds);
 		partyIds.addAll(write.prepared.registryAnswers().keySet());
-		write.createdCustomers.forEach((customerId, customerParty) -> {
+		write.createdCustomers.values().forEach(customerParty -> {
 			final var customer = write.customersByPartyId.get(customerParty.party().partyId());
 			if (customer.getRegistryPartyId() != null) {
 				partyIds.add(customer.getRegistryPartyId());
@@ -562,7 +561,7 @@ class MessageWriter {
 	}
 
 	private void writeProfiles(final WriteState write) {
-		write.createdCustomers.forEach((customerId, customerParty) -> profileOf(customerParty)
+		write.createdCustomers.values().forEach(customerParty -> profileOf(customerParty)
 			.ifPresent(profile -> enterpriseProfileService.write(write.customersByPartyId.get(customerParty.party().partyId()), profile)));
 	}
 
@@ -615,7 +614,7 @@ class MessageWriter {
 		final var change = write.change;
 		final var customerIds = deletable.stream().map(CustomerEntity::getId).toList();
 		final var partyIds = deletable.stream().map(CustomerEntity::getPartyId).toList();
-		removeContactRows(write, contactRepository.findRowsOfPersons(partyIds, change.municipalityId(), KEPT_CONTACT_SOURCES, customerIds, change.objectType(),
+		removeContactRows(write, contactRepository.findRowsOfPersons(partyIds, change.municipalityId(), ContactSource.ALL, customerIds, change.objectType(),
 			change.objectId(), change.source()));
 	}
 

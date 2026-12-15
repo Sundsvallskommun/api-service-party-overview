@@ -18,8 +18,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.POSTAL_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.VISITING_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.ChannelType.EMAIL;
-import static se.sundsvall.partyoverview.integration.db.model.ObjectType.CUSTOMER;
-import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ERRAND;
 import static se.sundsvall.partyoverview.integration.db.model.PartyType.PRIVATE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.PROTECTED_REGISTRATION;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
@@ -40,7 +38,7 @@ class PartyClassifierTest {
 		row("my_ns", "OBSERVER", RoleClassification.CUSTOMER),
 		row("OTHER_NS", "WITNESS", CONTACT_PERSON)));
 
-	private final PartyClassifier classifier = new PartyClassifier(ERRAND, "My_Ns", ROLES);
+	private final PartyClassifier classifier = new PartyClassifier("My_Ns", ROLES);
 
 	/**
 	 * One case per row of the classification table, and the rules for looking roles up. The party is classified next to
@@ -55,7 +53,6 @@ class PartyClassifierTest {
 			arguments("a missing role and a contact role may keep an engagement", List.of("UNKNOWN_ROLE", "CONTACT"), PARTY_ID, false, "CONTACT", true),
 			arguments("a missing role without partyId keeps nothing", List.of("UNKNOWN_ROLE"), null, false, null, false),
 			arguments("no roles is the empty role, which is missing", List.of(), PARTY_ID, false, null, true),
-			arguments("a blank role is the empty role", List.of(""), PARTY_ID, false, null, true),
 			arguments("an unclassified row counts as missing", List.of("PENDING"), PARTY_ID, false, null, true),
 			arguments("a contact role makes a contact person", List.of("Contact"), PARTY_ID, false, "Contact", false),
 			arguments("a contact person needs no id", List.of("CONTACT"), null, false, "CONTACT", false),
@@ -88,7 +85,7 @@ class PartyClassifierTest {
 
 	@Test
 	void aPartyWithoutRolesIsClassifiedByTheEmptyRole() {
-		final var emptyRoleClassifier = new PartyClassifier(ERRAND, null, RoleClassifications.of(List.of(row(null, "", RoleClassification.CUSTOMER))));
+		final var emptyRoleClassifier = new PartyClassifier(null, RoleClassifications.of(List.of(row(null, "", RoleClassification.CUSTOMER))));
 
 		assertThat(emptyRoleClassifier.classify(List.of(party(PARTY_ID, List.of())))).satisfies(classified -> {
 			assertThat(classified.customers()).hasSize(1);
@@ -99,12 +96,12 @@ class PartyClassifierTest {
 
 	@Test
 	void ignoredRolesAloneAreIgnoredWithoutAnythingMissing() {
-		final var summary = new PartyClassifier(ERRAND, null, ROLES).summarize(List.of("OBSERVER", "Observer"));
+		final var summary = new PartyClassifier(null, ROLES).summarize(List.of("OBSERVER", "Observer"));
 
 		assertThat(summary.ignoredOnly()).isTrue();
 		assertThat(summary.customer()).isFalse();
 		assertThat(summary.missingRoles()).isEmpty();
-		assertThat(new PartyClassifier(ERRAND, null, ROLES).classify(List.of(party(PARTY_ID, List.of("OBSERVER"))))).satisfies(classified -> {
+		assertThat(new PartyClassifier(null, ROLES).classify(List.of(party(PARTY_ID, List.of("OBSERVER"))))).satisfies(classified -> {
 			assertThat(classified.customers()).isEmpty();
 			assertThat(classified.contactPersons()).isEmpty();
 			assertThat(classified.retainablePartyIds()).isEmpty();
@@ -121,14 +118,6 @@ class PartyClassifierTest {
 	@Test
 	void theFirstContactRoleIsKept() {
 		assertThat(classifier.summarize(List.of("Contact", "REFEREE")).contactRole()).isEqualTo("Contact");
-	}
-
-	@Test
-	void aPartyInACustomerMessageIsAlwaysTheCustomer() {
-		final var customerClassifier = new PartyClassifier(CUSTOMER, null, RoleClassifications.of(List.of()));
-
-		assertThat(customerClassifier.classify(List.of(party(PARTY_ID, List.of("CONTACT", "UNKNOWN_ROLE")))).customers()).hasSize(1);
-		assertThat(customerClassifier.missingRoles(List.of(party(PARTY_ID, List.of("UNKNOWN_ROLE"))))).isEmpty();
 	}
 
 	@Test

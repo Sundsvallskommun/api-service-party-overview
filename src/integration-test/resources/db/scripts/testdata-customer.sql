@@ -1,21 +1,19 @@
 -- Customers in 2281 for the read API. The persons are fictional. SCA's profile, workplaces and SNI codes are LegalEntity's
 -- answer in src/test/resources/legalentity/sca-forest-products.json, stored as EnterpriseProfileService stores it.
 
--- A protected private customer, its owner of a sole trader, the sole trader, SCA, a company without a profile and another private customer
+-- A protected private customer, the owner of a sole trader, the sole trader, SCA and a company without a profile
 insert into customer (id, municipality_id, party_id, party_type, name, protection_level, registry_party_id, registry_party_unknown, created)
 values ('c0000000-0000-4000-8000-000000000001', '2281', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e61', 'PRIVATE', 'Anna Andersson', 'SECRECY_MARKING', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e61', false, '2026-01-01 12:00:00'),
        ('c0000000-0000-4000-8000-000000000002', '2281', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e67', 'PRIVATE', 'Test Testsson', 'NONE', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e67', false, '2026-01-01 12:00:00'),
        ('c0000000-0000-4000-8000-000000000003', '2281', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e66', 'ENTERPRISE', 'Testssons Snickeri', 'NONE', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e67', false, '2026-01-01 12:00:00'),
        ('c0000000-0000-4000-8000-000000000004', '2281', '442530dc-97c7-48af-945f-e684a7211085', 'ENTERPRISE', 'SCA Forest Products Aktiebolag', 'UNKNOWN', null, true, '2026-01-01 12:00:00'),
-       ('c0000000-0000-4000-8000-000000000005', '2281', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e65', 'ENTERPRISE', 'Bolaget Utan Profil AB', 'NONE', null, false, '2026-01-01 12:00:00'),
-       ('c0000000-0000-4000-8000-000000000006', '2281', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e68', 'PRIVATE', 'Bertil Bengtsson', 'NONE', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e68', false, '2026-01-01 12:00:00');
+       ('c0000000-0000-4000-8000-000000000005', '2281', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e65', 'ENTERPRISE', 'Bolaget Utan Profil AB', 'NONE', null, false, '2026-01-01 12:00:00');
 
 insert into registry_person (id, party_id, municipality_id, protection, classified, protected_nr, checked, created)
 values ('b0000000-0000-4000-8000-000000000001', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e61', '2281', 'SECRECY_MARKING', 'J', null, '2026-12-01 01:00:00', '2026-01-01 12:00:00'),
        ('b0000000-0000-4000-8000-000000000002', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e62', '2281', 'PROTECTED_REGISTRATION', null, 'J', '2026-12-01 01:00:00', '2026-01-01 12:00:00'),
        ('b0000000-0000-4000-8000-000000000003', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e63', '2281', 'NONE', null, null, '2026-12-01 01:00:00', '2026-01-01 12:00:00'),
-       ('b0000000-0000-4000-8000-000000000004', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e67', '2281', 'NONE', null, null, '2026-12-01 01:00:00', '2026-01-01 12:00:00'),
-       ('b0000000-0000-4000-8000-000000000005', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e68', '2281', 'NONE', null, null, '2026-12-01 01:00:00', '2026-01-01 12:00:00');
+       ('b0000000-0000-4000-8000-000000000004', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e67', '2281', 'NONE', null, null, '2026-12-01 01:00:00', '2026-01-01 12:00:00');
 
 -- Anna's addresses, out of order, with her one address from Citizen
 insert into customer_address (id, customer_id, address_type, care_of, street, postal_code, city, country, created)

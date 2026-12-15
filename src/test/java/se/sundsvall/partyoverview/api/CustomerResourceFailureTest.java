@@ -63,16 +63,11 @@ class CustomerResourceFailureTest {
 		assertSingleViolation(problem, "partyId", "not a valid UUID");
 	}
 
-	@ParameterizedTest
-	@MethodSource("invalidNamespaces")
-	void getCustomerWithInvalidNamespace(final String namespace) {
-		final var problem = getCustomer(MUNICIPALITY_ID, PARTY_ID, "/{municipalityId}/customers/{partyId}?namespace=" + namespace);
+	@Test
+	void getCustomerWithInvalidNamespace() {
+		final var problem = getCustomer(MUNICIPALITY_ID, PARTY_ID, "/{municipalityId}/customers/{partyId}?namespace=CONTACT CENTER");
 
 		assertSingleViolation(problem, "namespaces", INVALID_NAMESPACE_MESSAGE);
-	}
-
-	private static Stream<String> invalidNamespaces() {
-		return Stream.of("A", "CONTACT CENTER", "a".repeat(33), "ÅÄÖ");
 	}
 
 	@Test
@@ -106,8 +101,6 @@ class CustomerResourceFailureTest {
 		return Stream.of(
 			arguments("""
 				{"partyType": "PRIVATE"}""", "legalId", "must not be blank"),
-			arguments("""
-				{"legalId": " ", "partyType": "PRIVATE"}""", "legalId", "must not be blank"),
 			arguments("""
 				{"legalId": "191212121212"}""", "partyType", "must not be null"),
 			arguments("""

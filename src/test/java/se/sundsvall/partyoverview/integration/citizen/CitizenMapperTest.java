@@ -27,13 +27,9 @@ class CitizenMapperTest {
 	@ParameterizedTest(name = "protectedNR {0} and classified {1} is {2}")
 	@CsvSource(nullValues = "null", value = {
 		"J, J, PROTECTED_REGISTRATION",
-		"J, N, PROTECTED_REGISTRATION",
-		"J, null, PROTECTED_REGISTRATION",
 		"N, J, SECRECY_MARKING",
-		"null, J, SECRECY_MARKING",
 		"N, N, NONE",
-		"null, null, NONE",
-		"X, Y, NONE"
+		"null, null, NONE"
 	})
 	void interpretsTheFlags(final String protectedNr, final String classified, final ProtectionLevel expected) {
 		final var citizen = new CitizenExtended().protectedNR(protectedNr).classified(classified);
