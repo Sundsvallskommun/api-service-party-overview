@@ -215,9 +215,10 @@ resilience4j:
   ([beslut 96]). Spring Boot Admin notifierar till Slack när tjänsten går från `UP` till `RESTRICTED`, och igen om något
   annat, t.ex. ett dead letter ([§12.1]), gör den `DOWN`. Går raderna inte att läsa är indikatorn `DOWN`.
 - Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
-- Rollerna läses med `GET /{municipalityId}/party-roles` och klassas med `PUT`, som ersätter källans rader, också de
-  med `UNCLASSIFIED` ([§6.1]). Objekten med rollen räknas om vid nästa ändring i källan eller vid en grundladdning, men
-  aktiviteterna från tiden innan kommer inte tillbaka ([§13.3]). README beskriver det.
+- Rollerna läses med `GET /{municipalityId}/party-roles`, eller för en källa med
+  `GET /{municipalityId}/party-roles/{source}`, och klassas med `PUT` på källans URI, som ersätter källans rader, också
+  de med `UNCLASSIFIED` ([§6.1]). Objekten med rollen räknas om vid nästa ändring i källan eller vid en grundladdning,
+  men aktiviteterna från tiden innan kommer inte tillbaka ([§13.3]). README beskriver det.
 - Innan en källa tas bort ur `integration.sources` stoppas dess publicering, och dess kö ska vara tom. När källan är
   borttagen töms rollerna med ett `PUT` med en tom lista, i varje kommun där källan har roller. En tom lista godtas för
   en källa som inte finns i konfigurationen, eftersom den bara kan radera ([beslut 95]).

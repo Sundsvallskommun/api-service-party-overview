@@ -22,6 +22,7 @@ import se.sundsvall.partyoverview.integration.rabbitmq.SourceProperties;
 import static java.time.OffsetDateTime.now;
 import static java.time.temporal.ChronoUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
@@ -87,6 +88,25 @@ class PartyRoleServiceDatabaseTest {
 		service.replacePartyRoles(MUNICIPALITY_ID, CASE_DATA, List.of(), "joe01doe");
 
 		assertThat(findAll()).extracting(PartyRoleEntity::getSource).containsExactly(SUPPORT_MANAGEMENT);
+	}
+
+	@Test
+	void getPartyRolesOfSourceInTheOrderOfTheUniqueKey() {
+		partyRoleRepository.saveAndFlush(partyRole(CASE_DATA, "b_role", CUSTOMER).withNamespace("NS_B"));
+		partyRoleRepository.saveAndFlush(partyRole(CASE_DATA, "A_ROLE", CUSTOMER).withNamespace("ns_b"));
+		partyRoleRepository.saveAndFlush(partyRole(CASE_DATA, "Z_ROLE", IGNORED).withNamespace("NS_A"));
+		partyRoleRepository.saveAndFlush(partyRole(CASE_DATA, "Y_ROLE", UNCLASSIFIED));
+		partyRoleRepository.saveAndFlush(partyRole(CASE_DATA, "", IGNORED));
+		partyRoleRepository.saveAndFlush(partyRole(SUPPORT_MANAGEMENT, "APPLICANT", CUSTOMER));
+
+		assertThat(service.getPartyRoles(MUNICIPALITY_ID, CASE_DATA))
+			.extracting(PartyRole::getNamespace, PartyRole::getRole)
+			.containsExactly(
+				tuple(null, ""),
+				tuple(null, "Y_ROLE"),
+				tuple("NS_A", "Z_ROLE"),
+				tuple("ns_b", "A_ROLE"),
+				tuple("NS_B", "b_role"));
 	}
 
 	private List<PartyRoleEntity> findAll() {

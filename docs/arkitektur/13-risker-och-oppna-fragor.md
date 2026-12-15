@@ -39,8 +39,8 @@ Del av [arkitekturen för party-overview](README.md).
 
 - OpenSearch-containern har inte samma drift och backup som ett riktigt kluster.
 
-  **Hantering:** Indexet byggs alltid om från databasen med `POST /search/reindex`, så att förlora det kostar bara en
-  reindexering.
+  **Hantering:** Indexet byggs alltid om från databasen med `POST /search/reindex-jobs`, så att förlora det kostar
+  bara en reindexering.
 
 - Stora företagskunder ger stora sökdokument, eftersom alla engagemangsreferenser indexeras. Det tar tid att bygga om
   dem.
@@ -122,7 +122,8 @@ Del av [arkitekturen för party-overview](README.md).
 
 - En reindexering som avbryts, t.ex. av en omstart, lämnar ett halvbyggt index.
 
-  **Hantering:** Låset släpps inom fem minuter ([§6.2]). README beskriver att reindexeringen då körs igen.
+  **Hantering:** Låset släpps inom fem minuter, och jobbet visas då med `INTERRUPTED` ([§6.2]). README beskriver att
+  reindexeringen då körs igen.
 
 - Varje namespace ger upp till sex fält i sökindexet (`contacts_ns_`, `engagements_ns_`, `notes_ns_`, `labels_ns_`,
   `phones_ns_` och `references_ns_`). OpenSearch tillåter förvalt 1 000 fält per index, och namespacet för
@@ -417,6 +418,14 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** Godtas, som för party-overviews anrop till LegalEntity ([beslut 32]). byggr-integrator undantar
   anropen från sin egen payload-logg och kastar om IO-fel utan URL ([§11.7]).
 
+- `Location` i svaren 201, 202 och 303 är en sökväg i tjänsten, t.ex. `/2281/labels/{id}`. Bakom WSO2 har den
+  externa URL:en ett prefix för API:t, så en klient som följer `Location` kan hamna fel. En klient som följer 303
+  efter `POST /labels` gör det automatiskt ([beslut 99]).
+
+  **Hantering:** Det provas genom gatewayen i testmiljön innan etiketterna tas i bruk ([§14]). Skriver WSO2 inte om
+  `Location`, byggs den från `X-Forwarded-Prefix` med Spring Boots `server.forward-headers-strategy`, om WSO2 skickar
+  headern, och annars från en konfigurerad bas-URL.
+
 - En ny eller ändrad roll eller ärendetyp i ByggR märks bara i loggen ([beslut 83]). Byter ByggR t.ex. ut `SOK`
   försvinner de sökande från varje ändrat ärende utan larm, och party-overview tar bort deras engagemang.
 
@@ -426,6 +435,8 @@ Del av [arkitekturen för party-overview](README.md).
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
 [§6.2]: 06-rest-api.md#62-kundsökning-opensearch
+[§14]: 14-uppgifter.md
+[beslut 99]: 00-beslutslogg.md#beslut-99-api-designen-följer-rest-på-nivå-2
 [§7.2]: 07-integrationer.md#72-citizen-och-legalentity
 [§8.2]: 08-teknisk-logg.md#82-radering-av-den-tekniska-loggen
 [§11.1]: 11-publicerare.md#111-gemensamt-för-alla-publicerare

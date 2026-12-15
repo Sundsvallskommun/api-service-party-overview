@@ -26,6 +26,16 @@ public interface PartyRoleRepository extends JpaRepository<PartyRoleEntity, Stri
 	List<PartyRoleEntity> findByMunicipalityIdAndSource(String municipalityId, String source);
 
 	/**
+	 * Reads the source's roles in the order of the unique key: by namespace with the roles without namespace first, and
+	 * then by role regardless of case.
+	 *
+	 * @param  municipalityId the municipality
+	 * @param  source         the source
+	 * @return                the source's roles in the municipality, also the unclassified ones
+	 */
+	List<PartyRoleEntity> findByMunicipalityIdAndSourceOrderByNamespaceKeyAscRoleKeyAsc(String municipalityId, String source);
+
+	/**
 	 * Tells whether the source has a row for a role in a namespace, with any classification. Neither the namespace nor
 	 * the role is compared with regard to case, as in the unique key: the database lowers them with the same function as
 	 * the generated key columns.

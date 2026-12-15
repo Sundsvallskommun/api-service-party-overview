@@ -58,9 +58,10 @@ erDiagram
     }
 ```
 
-`source_object`, `technical_log`, `party_role`, `registry_person`, `contact_setting`, `search_index_queue` och
-`shedlock` står fristående, utan FK. Kunder och kontaktrader slås upp i `registry_person` med `registry_party_id`, utan
-FK ([beslut 90]). `sni_classification` har bara en FK till sig själv, och arbetsställenas SNI-koder
+`source_object`, `technical_log`, `party_role`, `registry_person`, `contact_setting`, `search_index_queue`,
+`search_reindex_job` och `shedlock` står fristående, utan FK. Kunder och kontaktrader slås upp i `registry_person`
+med `registry_party_id`, utan FK ([beslut 90]). `sni_classification` har bara en FK till sig själv, och
+arbetsställenas SNI-koder
 slås upp i den med koden, utan FK ([beslut 72]). `label` hör inte till någon kund, och `customer_label` har en FK till
 både kunden och etiketten ([beslut 73]).
 
@@ -100,9 +101,9 @@ både kunden och etiketten ([beslut 73]).
   kanaltabellerna och `note_participant`, vars rader raderas med sin förälder, och `shedlock` och Flyways
   `flyway_schema_history`. `created` är not null.
   - Tabellerna vars rader ändras har också `modified`: `customer`, `customer_asserted_protection`, `enterprise_profile`,
-    `sni_classification`, `engagement`, `contact`, `registry_person`, `contact_setting`, `note` och `source_object`.
-    `modified` är null tills raden ändras första gången. Övriga tabellers rader skrivs en gång, eller ersätts som
-    helhet, och har bara `created`.
+    `sni_classification`, `engagement`, `contact`, `registry_person`, `contact_setting`, `note`, `source_object` och
+    `search_reindex_job`. `modified` är null tills raden ändras första gången. Övriga tabellers rader skrivs en
+    gång, eller ersätts som helhet, och har bara `created`.
   - De sätts i `@PrePersist`/`@PreUpdate` och trunkeras till millisekunder.
   - Native satser och bulk-uppdateringar kör inte de metoderna. De sätter själva `created` när de skapar en rad och
     `modified` när de ändrar värden i en befintlig rad, med tiden från Java som parameter.
@@ -591,6 +592,20 @@ att en raderad kund finns kvar i kön tills den har tagits bort ur indexet.
 
 Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Relayn läser de prioriterade raderna och
 övriga rader med var sin fråga, med likhet på `prioritized`, så att indexet ger `created`-ordningen ([§6.2]).
+
+**`search_reindex_job`**: reindexeringsjobben ([§6.2]).
+
+|        Kolumn         |     Typ      |  Null  |                      Anmärkning                      |
+|-----------------------|--------------|--------|------------------------------------------------------|
+| `id`                  | varchar(36)  | nej    | PK                                                   |
+| `status`              | varchar(16)  | nej    | `RUNNING`, `COMPLETED`, `FAILED` eller `INTERRUPTED` |
+| `heartbeat`           | datetime(6)  | nej    | Skrivs en gång i minuten medan jobbet pågår          |
+| `finished`            | datetime(6)  | ja     | När jobbet avslutades                                |
+| `created_by`          | varchar(255) | nej    | Anroparen från `X-Sent-By`                           |
+| `created`, `modified` | datetime(6)  | nej/ja | `created` är när jobbet tog låset                    |
+
+Index: `idx_search_reindex_job_created (created)`, för listan med det senaste jobbet först och för raderingen av äldre
+jobb.
 
 **`shedlock`**: standardtabellen för dept44-starter-scheduler.
 

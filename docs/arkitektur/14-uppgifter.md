@@ -505,6 +505,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 
 - `CustomerResource` (GET och lookup) och `EngagementResource` med service och API-modeller, enligt [§5.1] och [§6.1].
 - Endpointen för ett företags arbetsställen ([§6.1]).
+- `GET /{municipalityId}/party-roles/{source}`, och mönstret för källnamn på partsrollernas sökväg ([§6.1],
+  [beslut 95]).
 
 **Acceptans:**
 
@@ -553,6 +555,12 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Frågorna använder indexen i [§4.3]. Det verifieras med `EXPLAIN` i ett repository-test för engagemangslistan, kundens
   kontaktfråga och engagemangens kontaktfråga. Kundens kontaktfråga läser bara rader utan `engagement_id`, också för en
   kund med tusentals engagemang, vilket syns i `rows`.
+- `GET /party-roles/{source}` ger källans roller i samma form som kroppen till `PUT`, sorterade på namespace med
+  rollerna utan namespace först och sedan på roll utan hänsyn till skiftläge. En konfigurerad källa utan roller ger en
+  tom lista. En källa som inte är konfigurerad ger 404, utom när en borttagen källa har lämnat roller, som då
+  returneras.
+- En källa i sökvägen som inte följer mönstret för källnamn, t.ex. `case_data`, ger 400 för både `GET` och `PUT`,
+  också med en tom lista, och inga roller raderas ([§6.1]).
 
 ## C8 — Noteringar
 
@@ -578,12 +586,14 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   ett värde som inte går att tolka, ger de 412, och ingenting ändras ([beslut 61]). `W/"3"` godtas som `"3"`, och en
   lista med flera ETags godtas om en av dem stämmer.
 - Samtidighetstest: två `PATCH` med samma version ger en lyckad ändring och en 412, aldrig 500.
-- `PATCH` med `subject: null` lämnar ämnet orört, och `subject: ""` tömmer det. `body: null` lämnar texten orörd, och
-  en tom `body` ger 400.
+- `PATCH` tar en JSON Merge Patch med `Content-Type: application/merge-patch+json`, och `application/json` ger 415
+  ([beslut 100]). Utan `subject` lämnas ämnet orört, och `subject: null` tömmer det. Utan `body` lämnas texten
+  orörd, och `body: null` eller en tom `body` ger 400. `namespace`, `id` och `version` i kroppen ignoreras.
 - `POST` med `participants[]` sparar deltagarna, och noteringen returneras med dem sorterade på `type` och sedan
   `value`. En deltagare som står två gånger sparas en gång, och `POST` utan `participants[]` ger en tom lista
   ([§6.1]). Deltagarna för en sida noteringar läses med en fråga, vilket syns i Hibernates statistik.
-- `PATCH` med en lista ersätter alla deltagare, också med en tom lista, och `participants: null` lämnar dem orörda. En
+- `PATCH` med en lista ersätter alla deltagare, också med en tom lista. `participants: null` tar bort dem alla, och
+  utan `participants` lämnas de orörda. En
   `PATCH` med bara deltagare ger en ny version, sätter `modified` och `modified_by` och skriver `UPDATED` till
   historiken.
 - En okänd `type`, `adaccount` med fel skiftläge, ett värde som är tomt eller längre än 255 tecken efter trimning, ett
@@ -630,7 +640,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 **Bygg:**
 
 - `DELETE /{municipalityId}/customers/{partyId}`.
-- `TechnicalLogResource`: `GET` per kund och `DELETE` med filtren `partyId` och `createdBefore` ([§8.2]).
+- `TechnicalLogResource`: `GET` och `DELETE` på kundens tekniska logg, och `DELETE` på kommunens logg med
+  `createdBefore` ([§6.1], [§8.2]).
 - `TechnicalLogRetentionScheduler`, som gallrar loggen efter `technical-log.retention` ([§8.2], [§12]).
 
 **Acceptans:**
@@ -647,12 +658,14 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `DELETE` på kund låser kundens rader i `source_object` för `CUSTOMER` före kunden ([§3.6]). Samtidighetstest: ett
   `CUSTOMER UPDATE` för samma kund tillämpas samtidigt, och båda lyckas.
 - En radering som faller på deadlock görs om med `DeadlockRetry` från C2.
-- Båda `DELETE`-anropen kräver `X-Sent-By`, och ett anrop utan den ger 400.
+- Alla tre `DELETE`-anropen kräver `X-Sent-By`, och ett anrop utan den ger 400.
 - Den tekniska loggen kan läsas efter raderingen, sorteras förvalt på `created,desc` och pagineras.
-- `DELETE` på den tekniska loggen utan något filter, eller med `createdBefore` i framtiden, ger 400. Med `partyId`, med
-  `createdBefore` och med båda raderas exakt de rader som matchar.
+- `DELETE` på kundens tekniska logg raderar partens rader, och med `createdBefore` bara de som är äldre. Det fungerar
+  också när kunden är raderad. `DELETE` på kommunens logg raderar rader som är äldre än `createdBefore` och ger 400
+  utan den. `createdBefore` i framtiden ger 400. Andra parters rader, nyare rader och rader i andra kommuner lämnas
+  orörda.
 - Varje radering av den tekniska loggen via REST ger en INFO-rad i applikationsloggen med anroparen, `createdBefore`,
-  om `partyId` angavs och antalet raderade rader. partyId:t finns inte i raden ([§8.2]).
+  om raderingen gällde en part och antalet raderade rader. partyId:t finns inte i raden ([§8.2]).
 - Raderingen görs i batchar med `LIMIT`, med en transaktion per batch. Det testas med fler rader än en batch.
 - Gallringen raderar rader vars `created` är äldre än lagringstiden och lämnar yngre rader orörda ([§8.2]).
   `technical-log.retention` binds som `Period`, förvalet är `P5Y`, och ett annat värde i konfigurationen gäller.
@@ -784,7 +797,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `SearchAnalysisConfigurer`, `CustomerDocumentBinder` och `@Indexed` på `CustomerEntity`.
 - `SearchSchemaInitializer`, `SearchAvailability` och `OpenSearchHealthIndicator`.
 - `SearchIndexRelay` med schemaläggning.
-- `POST /search/reindex`, med en egen `MassIndexingFailureHandler`.
+- `SearchIndexResource` med `POST` och `GET` på `/search/reindex-jobs` och `GET` på ett jobb, en egen
+  `MassIndexingFailureHandler`, och tabellen `search_reindex_job` i en ny Flyway-migrering ([§4.3], [§4.4]).
 - Testcontainern för OpenSearch, med `indices.query.bool.max_clause_count: 4096` som i T2.
 
 **Acceptans:**
@@ -824,13 +838,19 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   ett repository-test visar att relayns två frågor läser `idx_search_index_queue_prioritized_created` utan filesort.
 - En ny markering av en kund som redan står i kön lämnar `created` orörd, så att kunden behåller sin plats i kön
   ([§6.2]).
-- `POST /search/reindex` utan `X-Sent-By` ger 400.
-- Reindexeringen svarar 202, 409 om låset redan är taget och 503 om sökningen är avstängd. Den pausar relayn medan den
-  pågår, och låset förlängs med `KeepAliveLockProvider`.
+- `POST /search/reindex-jobs` utan `X-Sent-By` ger 400.
+- `POST /search/reindex-jobs` svarar 202 med jobbet och `Location` till det, 409 om låset redan är taget och 503 om
+  sökningen är avstängd. Reindexeringen pausar relayn medan den pågår, och låset förlängs med `KeepAliveLockProvider`.
+- Jobbet har `RUNNING` medan det pågår och `COMPLETED` när MassIndexer är klar, också när en kund inte kunde
+  indexeras. Ett fel som avbryter MassIndexer ger `FAILED`. `createdBy` är anroparen från `X-Sent-By`.
+- Ett jobb med `RUNNING` vars `heartbeat` är äldre än `search.reindex.lock-at-most-for` returneras med `INTERRUPTED`,
+  och nästa jobb sparar `INTERRUPTED` på det. Det testas i ett databastest med ett jobb vars `heartbeat` är gammal.
+- När ett jobb startar raderas de avslutade jobben utom de tio senaste. `GET /search/reindex-jobs` ger jobben med det
+  senaste först, `GET` på ett jobb ger det, och ett okänt id ger 404. Jobben går att läsa när sökningen är avstängd.
 - Reindexeringen tar bort köns rader som lades till före starten, även de med `attempts ≥ 5`, och
   `OpenSearchHealthIndicator` blir `UP` igen. En kund vars dokument inte går att bygga hamnar i kön igen med
   `attempts = 5`, och indikatorn blir `DOWN`.
-- När OpenSearch-containern har startats om utan sitt index bygger `POST /search/reindex` upp det igen.
+- När OpenSearch-containern har startats om utan sitt index bygger `POST /search/reindex-jobs` upp det igen.
 - Sökningen är avstängd som standard. Tjänsten startar och fungerar utan OpenSearch, både med sökningen avstängd och med
   den påslagen när OpenSearch inte går att nå ([§6.2]).
 
@@ -1299,8 +1319,12 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `POST` utan `name`, med `name` över 255 tecken, `role` över 64 tecken, fler än 10 kanaler, en kanal med okänd typ,
   en kanal utan värde eller med ett värde över 255 tecken, ett adressfält över sin längd (`postalCode` 16, övriga 255),
   ett ogiltigt `partyId` eller ett `legalId` med fel format ger 400. `partyId` eller `legalId` utan `partyType`, eller
-  båda samtidigt, ger 400. `PATCH` validerar de fält som finns i kroppen på samma sätt, och ett tomt `name` ger 400.
-  `role: ""` tömmer rollen, och `address: {}` tar bort adressen ([§6.1]).
+  båda samtidigt, ger 400. `PATCH` validerar resultatet på samma sätt, och `name: null` eller ett tomt `name` ger 400.
+  `role: null` tömmer rollen, och `contactChannels` ersätts som en hel lista ([§6.1]).
+- `PATCH` tar en JSON Merge Patch med `Content-Type: application/merge-patch+json`, och `application/json` ger 415
+  ([beslut 100]). `address` slås ihop med den sparade adressen: `{"address": {"street": null}}` tömmer bara gatan,
+  `{"address": {"city": "Sundsvall"}}` ändrar bara orten, och `address: null` tar bort adressen. En adress vars
+  alla fält blir tomma tas bort. En kontaktperson utan adress får en ny adress av ett objekt.
 - Ett `legalId` mappas till partyId och finns aldrig i någon tabell, loggrad, svar eller Problem-detail. Finns numret
   inte blir svaret 400. Känner LegalEntity inte ett angivet partyId med `ENTERPRISE` blir svaret också 400.
 - En person får sig själv som `registry_party_id`, en enskild firma ägaren, ett annat företag
@@ -1321,7 +1345,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `CONTACT_PERSON_CREATED`, `CONTACT_PERSON_UPDATED` och `CONTACT_PERSON_DELETED` loggas med kanalen `REST` och
   `performed_by`, och kunden markeras för omindexering ([§8.1]).
 - `PATCH` och `DELETE` kräver `If-Match` och ger 428, 412 och 404 som för en notering ([§6.1]). `PATCH` ändrar bara
-  fälten i kroppen som inte är null och ändrar aldrig vem kontaktpersonen är. `created_by` ändras aldrig, och
+  fälten som finns i kroppen och ändrar aldrig vem kontaktpersonen är. `created_by` ändras aldrig, och
   `modified_by` sätts vid varje ändring.
 - En kund som bara har kontaktpersoner från REST raderas inte när dess sista engagemang försvinner, och inte när dess
   sista notering raderas. När den sista kontaktpersonen från REST raderas och kunden inget annat har kvar raderas
@@ -1454,7 +1478,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 **Bygg:**
 
 - `LabelResource` med listan, förslagen (`POST /labels/search`), `POST`, `GET` och `DELETE` under
-  `/{municipalityId}/labels`, och `CustomerLabelResource` med `POST` och `DELETE` på kundens etiketter, enligt [§6.1].
+  `/{municipalityId}/labels`, och `CustomerLabelResource` med `GET` på kundens etiketter och `GET`, `PUT` och `DELETE`
+  på en av dem, enligt [§6.1].
 - `LabelService` med skapandet ([beslut 92]), förslagen, kundens etiketter under kundens lås och raderingen av en
   etikett för alla kunder, enligt [§5.7]. Entiteterna `LabelEntity` och `CustomerLabelEntity` och tabellerna finns redan
   från C2 ([§4.2], [§4.3]).
@@ -1464,42 +1489,46 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 
 **Acceptans:**
 
-- `POST /labels` med `VIP` ger 201 med Location. Med `vip` i samma kommun och namespace ger den 200 med samma id och
-  namnet `VIP`. `vip` i ett annat namespace, globalt och i en annan kommun ger en ny etikett. `Hög` och `Hog` blir två
-  etiketter. Det gäller både mot `schema.sql` i repository-testet och mot Flyway i `LabelIT`.
-- Två trådar som skapar samma etikett samtidigt får samma id, och ingen av dem får ett fel.
+- `POST /labels` med `VIP` ger 201 med Location. Med `vip` i samma kommun och namespace ger den 303 med `Location`
+  till samma etikett, och `GET` på den ger namnet `VIP`. `vip` i ett annat namespace, globalt och i en annan kommun
+  ger en ny etikett. `Hög` och `Hog` blir två etiketter. Det gäller både mot `schema.sql` i repository-testet och
+  mot Flyway i `LabelIT`.
+- Två trådar som skapar samma etikett samtidigt får `Location` till samma etikett, den ena med 201 och den andra med
+  303, och ingen av dem får ett fel.
 - Ett namn som är tomt efter trimning, som är längre än 64 tecken eller som har ett kontrolltecken ger 400. ` VIP `
   sparas som `VIP`.
 - `POST /labels/search` med `query` `ip` i kroppen ger `VIP`. Med `namespace=A` ger förslagen och listan A:s och de
   globala etiketterna, men inte B:s. En `query` med `%` eller `_` ger bara namn som innehåller just det tecknet. En tom
   `query`, eller en över 64 tecken, ger 400 ([beslut 46]).
 - `GET` och `DELETE` på en etikett i en annan kommun ger 404, och etiketten och dess kopplingar finns kvar ([§6.1]).
-- Ett element i `labelIds[]` som inte är ett UUID ger 400.
-- I kundens `labels[]` är `created` och `createdBy` när och av vem etiketten lades på kunden, och i katalogen när och
-  av vem den skapades ([§6.1]).
-- `POST` på kundens etiketter med tre id:n ger kunden tre etiketter och tre rader `LABEL_ADDED` med `performed_by`. Ett
-  andra anrop med samma id:n och ett nytt ger en ny rad i `customer_label` och en ny loggrad. Samma id två gånger i
-  ett anrop ger en rad.
-- Ett okänt id, en etikett i en annan kommun och ett anrop som skulle ge kunden 51 etiketter ger 400, och ingen
-  etikett läggs på. En okänd kund ger 404, och ingen kund skapas.
-- `DELETE` på en etikett som kunden har tar bort den från kunden och loggar `LABEL_REMOVED`. En etikett som kunden inte
-  har ger 404.
-- Kundens `labels[]` är sorterade på namn och följer namespace-filtret, både för kunden och för uppslaget.
+- Ett `labelId` i sökvägen till kundens etiketter som inte är ett UUID ger 400.
+- I kundens `labels[]` och under `/customers/{partyId}/labels` är `created` och `createdBy` när och av vem etiketten
+  lades på kunden, och i katalogen när och av vem den skapades ([§6.1]).
+- `PUT` på tre av kundens etiketter ger 201 med `Location` för var och en, kunden tre etiketter och tre rader
+  `LABEL_ADDED` med `performed_by`. Ett nytt `PUT` på en av dem ger 204, och varken `customer_label` eller loggen
+  får en ny rad.
+- Ett okänt id och en etikett i en annan kommun ger 404, och en 51:a etikett ger 409. Ingen etikett läggs på, och
+  Problem-detail säger vilket fel det är. En okänd kund ger 404, och ingen kund skapas.
+- `DELETE` på en etikett som kunden har tar bort den från kunden och loggar `LABEL_REMOVED`. `GET` och `DELETE` på en
+  etikett som kunden inte har ger 404.
+- Kundens etiketter är sorterade på namn och följer namespace-filtret, i kundens `labels[]`, för uppslaget och under
+  `/customers/{partyId}/labels`.
 - `DELETE /{municipalityId}/labels/{labelId}` tar bort etiketten från alla kunder. Varje kund får en rad
   `LABEL_REMOVED` och en markering för omindexering, och ingen kund raderas.
 - En kund som bara har etiketter raderas när dess sista engagemang försvinner. Dess rader i `customer_label` raderas,
   och etiketterna finns kvar i katalogen ([§3.6]).
-- En etikett som läggs på en kund medan etiketten raderas ger 400, och ingen etikett läggs på. Det testas med två
+- En etikett som läggs på en kund medan etiketten raderas ger 404, och ingen etikett läggs på. Det testas med två
   transaktioner och en latch.
 - En sökning på `VIP` hittar kunden när etiketten är global. När etiketten ligger i namespace A hittas kunden utan
   filter och med `namespace=A`, men inte med `namespace=B` ([§6.2]). `CustomerSearchIT` får fallet med en etikett i
   ett namespace och globalt, och testet med den största frågan får värden i `labels_ns_` för alla 90 namespaces
   ([§10]).
 - Inget etikettnamn finns i någon rad i applikationsloggen.
-- `POST` och `DELETE` på etiketter och på kundens etiketter utan `X-Sent-By` ger 400.
+- `POST` och `DELETE` på etiketter, och `PUT` och `DELETE` på kundens etiketter, utan `X-Sent-By` ger 400.
 - Varje skrivning som faller på deadlock görs om med `DeadlockRetry` från C2.
-- `openapi.yaml` beskriver `Label`, kundens `labels[]`, `POST /labels/search` och svaren 200 och 201 för
-  `POST /labels`.
+- `openapi.yaml` beskriver `Label`, kundens `labels[]`, `POST /labels/search`, svaren 201 och 303 för `POST /labels`
+  och svaren 201, 204, 404 och 409 för `PUT` på kundens etikett.
+- I testmiljön leder `Location` från 201 och 303 genom WSO2 till rätt etikett ([§13.3]).
 
 ## T4 — Behörighet och klienter för Citizen och LegalEntity
 
@@ -1835,6 +1864,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
 [beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
 [beslut 95]: 00-beslutslogg.md#beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
+[beslut 100]: 00-beslutslogg.md#beslut-100-patch-följer-json-merge-patch
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 

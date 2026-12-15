@@ -23,6 +23,61 @@ tags:
     \ their engagements"
 paths:
   /{municipalityId}/party-roles/{source}:
+    get:
+      tags:
+      - Party roles
+      summary: Get the party roles of a source
+      description: "Returns all roles of the source, also the ones with the classification\
+        \ UNCLASSIFIED, in the form that PUT takes. Each UNCLASSIFIED must be replaced\
+        \ by a classification before the list is sent back with PUT. A configured\
+        \ source without roles gives an empty list. A source that is not configured\
+        \ gives 404, unless a removed source left roles, which are then returned."
+      operationId: getSourcePartyRoles
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: source
+        in: path
+        description: "The source, as it is named in the service's configuration"
+        required: true
+        schema:
+          type: string
+          pattern: "^[A-Z][A-Z0-9_]{0,63}$"
+        example: SUPPORT_MANAGEMENT
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PartyRole"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
     put:
       tags:
       - Party roles
@@ -55,6 +110,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: "^[A-Z][A-Z0-9_]{0,63}$"
         example: SUPPORT_MANAGEMENT
       requestBody:
         content:

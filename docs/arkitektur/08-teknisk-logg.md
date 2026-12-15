@@ -71,12 +71,16 @@ Den tekniska loggen gallras efter en lagringstid ([beslut 60]). Den raderas inte
   är äldre än `technical-log.retention` via `idx_technical_log_created`. Lagringstiden binds som `java.time.Period`
   (förval `P5Y`), och gränsen räknas som `OffsetDateTime.now(clock).minus(retention)`, eftersom ett `Period` med år
   inte går att dra från ett `Instant`.
-- Rader kan också raderas med `DELETE /{municipalityId}/technical-log`, filtrerad på `partyId`, `createdBefore` eller
-  båda. `createdBefore` är en tidpunkt med zon enligt ISO 8601 och får inte ligga i framtiden, annars blir svaret 400.
-  Det används t.ex. för en enskild persons begäran enligt GDPR ([beslut 29]).
-- Varje radering via REST loggas på INFO i applikationsloggen med anroparen från `X-Sent-By`, `createdBefore`, om ett
-  `partyId` angavs och antalet raderade rader. partyId:t loggas aldrig, så raderingen går att spåra utan att den
-  raderade personen pekas ut.
+- Rader kan också raderas via REST ([§6.1]):
+  - `DELETE /{municipalityId}/customers/{partyId}/technical-log` raderar partens rader, och med `createdBefore` bara de
+    som är äldre. Det används t.ex. för en enskild persons begäran enligt GDPR ([beslut 29]), också när kunden redan är
+    raderad.
+  - `DELETE /{municipalityId}/technical-log?createdBefore=` raderar kommunens rader som är äldre än `createdBefore`,
+    som krävs.
+  - `createdBefore` är en tidpunkt med zon enligt ISO 8601 och får inte ligga i framtiden, annars blir svaret 400.
+- Varje radering via REST loggas på INFO i applikationsloggen med anroparen från `X-Sent-By`, `createdBefore`, om den
+  gällde en part och antalet raderade rader. partyId:t loggas aldrig, så raderingen går att spåra utan att den raderade
+  personen pekas ut.
 - Båda raderar i batchar om `technical-log.delete-batch-size` (förval 1 000) med `LIMIT` och en transaktion per batch,
   så att låsen hålls korta.
 

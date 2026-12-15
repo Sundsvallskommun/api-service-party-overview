@@ -58,6 +58,31 @@ class PartyRoleResourceTest {
 	}
 
 	@Test
+	void getSourcePartyRoles() {
+		when(partyRoleServiceMock.getPartyRoles(MUNICIPALITY_ID, SOURCE)).thenReturn(List.of(
+			PartyRole.create().withRole("").withClassification("UNCLASSIFIED"),
+			PartyRole.create().withNamespace("CONTACTCENTER").withRole("APPLICANT").withClassification("CUSTOMER")));
+
+		final var response = webTestClient.get()
+			.uri("/{municipalityId}/party-roles/{source}", MUNICIPALITY_ID, SOURCE)
+			.exchange()
+			.expectStatus().isOk()
+			.expectHeader().contentType(APPLICATION_JSON)
+			.expectBody(String.class)
+			.returnResult()
+			.getResponseBody();
+
+		// The form of the body to PUT
+		assertThatJson(response).isEqualTo("""
+			[
+				{"role": "", "classification": "UNCLASSIFIED"},
+				{"namespace": "CONTACTCENTER", "role": "APPLICANT", "classification": "CUSTOMER"}
+			]""");
+		verify(partyRoleServiceMock).getPartyRoles(MUNICIPALITY_ID, SOURCE);
+		verifyNoMoreInteractions(partyRoleServiceMock);
+	}
+
+	@Test
 	void replacePartyRoles() {
 		final var partyRoles = List.of(
 			PartyRole.create().withRole("").withClassification("IGNORED"),

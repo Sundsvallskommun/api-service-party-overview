@@ -33,7 +33,12 @@ import static se.sundsvall.partyoverview.integration.db.model.ContactSource.REST
  */
 @Validated
 @ConfigurationProperties("integration")
-public record SourceProperties(@NotEmpty Map<@Pattern(regexp = "[A-Z][A-Z0-9_]{0,63}") String, @NotBlank String> sources) {
+public record SourceProperties(@NotEmpty Map<@Pattern(regexp = SourceProperties.SOURCE_NAME) String, @NotBlank String> sources) {
+
+	/**
+	 * What a source name looks like, here and in the API.
+	 */
+	public static final String SOURCE_NAME = "^[A-Z][A-Z0-9_]{0,63}$";
 
 	private static final List<String> RESERVED_NAMES = List.of(LEGAL_ENTITY, REST);
 

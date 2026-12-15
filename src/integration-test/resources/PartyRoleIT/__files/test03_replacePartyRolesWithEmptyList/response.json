@@ -7,5 +7,14 @@
 				"classification": "CUSTOMER"
 			}
 		]
+	},
+	{
+		"source": "REMOVED_SOURCE",
+		"roles": [
+			{
+				"role": "APPLICANT",
+				"classification": "CUSTOMER"
+			}
+		]
 	}
 ]

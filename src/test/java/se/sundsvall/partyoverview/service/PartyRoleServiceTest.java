@@ -36,7 +36,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static se.sundsvall.partyoverview.integration.db.model.RoleClassification.CUSTOMER;
+import static se.sundsvall.partyoverview.integration.db.model.RoleClassification.UNCLASSIFIED;
 
 @ExtendWith(MockitoExtension.class)
 class PartyRoleServiceTest {
@@ -68,6 +70,41 @@ class PartyRoleServiceTest {
 
 		assertThat(service.getPartyRoles(MUNICIPALITY_ID)).containsExactly(
 			SourcePartyRoles.create().withSource(SOURCE).withRoles(List.of(partyRole(null, "APPLICANT"))));
+	}
+
+	@Test
+	void getPartyRolesOfSource() {
+		when(partyRoleRepositoryMock.findByMunicipalityIdAndSourceOrderByNamespaceKeyAscRoleKeyAsc(MUNICIPALITY_ID, SOURCE)).thenReturn(List.of(
+			PartyRoleEntity.create().withSource(SOURCE).withRole("APPLICANT").withClassification(CUSTOMER),
+			PartyRoleEntity.create().withSource(SOURCE).withNamespace("CONTACTCENTER").withRole("NEW").withClassification(UNCLASSIFIED)));
+
+		assertThat(service.getPartyRoles(MUNICIPALITY_ID, SOURCE)).containsExactly(
+			partyRole(null, "APPLICANT"),
+			PartyRole.create().withNamespace("CONTACTCENTER").withRole("NEW").withClassification("UNCLASSIFIED"));
+	}
+
+	@Test
+	void getPartyRolesOfConfiguredSourceWithoutRoles() {
+		assertThat(service.getPartyRoles(MUNICIPALITY_ID, SOURCE)).isEmpty();
+
+		verify(partyRoleRepositoryMock).findByMunicipalityIdAndSourceOrderByNamespaceKeyAscRoleKeyAsc(MUNICIPALITY_ID, SOURCE);
+	}
+
+	@Test
+	void getPartyRolesOfRemovedSourceThatLeftRoles() {
+		when(partyRoleRepositoryMock.findByMunicipalityIdAndSourceOrderByNamespaceKeyAscRoleKeyAsc(MUNICIPALITY_ID, "REMOVED_SOURCE"))
+			.thenReturn(List.of(PartyRoleEntity.create().withSource("REMOVED_SOURCE").withRole("APPLICANT").withClassification(CUSTOMER)));
+
+		assertThat(service.getPartyRoles(MUNICIPALITY_ID, "REMOVED_SOURCE")).containsExactly(partyRole(null, "APPLICANT"));
+	}
+
+	@Test
+	void getPartyRolesOfUnknownSourceWithoutRoles() {
+		assertThatThrownBy(() -> service.getPartyRoles(MUNICIPALITY_ID, "UNKNOWN"))
+			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> {
+				assertThat(problem.getStatus()).isEqualTo(NOT_FOUND);
+				assertThat(problem.getDetail()).isEqualTo("Unknown source 'UNKNOWN'");
+			});
 	}
 
 	@Test

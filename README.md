@@ -299,8 +299,12 @@ codes are classified over REST, as `CUSTOMER`, `CONTACT_PERSON` or `IGNORED`. Th
 [section 5.3][partsroller].
 
 - `GET /{municipalityId}/party-roles` returns all roles in the municipality, with `source` and `roles` for each source.
+- `GET /{municipalityId}/party-roles/{source}` returns the roles of one source, as the list that `PUT` takes.
 - `PUT /{municipalityId}/party-roles/{source}` replaces all roles of the source with the list in the body. A role that
   is left out is removed, and an empty list removes them all. The caller is required in the header `X-Sent-By`.
+
+The source in the path is written as in `integration.sources`: upper case letters A to Z, digits and underscores,
+starting with a letter. Any other name gives 400.
 
 ```http
 PUT /2281/party-roles/SUPPORT_MANAGEMENT
@@ -323,8 +327,8 @@ A role that occurs in a message without being classified is saved as `UNCLASSIFI
 source, but not the role codes. Spring Boot Admin alerts in Slack when the status of the service changes, so a new role
 gives no alert of its own while another one waits. To classify the roles:
 
-1. Read the roles with `GET`.
-2. Take the source's `roles`, replace every `UNCLASSIFIED` with a classification and send the whole list with `PUT`.
+1. Read the source's roles with `GET /{municipalityId}/party-roles/{source}`.
+2. Replace every `UNCLASSIFIED` with a classification and send the whole list back with `PUT` to the same path.
    `UNCLASSIFIED` is not accepted in a `PUT`.
 
 The `PUT` also removes a role that was saved after the `GET`. It comes back as `UNCLASSIFIED` the next time it occurs in

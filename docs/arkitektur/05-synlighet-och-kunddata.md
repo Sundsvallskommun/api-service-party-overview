@@ -660,24 +660,26 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
   `query` i kroppen, så att den aldrig står i en URL ([§6.1], [beslut 46]). Svaret är de etiketter vars namn innehåller
   texten, utan hänsyn till stora och små bokstäver, enligt filtret i [§5.1]. `%` och `_` i `query` matchar sig själva.
 - Finns ingen etikett som passar skapas den med `POST /{municipalityId}/labels`. Etiketten läses först med den unika
-  nyckeln. Saknas den skapas den med `saveAndFlush`, och svaret blir 201. Annars fanns den redan, och den befintliga
-  returneras med 200. Skapar någon annan samma etikett samtidigt ger det en dubblerad nyckel, och `DeadlockRetry` gör
-  om anropet, som då hittar etiketten och svarar 200 ([beslut 92]).
+  nyckeln. Saknas den skapas den med `saveAndFlush`, och svaret blir 201 med `Location`. Annars fanns den redan, och
+  svaret blir 303 See Other med den befintliga etikettens URI i `Location` ([beslut 73]). Skapar någon annan samma
+  etikett samtidigt ger det en dubblerad nyckel, och `DeadlockRetry` gör om anropet, som då hittar etiketten och svarar
+  303 ([beslut 92]).
 
 **Kundens etiketter**
 
-- `POST /{municipalityId}/customers/{partyId}/labels` lägger en eller flera etiketter på kunden, och
-  `DELETE /{municipalityId}/customers/{partyId}/labels/{labelId}` tar bort en ([§6.1]). En etikett som kunden redan har
-  hoppas över, och ett id som står flera gånger i anropet räknas en gång.
-- Etiketten ska finnas i kundens kommun, annars blir svaret 400. Namespace är ett filter och ingen behörighet, så vilken
+- `PUT /{municipalityId}/customers/{partyId}/labels/{labelId}` lägger etiketten på kunden, och `DELETE` på samma URI
+  tar bort den ([§6.1]). Svaret på `PUT` är 201 med `Location` när etiketten läggs på och 204 när kunden redan har den.
+  Då ändras ingenting och ingen loggrad skrivs.
+- Etiketten ska finnas i kundens kommun, annars blir svaret 404. Namespace är ett filter och ingen behörighet, så vilken
   etikett som helst i kommunen kan läggas på ([§5.1]).
-- En kund har högst 50 etiketter. Ett anrop som skulle ge fler ger 400, och ingen etikett läggs på.
+- En kund har högst 50 etiketter. `PUT` på en 51:a etikett ger 409, och etiketten läggs inte på.
 - Etiketter skapar aldrig en kund, och saknas kunden blir svaret 404. De håller inte heller kvar en kund vid en
   automatisk radering ([§3.6]).
-- Kunden låses med `FOR UPDATE` ([§3.6]). Sedan läses kundens etiketter, och bara de nya skrivs. Varje etikett som läggs
-  på eller tas bort loggas som `LABEL_ADDED` eller `LABEL_REMOVED` med `performed_by`, och kunden markeras för
-  omindexering ([§8.1]).
-- Kundens etiketter finns i kundens `labels[]`, sorterade på namn, och följer filtret i [§5.1].
+- Kunden låses med `FOR UPDATE` ([§3.6]). Sedan läses kundens etiketter, och etiketten skrivs bara om kunden inte redan
+  har den. Varje etikett som läggs på eller tas bort loggas som `LABEL_ADDED` eller `LABEL_REMOVED` med
+  `performed_by`, och kunden markeras för omindexering ([§8.1]).
+- Kundens etiketter finns i kundens `labels[]` och under `GET /{municipalityId}/customers/{partyId}/labels`, sorterade
+  på namn och enligt filtret i [§5.1]. `GET` på en enskild etikett hos kunden ger 404 när kunden inte har den.
 - Namnen indexeras i `labels_ns_<namespace>`, och namnen på etiketter utan namespace i `labels_global` ([§6.2]).
 - Etikettnamnen skrivs aldrig till applikationsloggen, eftersom de är fritext om kunden.
 
@@ -694,7 +696,7 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
      `customer_id`-ordning, som andra markeringar ([§6.2]).
 - Samma kaskad gäller när etiketten raderas direkt i databasen med `delete from label where id = ?`. Då skrivs ingen
   loggrad, och sökindexet byggs om som efter andra raderingar direkt i databasen ([beslut 25a]).
-- Läggs en etikett på en kund medan etiketten raderas misslyckas FK-kontrollen när raderingen är klar. Svaret blir 400,
+- Läggs en etikett på en kund medan etiketten raderas misslyckas FK-kontrollen när raderingen är klar. Svaret blir 404,
   som för en okänd etikett, och ingen etikett läggs på.
 - Anropen görs om vid deadlock, som andra REST-anrop som skriver ([§3.6]).
 
