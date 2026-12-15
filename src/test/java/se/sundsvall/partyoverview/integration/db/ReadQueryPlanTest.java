@@ -148,7 +148,8 @@ class ReadQueryPlanTest {
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_engagement_customer_id_party_protection");
-			assertThat(row.get("Extra")).asString().contains("Using index").doesNotContain("temporary");
+			// "Using index" alone means that the index covers the read, while "Using index condition" reads the rows
+			assertThat(row.get("Extra").toString().split("; ")).contains("Using index").doesNotContain("Using temporary");
 		});
 	}
 

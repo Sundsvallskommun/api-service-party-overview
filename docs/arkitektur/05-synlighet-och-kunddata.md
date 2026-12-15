@@ -283,7 +283,9 @@ här ([beslut 41]):
 
 Varje flagga ger alltså sin nivå när den är `J`, ingen nivå när den är `N` eller saknas och `UNKNOWN` för ett annat
 värde, och personen får den högsta av de två. Ett annat värde kan vara ett skydd som tolkningen inte känner till, och
-loggas på WARN med flaggans namn men utan värdet, som finns i `registry_person`.
+loggas på WARN med flaggans namn men utan värdet, som finns i `registry_person`. Den nattliga kontrollen får samma
+värde igen, så personen förblir `UNKNOWN` och varningen kommer tillbaka varje natt tills tolkningen har uppdaterats.
+README har frågan som hittar personerna.
 
 Ingen post tolkas som okänd status och inte som `NONE`. Utan `ShowClassified=true`, eller med en behörighet som
 filtrerar i stället för att ge 401, saknas just de skyddade personerna i svaret. De ska då inte räknas som oskyddade. C3

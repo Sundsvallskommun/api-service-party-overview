@@ -6,14 +6,13 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.ObjectUtils;
+import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.db.model.RoleClassification;
 import se.sundsvall.partyoverview.service.model.PartyChange;
 
-import static java.util.Comparator.naturalOrder;
 import static se.sundsvall.partyoverview.integration.db.model.RoleClassification.CONTACT_PERSON;
 import static se.sundsvall.partyoverview.integration.db.model.RoleClassification.IGNORED;
 
@@ -136,7 +135,7 @@ final class PartyClassifier {
 			ObjectUtils.firstNonNull(first.name(), second.name()),
 			distinct(first.addresses(), second.addresses()),
 			distinct(first.channels(), second.channels()),
-			Stream.of(first.protection(), second.protection()).filter(Objects::nonNull).max(naturalOrder()).orElse(null));
+			ProtectionLevel.highest(first.protection(), second.protection()).orElse(null));
 	}
 
 	private static <T> List<T> distinct(final List<T> first, final List<T> second) {

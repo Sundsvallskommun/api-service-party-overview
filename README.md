@@ -358,12 +358,31 @@ is the highest of the population register's and the sources'. The rules are in [
 |--------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `NONE`                   | No protection is known.                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `UNVERIFIED`             | Only for contact persons. The protection cannot be checked, since the contact person has neither partyId nor legalId, it could not be told whether a company is a sole trader or who owns it, or an officer from LegalEntity has a number that is not found or an unknown identity type. The level is not replaced until the source writes the contact person again, or, for an officer, until the company's profile is written again. |
-| `UNKNOWN`                | The population register's status could not be fetched: Citizen did not answer or has no record of the person, or it could not be told whether a new company customer is a sole trader or who owns it. The customer is handled as protected, and the nightly check replaces the level.                                                                                                                                                  |
+| `UNKNOWN`                | The population register's status could not be fetched: Citizen did not answer or has no record of the person, Citizen gave a protection flag a value other than `J` and `N`, or it could not be told whether a new company customer is a sole trader or who owns it. The customer is handled as protected, and the nightly check replaces the level.                                                                                   |
 | `SECRECY_MARKING`        | The person has a secrecy marking in the population register, or a source states one.                                                                                                                                                                                                                                                                                                                                                   |
 | `PROTECTED_REGISTRATION` | The person has protected registration in the population register, or a source states it. The highest level.                                                                                                                                                                                                                                                                                                                            |
 
 A source's `SECRECY_MARKING` or `PROTECTED_REGISTRATION` takes precedence over `UNKNOWN`, while a source that states no
 protection leaves `UNKNOWN` as it is.
+
+### A protection flag with an unknown value
+
+Citizen's `protectedNR` and `classified` are read as `J` or `N`, in either case. Any other value makes the person
+`UNKNOWN`, and each answer with it logs a WARN without the value or the person, such as `Citizen's classified has a
+value other than J and N, so the person's protection is UNKNOWN`. The nightly check gets the same value again, so the
+person stays `UNKNOWN` and the WARN comes back every night until the interpretation in section 5.4 and
+`CitizenMapper` is updated. The persons, with the values, are found with:
+
+```sql
+select municipality_id, party_id, classified, protected_nr
+from registry_person
+where classified collate utf8mb4_nopad_bin not in ('J', 'j', 'N', 'n')
+   or protected_nr collate utf8mb4_nopad_bin not in ('J', 'j', 'N', 'n');
+```
+
+The collation compares the values as they are, also a trailing space or an accent, which the table's collation
+ignores. A missing value is not listed, since `not in` is not true for null. Once the interpretation is updated, the
+nightly check gives the persons their levels.
 
 ## RabbitMQ topology
 

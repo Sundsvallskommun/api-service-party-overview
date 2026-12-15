@@ -126,7 +126,8 @@ Versionsvakten ligger i ett register per källobjekt, `source_object`, som sakna
 tombstone, och en senare UPDATE med högre version väcker objektet till liv igen. Tombstones sparas för alltid, utom för
 `CUSTOMER`, vars rader har kundens partyId och gallras efter 30 dagar ([beslut 101]).
 
-**Valdes bort:** En vakt på engagemangsraderna, ett register över message-id, eller gallring av tombstones.
+**Valdes bort:** En vakt på engagemangsraderna, ett register över message-id, eller gallring av andra tombstones än de
+för `CUSTOMER`.
 
 **Skäl:** När objektet är raderat finns inga engagemangsrader kvar att jämföra mot, och en gammal UPDATE från en
 grundladdning skulle då väcka det till liv. Övriga tombstones innehåller inga personuppgifter.
@@ -1628,20 +1629,27 @@ på resursens nuvarande värden innan resultatet valideras.
 
 Ett `CUSTOMER DELETE` och en radering via REST gör kundens rader i `source_object` för `CUSTOMER` till tombstones
 ([§3.4], [§3.6]). Ett äldre `CUSTOMER UPDATE` som hanteras efter raderingen är då inaktuellt och skapar inte kunden
-igen. Den nattliga kontrollen gallrar tombstonerna efter 30 dagar ([§5.4]).
+igen. Ett `CUSTOMER DELETE` är inaktuellt bara när versionen är lägre än källans rad, också när raden är en tombstone.
+Den nattliga kontrollen gallrar tombstonerna efter 30 dagar ([§5.4]).
 
 **Valdes bort:**
 
 - Ingen tombstone för `CUSTOMER`, med en kontroll mot senare raderingar i rutinen för dead letters.
 - En tombstone som sparas för alltid, med partyId eller en hash av det.
 - En tid som kan ändras i driftkonfigurationen.
+- Ett `CUSTOMER DELETE` som är inaktuellt på en tombstone när versionen är lika med radens, som för andra objekt.
+- En kolumn som skiljer källans egna tombstones från dem som en annan källas `DELETE` har skapat.
 
 **Skäl:** Ett `CUSTOMER UPDATE` kan hamna i en dead letter-kö, t.ex. när Citizen svarar 401, och flyttas tillbaka
 efter att källan har raderat kunden. Utan tombstone skapas kunden då igen, med de uppgifter som källan ville radera,
 och en kontroll i rutinen är lätt att glömma. Tombstonen innehåller kundens partyId, som är en personuppgift, och en
 hash av partyId är det också. Den sparas därför bara så länge som ett meddelande rimligen ligger i en dead letter-kö,
 eftersom det larmar när en kö inte är tom ([§12.1]). Ett meddelande som har legat längre kontrolleras innan det
-flyttas tillbaka, enligt README.
+flyttas tillbaka, enligt README. En annan källas `DELETE` gör källans rad till en tombstone utan att höja versionen.
+Med samma regel som för andra objekt skulle källans egen `DELETE` med versionen från dess senaste `UPDATE` då vara
+inaktuell, och kunden finnas kvar om ett engagemang har skapat den igen. Om en begäran om radering utförs skulle då bero
+på vad en annan källa har gjort. Samma `DELETE` levererad igen körs om, vilket bara ändrar något när ett
+engagemang har skapat kunden igen, och då ska kunden raderas ([§3.4]).
 
 ## Beslut 102: IT-tester får täcka felfall
 

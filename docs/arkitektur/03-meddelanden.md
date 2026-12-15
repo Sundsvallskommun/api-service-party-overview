@@ -248,9 +248,10 @@ MessageListener (alla köer)                          ingen transaktion
 - Ett `CUSTOMER`-meddelande hoppar över steg 2 och klassningen i steg 4, eftersom parten alltid är kunden ([§3.5]).
   Ett `CUSTOMER UPDATE` slås annars upp som kundparten i andra meddelanden. Ett `CUSTOMER DELETE` mappar bara legalId i
   steg 3. I steg 6a låses då alla källors rader i `source_object` för `CUSTOMER` med kundens partyId, i källornas
-  ordning, och ingen rad skapas. Sedan låses kunden, bara med `FOR UPDATE`. Har en annan källa hunnit spara en ny rad
-  för kunden när kunden är låst, körs transaktionen om av `DeadlockRetry` ([§3.6]) och låser den raden också. Ett
-  `CUSTOMER UPDATE` som inte har sparat sin rad då tillämpas efter raderingen och skapar kunden på nytt.
+  ordning, och källans rad skapas som en tombstone om den saknas ([§3.4]). Sedan låses kunden, bara med
+  `FOR UPDATE`. Har en annan källa hunnit spara en ny rad för kunden när kunden är låst, körs transaktionen om av
+  `DeadlockRetry` ([§3.6]) och låser den raden också. Ett `CUSTOMER UPDATE` som inte har sparat sin rad då tillämpas
+  efter raderingen och skapar kunden på nytt.
 - Kunderna med engagemang i objektet läses efter att `source_object` har låsts. Låset hindrar andra meddelanden om
   samma objekt, men inte en kundradering via REST eller `CUSTOMER DELETE`, som tar bort engagemangen genom kaskaden.
   Därför låses de kunderna bara med `FOR UPDATE`, och en kund som har hunnit raderas hoppas över i stället för att
@@ -293,7 +294,9 @@ MessageListener (alla köer)                          ingen transaktion
   ([§3.5]). Den gör alla källors rader för `CUSTOMER` med partyId:t till tombstones med sina versioner, källans egen
   med meddelandets version, och skapar källans rad som en tombstone om den saknas, också när kunden saknas. Ett äldre
   `CUSTOMER UPDATE` som hanteras efter raderingen, t.ex. ett som flyttas tillbaka från en dead letter-kö, är då
-  inaktuellt och skapar inte kunden igen ([beslut 101]).
+  inaktuellt och skapar inte kunden igen ([beslut 101]). En `CUSTOMER DELETE` är inaktuell bara när `v < s`, också
+  när källans rad är en tombstone, eftersom en annan källas `DELETE` gör raden till en tombstone utan att höja dess
+  version.
 - Om samma meddelande levereras igen blir det en rättning med samma version, och därmed ingen dubblerad historik.
   Därför behövs inget register över message-id. Görs en publicering med okänt utfall om tillsammans med en senare
   ändring har meddelandet en högre version, och då skrivs den första ändringens aktiviteter en gång till ([§11.1],
@@ -356,8 +359,9 @@ som en ny version, eftersom kunden inte har någon historik.
 Saknar parten både partyId och ett legalId som går att mappa ignoreras meddelandet, som vid `UPDATE`.
 
 Radera kunden med allt den äger ([§3.6]), om den finns, och logga `CUSTOMER_DELETED`. Det gäller i varje cell i
-versionsmatrisen som inte är inaktuell ([§3.4]). Alla rader i `source_object` för `CUSTOMER` med partyId:t raderas, även
-när kunden saknas, så ingen tombstone med partyId sparas. Personens kontaktrader hos andra kunder i kommunen raderas
+versionsmatrisen som inte är inaktuell ([§3.4]). Alla källors rader i `source_object` för `CUSTOMER` med partyId:t
+blir tombstones, och källans rad skapas som en tombstone om den saknas, också när kunden saknas ([beslut 101]). De
+gallras efter 30 dagar ([§5.4]). Personens kontaktrader hos andra kunder i kommunen raderas
 från alla källor, också när kunden saknas. Det gäller även kontaktpersonerna från REST ([§5.3]) och funktionärsraderna
 från LegalEntity ([§5.5]). Personens rad i `contact_setting` raderas också ([§5.6]).
 

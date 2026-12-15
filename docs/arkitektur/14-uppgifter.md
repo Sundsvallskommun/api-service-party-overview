@@ -480,8 +480,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   `CUSTOMER`.
 - Versionsvakten fungerar som för andra objekt, nycklad på partyId.
 - `DELETE` raderar kunden även när källan aldrig har skickat `CUSTOMER UPDATE` för den, och när kunden har raderats och
-  skapats på nytt av ett engagemang, om versionen är högre än tombstonens ([§3.4]). Ett `DELETE` utan part ger
-  valideringsfel.
+  skapats på nytt av ett engagemang, om versionen inte är lägre än källans rad, också när raden är en tombstone som en
+  annan källas `DELETE` har gjort ([§3.4]). Ett `DELETE` utan part ger valideringsfel.
 - `DELETE` gör alla källors rader i `source_object` för `CUSTOMER` med partyId:t till tombstones, källans egen med
   meddelandets version, och skapar källans rad som en tombstone när den saknas, också när kunden saknades. Ett äldre
   `CUSTOMER UPDATE` som hanteras efter raderingen skapar inte kunden igen, och en tombstone håller inte kvar en kund

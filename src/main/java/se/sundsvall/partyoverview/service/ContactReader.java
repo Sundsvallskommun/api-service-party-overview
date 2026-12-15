@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
-import java.util.stream.Stream;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Order;
 import org.springframework.stereotype.Component;
@@ -20,7 +19,6 @@ import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
 import se.sundsvall.partyoverview.service.model.ContactLevel;
 import se.sundsvall.partyoverview.service.model.Contacts;
 
-import static java.util.Comparator.naturalOrder;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
@@ -113,10 +111,7 @@ public class ContactReader {
 	private static ProtectionLevel level(final ProtectionLevel partyProtection, final ProtectionLevel customerLevel, final ProtectionLevel registryLevel,
 		final ProtectionLevel fallbackProtection) {
 		final var fallback = customerLevel == null && registryLevel == null ? fallbackProtection : null;
-		return Stream.of(partyProtection, customerLevel, registryLevel, fallback)
-			.filter(Objects::nonNull)
-			.max(naturalOrder())
-			.orElse(UNVERIFIED);
+		return ProtectionLevel.highest(partyProtection, customerLevel, registryLevel, fallback).orElse(UNVERIFIED);
 	}
 
 	private Map<String, ContactLevel> levelsOf(final String municipalityId, final List<ContactEntity> rows) {

@@ -78,7 +78,8 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 			arguments("active", "DELETE", 5, 5L, true, "CUSTOMER_DELETED"),
 			arguments("deleted", "UPDATE", 5, 5L, true, "STALE_MESSAGE_IGNORED"),
 			arguments("deleted", "UPDATE", 6, 6L, false, "CUSTOMER_UPDATED"),
-			arguments("deleted", "DELETE", 5, 5L, true, "STALE_MESSAGE_IGNORED"),
+			arguments("deleted", "DELETE", 4, 5L, true, "STALE_MESSAGE_IGNORED"),
+			arguments("deleted", "DELETE", 5, 5L, true, "CUSTOMER_DELETED"),
 			arguments("deleted", "DELETE", 6, 6L, true, "CUSTOMER_DELETED"));
 	}
 
@@ -345,6 +346,43 @@ class MessageFlowCustomerTest extends AbstractMessageFlowTest {
 
 		assertThat(customer(P1)).isNotNull();
 		assertThat(sourceObject(SOURCE, P1)).containsEntry("version", 4L).containsEntry("deleted", false);
+	}
+
+	/**
+	 * The other source's row became a tombstone with its own version when the source deleted the customer, and an errand
+	 * has then created the customer again. The other source's {@code UPDATE} with that version is stale and a newer one
+	 * applies, and its {@code DELETE} with that version deletes the customer, as it would without the first delete.
+	 */
+	@ParameterizedTest(name = "{0} with version {1}")
+	@MethodSource("anotherSourceAfterTheDelete")
+	void anotherSourcesMessageAfterTheDeleteIsJudgedByItsOwnVersion(final String operation, final long version, final String expectedOutcome, final long storedVersion,
+		final boolean storedDeleted) {
+		citizenLevels.put(P1, NONE);
+		handle(OTHER_SOURCE, customerUpdate(7, privateParty(P1)));
+		handle(customerDelete(3, privateParty(P1)));
+		handle(update(1, privateParty(P1, "APPLICANT")));
+		assertThat(sourceObject(OTHER_SOURCE, P1)).containsEntry("version", 7L).containsEntry("deleted", true);
+		assertThat(customer(P1)).isNotNull();
+
+		final var messageId = handle(OTHER_SOURCE, "UPDATE".equals(operation) ? customerUpdate(version, privateParty(P1)) : customerDelete(version, privateParty(P1)));
+
+		assertThat(outcomes(P1, messageId)).containsExactly(expectedOutcome);
+		if ("CUSTOMER_DELETED".equals(expectedOutcome)) {
+			assertThat(customer(P1)).isNull();
+		} else {
+			assertThat(customer(P1)).isNotNull();
+		}
+		assertThat(sourceObject(OTHER_SOURCE, P1))
+			.containsEntry("version", storedVersion)
+			.containsEntry("deleted", storedDeleted);
+	}
+
+	static Stream<Arguments> anotherSourceAfterTheDelete() {
+		return Stream.of(
+			arguments("UPDATE", 7, "STALE_MESSAGE_IGNORED", 7L, true),
+			arguments("UPDATE", 8, "CUSTOMER_UPDATED", 8L, false),
+			arguments("DELETE", 6, "STALE_MESSAGE_IGNORED", 7L, true),
+			arguments("DELETE", 7, "CUSTOMER_DELETED", 7L, true));
 	}
 
 	@Test

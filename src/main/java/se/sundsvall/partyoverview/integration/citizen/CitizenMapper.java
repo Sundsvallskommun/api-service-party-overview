@@ -73,7 +73,7 @@ final class CitizenMapper {
 	private static ProtectionLevel toProtectionLevel(final String classified, final String protectedNr) {
 		final var registrationLevel = flagLevel("protectedNR", protectedNr, PROTECTED_REGISTRATION);
 		final var secrecyLevel = flagLevel("classified", classified, SECRECY_MARKING);
-		return registrationLevel.compareTo(secrecyLevel) >= 0 ? registrationLevel : secrecyLevel;
+		return ProtectionLevel.highest(registrationLevel, secrecyLevel).orElseThrow();
 	}
 
 	/**

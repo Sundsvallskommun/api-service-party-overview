@@ -32,8 +32,11 @@ import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
  * <td>{@code v ≤ s} stale, {@code v > s} the version is raised</td>
  * </tr>
  * </table>
- * For {@code CUSTOMER}, the object is the customer, keyed on its partyId. A {@code DELETE} that is not stale deletes
- * the customer, also when its row is a tombstone, and makes every source's row for it a tombstone.
+ * For {@code CUSTOMER}, the object is the customer, keyed on its partyId, and each source has a row of its own. A
+ * {@code DELETE} is stale only when {@code v < s}, also on a tombstone ({@link #isStaleCustomerDelete}). A
+ * {@code DELETE}
+ * that is not stale deletes the customer, also when its row is a tombstone, and makes every source's row for it a
+ * tombstone.
  */
 enum VersionDecision {
 
@@ -73,5 +76,17 @@ enum VersionDecision {
 			return REMOVE;
 		}
 		return version == storedVersion ? APPLY_AS_CORRECTION : APPLY_WITH_HISTORY;
+	}
+
+	/**
+	 * Another source's {@code DELETE} makes the source's row a tombstone without raising its version, so the source's own
+	 * {@code DELETE} with the version of its last {@code UPDATE} is not stale on the tombstone.
+	 *
+	 * @param  stored  the source's row for the customer, or null when it is missing
+	 * @param  version the {@code CUSTOMER DELETE}'s version
+	 * @return         true when the version is lower than the row's
+	 */
+	static boolean isStaleCustomerDelete(final SourceObjectEntity stored, final long version) {
+		return stored != null && version < stored.getVersion();
 	}
 }

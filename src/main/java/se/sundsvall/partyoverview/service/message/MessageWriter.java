@@ -107,8 +107,8 @@ import static se.sundsvall.partyoverview.service.message.VersionDecision.STALE;
  * </ol>
  * A {@code CUSTOMER} message is about its only party, the customer, and its version is kept under the customer's
  * partyId. An {@code UPDATE} creates or updates the customer with the source's protection, name and addresses, and own
- * contact row. A {@code DELETE} deletes the customer, every source's row for it in {@code source_object} and the
- * person's contact rows at other customers, from every source.
+ * contact row. A {@code DELETE} deletes the customer and the person's contact rows at other customers, from every
+ * source, and makes every source's row for the customer in {@code source_object} a tombstone.
  * <p>
  * Every outcome is written in the technical log, which marks the customer for indexing.
  */
@@ -246,7 +246,8 @@ class MessageWriter {
 
 	/**
 	 * Writes a {@code CUSTOMER DELETE}. Every source's row for the customer in {@code source_object} is locked before the
-	 * customer, and the version guard uses the row of the message's source. A {@code DELETE} that is not stale creates the
+	 * customer. The message is stale only when its version is lower than the source's row, also when the row is a
+	 * tombstone ({@link VersionDecision#isStaleCustomerDelete}). A {@code DELETE} that is not stale creates the
 	 * source's row as a tombstone when it is missing, before the customer is locked as in an {@code UPDATE}. It then
 	 * deletes the person's contact rows at the other customers in the municipality, from every source, also when the
 	 * person is no customer, makes every source's row a tombstone, the source's own with the message's version, and last
@@ -264,7 +265,7 @@ class MessageWriter {
 			change.municipalityId(), ObjectType.CUSTOMER, partyId));
 		final var stored = sourceObjects.stream().filter(row -> change.source().equals(row.getSource())).findFirst();
 		final var write = new WriteState(prepared, LogContext.of(change));
-		if (VersionDecision.decide(stored.orElse(null), change.operation(), change.version()) == STALE) {
+		if (VersionDecision.isStaleCustomerDelete(stored.orElse(null), change.version())) {
 			logStale(write);
 			return;
 		}
