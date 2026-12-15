@@ -24,7 +24,8 @@ values ('a0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-0000000
        ('a0000000-0000-4000-8000-000000000006', 'c0000000-0000-4000-8000-000000000004', 'POSTAL_ADDRESS', null, null, '85188', 'SUNDSVALL', null, '2026-01-01 12:00:00'),
        ('a0000000-0000-4000-8000-000000000007', 'c0000000-0000-4000-8000-000000000004', 'VISITING_ADDRESS', null, 'SKEPPARPLATSEN 1', '85234', 'SUNDSVALL', null, '2026-01-01 12:00:00');
 
--- Anna's own contact details from CUSTOMER messages, in two namespaces and one global, where the phone number is the same
+-- Anna's own contact details from CUSTOMER messages, in two namespaces and one global. The phone number is the same in
+-- CONTACTCENTER and the global row, and the global row's email shows that every namespace filter includes it.
 insert into contact (id, customer_id, engagement_id, namespace, source, contact_type, party_id, registry_party_id, party_protection, fallback_protection, name, role, version, created)
 values ('d0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', null, 'CONTACTCENTER', 'SUPPORT_MANAGEMENT', 'CUSTOMER', null, null, null, null, null, null, 0, '2026-01-01 12:00:00'),
        ('d0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', null, 'BYGGR', 'CASE_DATA', 'CUSTOMER', null, null, null, null, null, null, 0, '2026-01-01 12:00:00'),
@@ -42,6 +43,7 @@ values ('d0000000-0000-4000-8000-000000000001', 'PHONE', '070-123 45 67'),
        ('d0000000-0000-4000-8000-000000000001', 'EMAIL', 'anna@example.com'),
        ('d0000000-0000-4000-8000-000000000002', 'EMAIL', 'anna.bygg@example.com'),
        ('d0000000-0000-4000-8000-000000000003', 'PHONE', '0701234567'),
+       ('d0000000-0000-4000-8000-000000000003', 'EMAIL', 'anna.privat@example.com'),
        ('d0000000-0000-4000-8000-000000000006', 'EMAIL', 'kundtjanst@example.com'),
        ('d0000000-0000-4000-8000-000000000007', 'EMAIL', 'sigrid@example.com'),
        ('d0000000-0000-4000-8000-000000000007', 'PHONE', '070-765 43 21');

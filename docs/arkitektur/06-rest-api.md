@@ -26,7 +26,9 @@ API-designen följer REST på nivå 2 i Richardsons modell ([beslut 99]):
 - `GET` läser, `POST` skapar en ny resurs i en samling och svarar 201 med `Location`, `PUT` ersätter eller lägger till
   resursen på URI:n och är idempotent, `PATCH` ändrar delar av den och `DELETE` raderar den. Ett jobb som körs
   asynkront är en egen resurs, och `POST` svarar 202 med `Location` till jobbet.
-- Undantagen är uppslaget och sökningarna, som är `POST` med frågan i kroppen och svarar 200 ([beslut 46]).
+- Undantagen är uppslaget och sökningarna, som är `POST` med frågan i kroppen och svarar 200 ([beslut 46]), och
+  kommunens `DELETE /{municipalityId}/technical-log?createdBefore=`. Den gallrar kommunens logg efter ålder och har
+  ingen `GET`, eftersom loggen läses per kund ([beslut 99]).
 - Svaren har inga länkar till andra resurser.
 
 Varje fält i en kropp valideras mot sin kolumn i [§4.3]: ett obligatoriskt fält med `@NotBlank` eller `@NotNull`, och

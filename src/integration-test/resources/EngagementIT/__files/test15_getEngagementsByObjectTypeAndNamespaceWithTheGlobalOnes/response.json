@@ -1,0 +1,29 @@
+{
+	"content": [
+		{
+			"category": "PARKINGPERMIT",
+			"contactChannels": [],
+			"contactPersons": [],
+			"id": "1e000000-0000-4000-8000-000000000006",
+			"objectId": "asset-6",
+			"objectType": "ASSET",
+			"reference": "PRH-0006",
+			"roles": [
+				"OWNER"
+			],
+			"source": "PARTY_ASSETS",
+			"sourceCreated": "2026-04-01T17:00:00+09:00",
+			"sourceModified": "2026-04-01T17:00:00+09:00",
+			"status": "ACTIVE",
+			"title": "Parkeringstillstånd",
+			"validFrom": "2026-04-01",
+			"validTo": "2027-03-31"
+		}
+	],
+	"page": {
+		"number": 0,
+		"size": 20,
+		"totalElements": 1,
+		"totalPages": 1
+	}
+}

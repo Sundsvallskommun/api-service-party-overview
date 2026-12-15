@@ -11,14 +11,21 @@ values ('1e000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-0000000
        ('1e000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', '2281', 'CONTACTCENTER', 'ASSET', 'PARTY_ASSETS', 'asset-1', 'PRH-0001', 'PARKINGPERMIT',
         'Parkeringstillstånd', 'ACTIVE', '2026-06-01', '2027-05-31', '2026-06-01 08:00:00', '2026-11-03 10:00:00', '2026-06-01 08:00:01'),
        ('1e000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000004', '2281', 'CONTACTCENTER', 'ERRAND', 'SUPPORT_MANAGEMENT', 'errand-5', 'KC-20260005', 'QUESTION',
-        'Fråga om faktura', 'SOLVED', null, null, '2026-09-01 08:00:00', '2026-09-02 10:00:00', '2026-09-01 08:00:01');
+        'Fråga om faktura', 'SOLVED', null, null, '2026-09-01 08:00:00', '2026-09-02 10:00:00', '2026-09-01 08:00:01'),
+       -- SCA's asset and contract without a namespace, as PARTY_ASSETS and CONTRACT publish them
+       ('1e000000-0000-4000-8000-000000000006', 'c0000000-0000-4000-8000-000000000004', '2281', null, 'ASSET', 'PARTY_ASSETS', 'asset-6', 'PRH-0006', 'PARKINGPERMIT',
+        'Parkeringstillstånd', 'ACTIVE', '2026-04-01', '2027-03-31', '2026-04-01 08:00:00', '2026-04-01 08:00:00', '2026-04-01 08:00:01'),
+       ('1e000000-0000-4000-8000-000000000007', 'c0000000-0000-4000-8000-000000000004', '2281', null, 'CONTRACT', 'CONTRACT', 'contract-7', '2026-00077', 'LEASEHOLD', null, 'ACTIVE',
+        '2026-01-01', null, '2025-11-01 08:00:00', '2026-08-01 10:00:00', '2025-11-01 08:00:01');
 
 insert into engagement_role (engagement_id, role, created)
 values ('1e000000-0000-4000-8000-000000000001', 'PRIMARY', '2026-10-01 08:00:01'),
        ('1e000000-0000-4000-8000-000000000001', 'APPLICANT', '2026-10-01 08:00:01'),
        ('1e000000-0000-4000-8000-000000000002', 'APPLICANT', '2026-10-02 08:00:01'),
        ('1e000000-0000-4000-8000-000000000003', 'LESSEE', '2025-12-01 08:00:01'),
-       ('1e000000-0000-4000-8000-000000000005', 'PRIMARY', '2026-09-01 08:00:01');
+       ('1e000000-0000-4000-8000-000000000005', 'PRIMARY', '2026-09-01 08:00:01'),
+       ('1e000000-0000-4000-8000-000000000006', 'OWNER', '2026-04-01 08:00:01'),
+       ('1e000000-0000-4000-8000-000000000007', 'LESSEE', '2025-11-01 08:00:01');
 
 -- The engagements' own contact details and contact persons, never shown on the customer or on another engagement
 insert into contact (id, customer_id, engagement_id, namespace, source, contact_type, party_id, registry_party_id, party_protection, fallback_protection, name, role, version, created)

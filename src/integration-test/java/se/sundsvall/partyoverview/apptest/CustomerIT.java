@@ -1,8 +1,11 @@
 package se.sundsvall.partyoverview.apptest;
 
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
@@ -12,6 +15,7 @@ import se.sundsvall.dept44.test.annotation.wiremock.WireMockAppTestSuite;
 import se.sundsvall.partyoverview.Application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.boot.logging.LogLevel.TRACE;
 import static org.springframework.http.HttpHeaders.CONTENT_TYPE;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
@@ -34,6 +38,20 @@ class CustomerIT extends AbstractAppTest {
 	private static final String LEGAL_ID = "191212121212";
 	private static final String REQUEST_FILE = "request.json";
 	private static final String RESPONSE_FILE = "response.json";
+	private static final String PAYLOAD_LOGGER = "se.sundsvall.dept44.payload";
+
+	@Autowired
+	private LoggingSystem loggingSystem;
+
+	/**
+	 * Logbook writes the calls to the payload logger at TRACE. A logger's level holds for the whole JVM, so a test whose
+	 * context turns the logger off, as {@code OpenApiSpecificationIT} does, leaves it off for this class when it reuses a
+	 * context that started earlier.
+	 */
+	@BeforeEach
+	void logPayloads() {
+		loggingSystem.setLogLevel(PAYLOAD_LOGGER, TRACE);
+	}
 
 	@Test
 	void test02_getCustomerByNamespace() {
@@ -48,6 +66,16 @@ class CustomerIT extends AbstractAppTest {
 	@Test
 	void test04_getCompanyWithProfileAndContactPersons() {
 		getCustomer(SCA);
+	}
+
+	@Test
+	void test05_getUnknownCustomer() {
+		setupCall()
+			.withServicePath(PATH + "/9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e69")
+			.withHttpMethod(GET)
+			.withExpectedResponseStatus(NOT_FOUND)
+			.withExpectedResponse(RESPONSE_FILE)
+			.sendRequestAndVerifyResponse();
 	}
 
 	@Test

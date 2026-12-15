@@ -1571,14 +1571,14 @@ och statuskoderna enligt RFC 9110. En resurs som går att ersätta eller radera 
 - `GET /{municipalityId}/party-roles/{source}` på samma URI som `PUT` ([beslut 95]).
 - Kundens etiketter läggs på med `PUT …/customers/{partyId}/labels/{labelId}`, som svarar 201 eller 204, och läses med
   `GET` på samlingen och på etiketten. En kund som redan har 50 etiketter ger 409 ([§5.7]).
-- Den tekniska loggen raderas på samma resurs som den läses, `…/customers/{partyId}/technical-log`, och kommunens logg
-  med `DELETE /{municipalityId}/technical-log?createdBefore=` ([§8.2]).
+- Den tekniska loggen raderas på samma resurs som den läses, `…/customers/{partyId}/technical-log` ([§8.2]).
 - En ombyggnad av sökindexet är ett jobb. `POST /search/reindex-jobs` svarar 202 med `Location` till jobbet, som går
   att läsa med `GET` ([§6.2]).
 - `POST /labels` med ett namn som redan finns svarar 303 See Other till den befintliga etiketten ([beslut 73]).
 
 Uppslaget och sökningarna är undantagen: de är `POST` med frågan i kroppen och svarar 200 ([beslut 24], [beslut 46]).
-Svaren har inga länkar till andra resurser.
+Kommunens `DELETE /{municipalityId}/technical-log?createdBefore=` är också ett undantag. Den gallrar kommunens logg
+efter ålder och har ingen `GET`, eftersom loggen läses per kund ([§8.2]). Svaren har inga länkar till andra resurser.
 
 **Valdes bort:**
 
@@ -1588,6 +1588,7 @@ Svaren har inga länkar till andra resurser.
 - `POST` på kundens etiketter med en lista med id:n.
 - 400 när kunden redan har 50 etiketter.
 - `DELETE` på den tekniska loggen med `partyId` som filter.
+- `GET /{municipalityId}/technical-log` för hela kommunens logg.
 - `POST /search/reindex` utan någon resurs för jobbet.
 
 **Skäl:** När resurserna och metoderna följer HTTP går ett anrop att förstå utan tjänstens egna regler: `GET` ändrar
@@ -1595,10 +1596,12 @@ ingenting, `PUT` och `DELETE` kan göras om utan att resultatet ändras, och sta
 etiketter är en mängd, och att lägga på en etikett är idempotent, så det passar `PUT` på etikettens URI. En klient som
 gör om anropet efter en timeout får 204 i stället för ett fel. 409 säger att anropet är giltigt men krockar med
 resursens nuvarande tillstånd. Ett jobb med egen URI visar om ombyggnaden är klar, har misslyckats eller har avbrutits,
-vilket annars bara syns i loggen. Med `GET` skulle uppslaget och sökningarna lägga personnummer, namn och bedömningar i
-URL:en, som loggas av dept44 och gatewayen ([beslut 46]). `QUERY` är gjord för en fråga med kropp, men stödet i WSO2
-och i klienterna är inte verifierat. Länkar i svaren används inte av någon konsument, och bakom gatewayen skulle de
-peka på tjänstens interna adress. `Location` i 201, 202 och 303 har samma problem, och det är en risk ([§13.3]).
+vilket annars bara syns i loggen. En `GET` på kommunens tekniska logg skulle lämna ut alla kunders händelser i ett
+anrop, och loggen behövs bara för en kund i taget. Med `GET` skulle uppslaget och sökningarna lägga personnummer, namn
+och bedömningar i URL:en, som loggas av dept44 och gatewayen ([beslut 46]). `QUERY` är gjord för en fråga med kropp, men
+stödet i WSO2 och i klienterna är inte verifierat. Länkar i svaren används inte av någon konsument, och bakom gatewayen
+skulle de peka på tjänstens interna adress. `Location` i 201, 202 och 303 har samma problem, och det är en risk
+([§13.3]).
 
 ## Beslut 100: PATCH följer JSON Merge Patch
 
@@ -1639,6 +1642,23 @@ och en kontroll i rutinen är lätt att glömma. Tombstonen innehåller kundens 
 hash av partyId är det också. Den sparas därför bara så länge som ett meddelande rimligen ligger i en dead letter-kö,
 eftersom det larmar när en kö inte är tom ([§12.1]). Ett meddelande som har legat längre kontrolleras innan det
 flyttas tillbaka, enligt README.
+
+## Beslut 102: IT-tester får täcka felfall
+
+IT-tester täcker happy case för alla vägar och får också täcka felfall ([§10]). Varje felfall testas i ett JUnit- eller
+resource-test, och ett IT-test kan dessutom visa felet genom hela stacken, t.ex. statuskoden, Problem-svaret eller att
+ett värde inte loggas. De felfall som bara går att visa mot en riktig broker eller en riktig OpenSearch testas bara i
+IT.
+
+**Valdes bort:**
+
+- IT-tester som bara täcker happy case.
+- 404 i `*ResourceFailureTest`, med en mockad service som kastar ett Problem.
+
+**Skäl:** Ett felfall genom hela stacken visar den statuskod och det Problem-svar som klienten får, med tjänstens egna
+detaljer. Ett resource-test med en mockad service visar bara hur ett Problem som testet själv kastar mappas. Bara
+Logbook i den riktiga stacken kan visa att numret i uppslaget aldrig loggas ([§6.1]). Att varje felfall också testas i
+ett JUnit- eller resource-test håller logiken testad nära koden.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
@@ -1728,4 +1748,5 @@ flyttas tillbaka, enligt README.
 [beslut 97]: #beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 101]: #beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
+[§10]: 10-teststrategi.md
 

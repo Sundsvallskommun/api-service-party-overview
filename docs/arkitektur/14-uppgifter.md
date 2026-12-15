@@ -303,7 +303,7 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `UnclassifiedRoleHealthIndicator` är `UP` utan rader med `UNCLASSIFIED` och `RESTRICTED` med dem, med antalet per
   kommun och källa i detaljerna men utan rollkoderna. Den ingår inte i grupperna `liveness` och `readiness`, och ett
   `PUT` utan rollen gör den `UP` igen ([§12.2]).
-- Resource-test, failure-test och IT (happy case).
+- Resource-test, failure-test och IT enligt [§10].
 
 ## C5 — Meddelandekärnan
 
@@ -522,6 +522,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   från `CUSTOMER`-meddelanden och inga från engagemangen, och en kanal med samma typ och värde visas en gång, också
   `070-123 45 67` och `0701234567`. Kundens `contactPersons[]` innehåller funktionärerna och aldrig kontaktpersoner
   från engagemangen ([§5.3]).
+- Kanalerna sorteras på typ och värde, och av två kanaler som räknas som samma visas den som kommer först.
+  Kontaktpersonerna sorteras på namn, med de utan namn sist, och sedan på id. Det gäller både kunden och engagemangen
+  ([§5.3]).
 - Varje engagemang returneras med kundens kontaktuppgifter och kontaktpersonerna i sitt objekt, både hos en privatkund
   och hos ett företag. Varje kontaktperson har sin adress, sin `protectionLevel` och Citizens värden ([§5.3]).
   Uppgifterna i ett engagemang syns varken på kunden eller på kundens andra engagemang. Kontaktuppgifterna för en sida
@@ -540,16 +543,17 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   de 70100, 72190, 86212 och 91012, i den ordningen.
 - Arbetsställena returneras sidvis, med huvudarbetsstället först och sedan efter namn, var och en med sina adresser och
   SNI-koder. Ett arbetsställe utan namn kommer sist. En privatkund och ett företag utan profil ger en tom sida, och en
-  okänd kund ger 404.
+  okänd kund ger 404. En sortering i anropet ger 400 ([§6.1]).
 - En skyddad kund, också en med `UNKNOWN`, returneras med `protectionLevel`, `classified`, `protectedNr`, namn,
   adresser och kontaktkanaler.
 - `protectionLevel` i OpenAPI-specen beskriver alla fem värden, också `UNVERIFIED` för kontaktpersoner. Där står att
   `UNKNOWN` betyder okänd skyddsstatus som ska hanteras som skyddad, och att en nivå som inte är `NONE` betyder att
   uppgifterna inte får lämnas ut utan prövning. `classified` och `protectedNr` beskrivs som Citizens värden ([§5.4]).
 - Uppslaget tar `legalId` och `partyType` i kroppen och ger samma svar som `GET` på kunden. Finns inte numret eller
-  kunden blir svaret 404. Svarar Citizen eller LegalEntity inte, eller med 5xx, blir svaret 503. Numret finns aldrig
-  i svar, loggrader eller Problem-detail. En enskild firma slås upp med `ENTERPRISE` och ägarens personnummer, med 10
-  eller 12 siffror, och ger firman och inte ägaren ([§3.1]).
+  kunden blir svaret 404. Svarar Citizen eller LegalEntity inte, eller med 5xx, blir svaret 503. Avvisar Citizen eller
+  LegalEntity anropet med 4xx blir svaret 502, och Problem-detail säger bara vilken integration som avvisade det
+  ([§6.1]). Numret finns aldrig i svar, loggrader eller Problem-detail. En enskild firma slås upp med `ENTERPRISE` och
+  ägarens personnummer, med 10 eller 12 siffror, och ger firman och inte ägaren ([§3.1]).
 - Historiken för ett engagemang sorteras förvalt på `occurred,desc` och pagineras ([§6.1]).
 - Engagemang från alla namespaces visas utan filter. `namespace`, som kan anges flera gånger, och `objectType`
   filtrerar. Med ett namespace-filter kommer engagemang utan namespace också med ([§5.1]). Förvald sortering är

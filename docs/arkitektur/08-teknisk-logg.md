@@ -76,7 +76,7 @@ Den tekniska loggen gallras efter en lagringstid ([beslut 60]). Den raderas inte
     som är äldre. Det används t.ex. för en enskild persons begäran enligt GDPR ([beslut 29]), också när kunden redan är
     raderad.
   - `DELETE /{municipalityId}/technical-log?createdBefore=` raderar kommunens rader som är äldre än `createdBefore`,
-    som krävs.
+    som krävs. Kommunens logg har ingen `GET`, eftersom loggen läses per kund ([beslut 99]).
   - `createdBefore` är en tidpunkt med zon enligt ISO 8601 och får inte ligga i framtiden, annars blir svaret 400.
 - Varje radering via REST loggas på INFO i applikationsloggen med anroparen från `X-Sent-By`, `createdBefore`, om den
   gällde en part och antalet raderade rader. partyId:t loggas aldrig, så raderingen går att spåra utan att den raderade
@@ -111,4 +111,5 @@ Inget annat gallras efter en lagringstid:
 [beslut 29]: 00-beslutslogg.md#beslut-29-den-tekniska-loggen-raderas-inte-automatiskt-vid-gdpr-radering
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
+[beslut 99]: 00-beslutslogg.md#beslut-99-api-designen-följer-rest-på-nivå-2
 

@@ -2,12 +2,14 @@ package se.sundsvall.partyoverview.apptest;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.jdbc.Sql;
 import se.sundsvall.dept44.test.AbstractAppTest;
 import se.sundsvall.dept44.test.annotation.wiremock.WireMockAppTestSuite;
 import se.sundsvall.partyoverview.Application;
 
 import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.http.HttpStatus.OK;
 
 @WireMockAppTestSuite(files = "classpath:/EngagementIT/", classes = Application.class)
@@ -21,6 +23,7 @@ class EngagementIT extends AbstractAppTest {
 	private static final String ANNA = "/2281/customers/9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e61";
 	private static final String ENGAGEMENTS = ANNA + "/engagements";
 	private static final String SNOW_CLEARING = ENGAGEMENTS + "/1e000000-0000-4000-8000-000000000001";
+	private static final String SCA_ENGAGEMENTS = "/2281/customers/442530dc-97c7-48af-945f-e684a7211085/engagements";
 	private static final String RESPONSE_FILE = "response.json";
 
 	@Test
@@ -49,8 +52,18 @@ class EngagementIT extends AbstractAppTest {
 	}
 
 	@Test
+	void test08_getEngagementOfAnotherCustomer() {
+		get(ENGAGEMENTS + "/1e000000-0000-4000-8000-000000000005", NOT_FOUND);
+	}
+
+	@Test
 	void test09_getHistory() {
 		get(SNOW_CLEARING + "/history?size=2");
+	}
+
+	@Test
+	void test10_getHistoryOfEngagementOfAnotherCustomer() {
+		get(ENGAGEMENTS + "/1e000000-0000-4000-8000-000000000005/history", NOT_FOUND);
 	}
 
 	@Test
@@ -60,7 +73,7 @@ class EngagementIT extends AbstractAppTest {
 
 	@Test
 	void test12_getEngagementOfCompany() {
-		get("/2281/customers/442530dc-97c7-48af-945f-e684a7211085/engagements/1e000000-0000-4000-8000-000000000005");
+		get(SCA_ENGAGEMENTS + "/1e000000-0000-4000-8000-000000000005");
 	}
 
 	@Test
@@ -74,13 +87,23 @@ class EngagementIT extends AbstractAppTest {
 		get(ENGAGEMENTS + "?objectType=ERRAND");
 	}
 
+	@Test
+	void test15_getEngagementsByObjectTypeAndNamespaceWithTheGlobalOnes() {
+		// SCA's global asset is shown, but not its global contract or its errand in CONTACTCENTER
+		get(SCA_ENGAGEMENTS + "?objectType=ASSET&namespace=CONTACTCENTER");
+	}
+
 	private void get(final String path) {
+		get(path, OK);
+	}
+
+	private void get(final String path, final HttpStatus status) {
 		setupCall()
 			.withServicePath(path)
 			.withHttpMethod(GET)
 			// The order of the engagements and the history is part of the answer
 			.withJsonAssertOptions(List.of())
-			.withExpectedResponseStatus(OK)
+			.withExpectedResponseStatus(status)
 			.withExpectedResponse(RESPONSE_FILE)
 			.sendRequestAndVerifyResponse();
 	}

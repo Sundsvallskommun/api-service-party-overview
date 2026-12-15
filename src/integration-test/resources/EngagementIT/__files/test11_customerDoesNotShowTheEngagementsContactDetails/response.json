@@ -35,6 +35,10 @@
 		},
 		{
 			"type": "EMAIL",
+			"value": "anna.privat@example.com"
+		},
+		{
+			"type": "EMAIL",
 			"value": "anna@example.com"
 		},
 		{
