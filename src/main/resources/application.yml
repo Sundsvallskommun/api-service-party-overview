@@ -42,6 +42,7 @@ spring:
     web:
       pageable:
         max-page-size: 100 # A larger size in a request is cut to 100
+        serialization-mode: via-dto # A page is written as content and page (size, number, totalElements, totalPages)
   datasource:
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:

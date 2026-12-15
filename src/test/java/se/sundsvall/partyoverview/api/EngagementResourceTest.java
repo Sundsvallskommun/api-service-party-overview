@@ -69,6 +69,9 @@ class EngagementResourceTest {
 				"contactChannels": [{"type": "EMAIL", "value": "anna@example.com"}],
 				"contactPersons": []
 			}]""");
+		assertThatJson(response).isObject().containsOnlyKeys("content", "page");
+		assertThatJson(response).inPath("page").isEqualTo("""
+			{"size": 20, "number": 0, "totalElements": 1, "totalPages": 1}""");
 		verify(engagementServiceMock).getEngagements(MUNICIPALITY_ID, PARTY_ID, List.of(), null, pageable);
 	}
 
@@ -92,9 +95,6 @@ class EngagementResourceTest {
 	}
 
 	@Test
-	void getEngagement() {
-		when(engagementServiceMock.getEngagement(MUNICIPALITY_ID, PARTY_ID, ENGAGEMENT_ID)).thenReturn(engagement());
-	@Test
 	void getEngagementsWithEmptyFiltersIsWithoutFilter() {
 		final var pageable = PageRequest.of(0, 20, Sort.by(Order.desc("sourceModified"), Order.desc("id")));
 		when(engagementServiceMock.getEngagements(MUNICIPALITY_ID, PARTY_ID, List.of(), null, pageable)).thenReturn(new PageImpl<>(List.of(), pageable, 0));
@@ -107,6 +107,9 @@ class EngagementResourceTest {
 		verify(engagementServiceMock).getEngagements(MUNICIPALITY_ID, PARTY_ID, List.of(), null, pageable);
 	}
 
+	@Test
+	void getEngagement() {
+		when(engagementServiceMock.getEngagement(MUNICIPALITY_ID, PARTY_ID, ENGAGEMENT_ID)).thenReturn(engagement());
 
 		final var response = webTestClient.get()
 			.uri("/{municipalityId}/customers/{partyId}/engagements/{engagementId}", MUNICIPALITY_ID, PARTY_ID, ENGAGEMENT_ID)

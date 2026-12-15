@@ -13,9 +13,11 @@ Alla sökvägar validerar med `@ValidMunicipalityId` och `@ValidUuid`. Ingen sö
 - Fältet i kroppen valideras med `@ValidNamespace(nullable = true)` och varje värde i filtret med `@ValidNamespace`.
   Filtret tar högst 10 värden ([beslut 25b]). Ett ogiltigt värde, eller fler än 10, ger 400.
 
-Listor returneras som `Page<T>` med `@ParameterObject Pageable`, och sidstorleken är högst 100. Varje lista sorteras
-till sist på `id`, så att sidorna är stabila när sorteringsnyckeln är lika. Partsrollerna är undantaget och returneras
-alltid som en hel lista ([beslut 95]). Fel returneras som Problem. `@ValidUuid` sätts inte på id-fält som är READ_ONLY.
+Listor returneras som `Page<T>` med `@ParameterObject Pageable`, och sidstorleken är högst 100. En sida skrivs ut som
+Spring Datas `PagedModel`: `content` med posterna och `page` med `size`, `number`, `totalElements` och `totalPages`
+([beslut 98]). Varje lista sorteras till sist på `id`, så att sidorna är stabila när sorteringsnyckeln är lika.
+Partsrollerna är undantaget och returneras alltid som en hel lista ([beslut 95]). Fel returneras som Problem.
+`@ValidUuid` sätts inte på id-fält som är READ_ONLY.
 
 Varje fält i en kropp valideras mot sin kolumn i [§4.3]: ett obligatoriskt fält med `@NotBlank` eller `@NotNull`, och
 en sträng med `@Size` efter kolumnens längd, t.ex. 16 tecken för `postalCode` och 255 för adressens övriga fält och för
@@ -402,4 +404,5 @@ fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3])
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [beslut 95]: 00-beslutslogg.md#beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
+[beslut 98]: 00-beslutslogg.md#beslut-98-en-sida-skrivs-ut-som-spring-datas-pagedmodel
 

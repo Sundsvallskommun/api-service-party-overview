@@ -109,55 +109,10 @@
 			"validFrom": "2026-01-01"
 		}
 	],
-	"empty": false,
-	"first": true,
-	"last": true,
-	"number": 0,
-	"numberOfElements": 4,
-	"pageable": {
-		"offset": 0,
-		"pageNumber": 0,
-		"pageSize": 100,
-		"paged": true,
-		"sort": [
-			{
-				"ascending": false,
-				"descending": true,
-				"direction": "DESC",
-				"ignoreCase": false,
-				"nullHandling": "NATIVE",
-				"property": "sourceModified"
-			},
-			{
-				"ascending": false,
-				"descending": true,
-				"direction": "DESC",
-				"ignoreCase": false,
-				"nullHandling": "NATIVE",
-				"property": "id"
-			}
-		],
-		"unpaged": false
-	},
-	"size": 100,
-	"sort": [
-		{
-			"ascending": false,
-			"descending": true,
-			"direction": "DESC",
-			"ignoreCase": false,
-			"nullHandling": "NATIVE",
-			"property": "sourceModified"
-		},
-		{
-			"ascending": false,
-			"descending": true,
-			"direction": "DESC",
-			"ignoreCase": false,
-			"nullHandling": "NATIVE",
-			"property": "id"
-		}
-	],
-	"totalElements": 4,
-	"totalPages": 1
+	"page": {
+		"number": 0,
+		"size": 100,
+		"totalElements": 4,
+		"totalPages": 1
+	}
 }

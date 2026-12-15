@@ -92,6 +92,7 @@ spring:
     web:
       pageable:
         max-page-size: 100
+        serialization-mode: via-dto # en sida skrivs ut som content och page (beslut 98)
   servlet:
     multipart:
       max-file-size: 50MB        # bilagor (beslut 79)

@@ -1532,6 +1532,25 @@ t.ex. ett dead letter. Det accepteras. Blir det ett problem kan jobbet köra om 
 det inte gick att avgöra vem som äger det har ingen person att kontrollera och omfattas inte. Det har `UNKNOWN` och
 hanteras som skyddat ([§5.4]).
 
+## Beslut 98: En sida skrivs ut som Spring Datas PagedModel
+
+En lista med sidindelning returneras som `Page<T>`, och Spring Data skriver ut sidan som `PagedModel`, med
+`spring.data.web.pageable.serialization-mode: via-dto` ([§6], [§12]). Svaret har `content` med posterna och `page` med
+`size`, `number`, `totalElements` och `totalPages`. Anropet är detsamma som förut: `page` från 0, `size` och `sort`.
+
+**Valdes bort:**
+
+- Att skriva ut `PageImpl` som den är, vilket är Spring Datas förval.
+- dept44-models: en parameterklass med `page` från 1, `limit`, `sortBy` och `sortDirection`, och ett svar med listan
+  och `PagingAndSortingMetaData`.
+
+**Skäl:** Spring Data garanterar inte att formatet för `PageImpl` är stabilt, så det kan ändras när Spring Data
+uppgraderas, och Spring loggar en varning om det. Det visar också tjänstens interna sortering, t.ex. `id` sist och
+null-hanteringen för arbetsställenas namn. `PagedModel` har ett format som Spring Data håller stabilt. Det kräver bara
+en inställning, och controllers, services och anrop är desamma. springdoc beskriver `PagedModel` i OpenAPI-specen.
+dept44-models hade krävt en klass för svaret och en för anropet för varje lista, sidnummer från 1 och samma riktning för
+alla sorteringsfält. Dess `@MaxPagingLimit` ger dessutom 400 för en för stor sida, medan en sida här begränsas till 100.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -1567,6 +1586,7 @@ hanteras som skyddat ([§5.4]).
 [§3.5]: 03-meddelanden.md#35-tillämpning
 [§3.7]: 03-meddelanden.md#37-felhantering
 [§12]: 12-drift.md
+[§6]: 06-rest-api.md
 [§5.2]: 05-synlighet-och-kunddata.md#52-namn-och-adress
 [beslut 58]: #beslut-58-företagsuppgifter-lagras-i-en-egen-profil
 [§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter

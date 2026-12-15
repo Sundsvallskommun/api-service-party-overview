@@ -310,7 +310,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PageWorkplace"
+                $ref: "#/components/schemas/PagedModelWorkplace"
         "400":
           description: Bad request
           content:
@@ -414,7 +414,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PageEngagement"
+                $ref: "#/components/schemas/PagedModelEngagement"
         "400":
           description: Bad request
           content:
@@ -556,7 +556,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PageHistoryEntry"
+                $ref: "#/components/schemas/PagedModelHistoryEntry"
         "400":
           description: Bad request
           content:
@@ -1070,65 +1070,38 @@ components:
             \ then by role"
           items:
             $ref: "#/components/schemas/PartyRole"
-    PageWorkplace:
+    PageMetadata:
       type: object
       properties:
-        totalPages:
+        size:
           type: integer
-          format: int32
+          format: int64
+        number:
+          type: integer
+          format: int64
         totalElements:
           type: integer
           format: int64
-        size:
+        totalPages:
           type: integer
-          format: int32
+          format: int64
+      required:
+      - number
+      - size
+      - totalElements
+      - totalPages
+    PagedModelWorkplace:
+      type: object
+      properties:
         content:
           type: array
           items:
             $ref: "#/components/schemas/Workplace"
-        number:
-          type: integer
-          format: int32
-        sort:
-          $ref: "#/components/schemas/SortObject"
-        pageable:
-          $ref: "#/components/schemas/PageableObject"
-        numberOfElements:
-          type: integer
-          format: int32
-        first:
-          type: boolean
-        last:
-          type: boolean
-        empty:
-          type: boolean
-    PageableObject:
-      type: object
-      properties:
-        offset:
-          type: integer
-          format: int64
-        paged:
-          type: boolean
-        pageNumber:
-          type: integer
-          format: int32
-        pageSize:
-          type: integer
-          format: int32
-        sort:
-          $ref: "#/components/schemas/SortObject"
-        unpaged:
-          type: boolean
-    SortObject:
-      type: object
-      properties:
-        empty:
-          type: boolean
-        sorted:
-          type: boolean
-        unsorted:
-          type: boolean
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     Workplace:
       type: object
       description: "One of a company's workplaces, from LegalEntity"
@@ -1262,38 +1235,18 @@ components:
             \ level. They are shown neither on the customer nor on its other engagements"
           items:
             $ref: "#/components/schemas/ContactPerson"
-    PageEngagement:
+    PagedModelEngagement:
       type: object
       properties:
-        totalPages:
-          type: integer
-          format: int32
-        totalElements:
-          type: integer
-          format: int64
-        size:
-          type: integer
-          format: int32
         content:
           type: array
           items:
             $ref: "#/components/schemas/Engagement"
-        number:
-          type: integer
-          format: int32
-        sort:
-          $ref: "#/components/schemas/SortObject"
-        pageable:
-          $ref: "#/components/schemas/PageableObject"
-        numberOfElements:
-          type: integer
-          format: int32
-        first:
-          type: boolean
-        last:
-          type: boolean
-        empty:
-          type: boolean
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     HistoryEntry:
       type: object
       description: An activity in the history
@@ -1317,38 +1270,18 @@ components:
           description: When the activity occurred
           examples:
           - 2026-11-03T08:00:00+01:00
-    PageHistoryEntry:
+    PagedModelHistoryEntry:
       type: object
       properties:
-        totalPages:
-          type: integer
-          format: int32
-        totalElements:
-          type: integer
-          format: int64
-        size:
-          type: integer
-          format: int32
         content:
           type: array
           items:
             $ref: "#/components/schemas/HistoryEntry"
-        number:
-          type: integer
-          format: int32
-        sort:
-          $ref: "#/components/schemas/SortObject"
-        pageable:
-          $ref: "#/components/schemas/PageableObject"
-        numberOfElements:
-          type: integer
-          format: int32
-        first:
-          type: boolean
-        last:
-          type: boolean
-        empty:
-          type: boolean
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     PerformedBy:
       type: object
       description: "Who performed an activity, as the source gave it"

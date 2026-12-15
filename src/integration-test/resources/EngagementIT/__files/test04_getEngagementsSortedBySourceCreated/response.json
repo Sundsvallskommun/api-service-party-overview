@@ -73,55 +73,10 @@
 			"title": "Bygglov"
 		}
 	],
-	"empty": false,
-	"first": false,
-	"last": true,
-	"number": 1,
-	"numberOfElements": 2,
-	"pageable": {
-		"offset": 2,
-		"pageNumber": 1,
-		"pageSize": 2,
-		"paged": true,
-		"sort": [
-			{
-				"ascending": true,
-				"descending": false,
-				"direction": "ASC",
-				"ignoreCase": false,
-				"nullHandling": "NATIVE",
-				"property": "sourceCreated"
-			},
-			{
-				"ascending": true,
-				"descending": false,
-				"direction": "ASC",
-				"ignoreCase": false,
-				"nullHandling": "NATIVE",
-				"property": "id"
-			}
-		],
-		"unpaged": false
-	},
-	"size": 2,
-	"sort": [
-		{
-			"ascending": true,
-			"descending": false,
-			"direction": "ASC",
-			"ignoreCase": false,
-			"nullHandling": "NATIVE",
-			"property": "sourceCreated"
-		},
-		{
-			"ascending": true,
-			"descending": false,
-			"direction": "ASC",
-			"ignoreCase": false,
-			"nullHandling": "NATIVE",
-			"property": "id"
-		}
-	],
-	"totalElements": 4,
-	"totalPages": 2
+	"page": {
+		"number": 1,
+		"size": 2,
+		"totalElements": 4,
+		"totalPages": 2
+	}
 }

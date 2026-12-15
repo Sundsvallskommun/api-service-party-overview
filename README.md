@@ -211,6 +211,7 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                        |
 | `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below          |
 | `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                    |
+| `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                    |
 
 `integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
 underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
@@ -288,7 +289,8 @@ database is tested in JUnit tests, as above.
 - `GET /{municipalityId}/customers/{partyId}/workplaces` returns a company's workplaces, with the main workplace first.
 
 `namespace` is an optional query parameter that may be repeated. With it, only the details in those namespaces and the
-global ones are returned. Lists are pages of at most 100 items. The rules are in [section 6][rest-api].
+global ones are returned. Lists are pages of at most 100 items, with the items in `content` and `size`, `number`,
+`totalElements` and `totalPages` in `page`. The rules are in [section 6][rest-api].
 
 ## Party roles
 

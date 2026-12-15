@@ -123,71 +123,10 @@
 			]
 		}
 	],
-	"empty": false,
-	"first": false,
-	"last": false,
-	"number": 1,
-	"numberOfElements": 4,
-	"pageable": {
-		"offset": 4,
-		"pageNumber": 1,
-		"pageSize": 4,
-		"paged": true,
-		"sort": [
-			{
-				"ascending": false,
-				"descending": true,
-				"direction": "DESC",
-				"ignoreCase": false,
-				"nullHandling": "NATIVE",
-				"property": "mainWorkplace"
-			},
-			{
-				"ascending": true,
-				"descending": false,
-				"direction": "ASC",
-				"ignoreCase": false,
-				"nullHandling": "NULLS_LAST",
-				"property": "name"
-			},
-			{
-				"ascending": true,
-				"descending": false,
-				"direction": "ASC",
-				"ignoreCase": false,
-				"nullHandling": "NATIVE",
-				"property": "id"
-			}
-		],
-		"unpaged": false
-	},
-	"size": 4,
-	"sort": [
-		{
-			"ascending": false,
-			"descending": true,
-			"direction": "DESC",
-			"ignoreCase": false,
-			"nullHandling": "NATIVE",
-			"property": "mainWorkplace"
-		},
-		{
-			"ascending": true,
-			"descending": false,
-			"direction": "ASC",
-			"ignoreCase": false,
-			"nullHandling": "NULLS_LAST",
-			"property": "name"
-		},
-		{
-			"ascending": true,
-			"descending": false,
-			"direction": "ASC",
-			"ignoreCase": false,
-			"nullHandling": "NATIVE",
-			"property": "id"
-		}
-	],
-	"totalElements": 10,
-	"totalPages": 3
+	"page": {
+		"number": 1,
+		"size": 4,
+		"totalElements": 10,
+		"totalPages": 3
+	}
 }
