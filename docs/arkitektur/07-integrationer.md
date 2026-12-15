@@ -126,9 +126,9 @@ Fel från Citizen hanteras olika beroende på var anropet görs:
 - *När skyddsstatus, eller en ny företagskunds organisationsnummer och ägare, hämtas i meddelandeflödet:* om Citizen
   eller LegalEntity inte svarar, svarar 5xx, 429 eller 408, eller har en öppen circuit breaker, får nya kunder och
   kontaktpersoner `UNKNOWN`, eller `UNVERIFIED` för en kontaktperson där det inte gick att avgöra om den är en enskild
-  firma ([§5.3], [§5.4]). Felet kastas inte vidare, så meddelandet görs inte om och källans kö står inte still ([§3.7]).
-  Felet loggas på WARN, en rad per integration och meddelande, med källan och antalet berörda kunder och
-  kontaktpersoner, men utan partyId, så att det går att se vilka källor som kan behöva en ny grundladdning ([§13.3]).
+  firma ([§5.3], [§5.4]). Felet kastas inte vidare, så meddelandet görs inte om och kön står inte still ([§3.7]). Felet
+  loggas på WARN, en rad per integration och meddelande, med källan och antalet berörda kunder och kontaktpersoner, men
+  utan partyId, så att det går att se vilka källor som kan behöva en ny grundladdning ([§13.3]).
 - *När partyId slås upp i meddelandeflödet:* ett fel görs om som andra avbrott ([§3.7]), eftersom en part utan
   partyId inte kan tillämpas. Undantaget är en ny företagskunds funktionärer, och uppslaget av deras nummer, där
   kunden i stället skapas utan profil ([§5.5]). Kunden räknas då med i samma WARN.

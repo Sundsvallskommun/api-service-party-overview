@@ -28,7 +28,7 @@ Kuvertet följer CloudEvents 1.0 i AMQP-bindningens binära läge ([beslut 62]),
 
 Lyssnaren dead-letterar ett meddelande som saknar någon av de obligatoriska headrarna. Den dead-letterar också ett
 meddelande där `message-id` inte är ett UUID, `cloudEvents:id` inte är samma värde, `cloudEvents:specversion` inte är
-`1.0` eller `cloudEvents:source` inte är källan som kön hör till i `integration.sources` ([§12]). Detsamma gäller när
+`1.0` eller `cloudEvents:source` inte är en källa i `integration.sources` ([§12], [beslut 17]). Detsamma gäller när
 `cloudEvents:type` inte stämmer med `objectType` och `operation` i kroppen (C11). Routing key, `cloudEvents:time` och
 `cloudEvents:subject` kontrolleras inte ([beslut 80]).
 
@@ -161,51 +161,67 @@ finns i schemat. De regler som de genererade klasserna saknar, som att kommunkod
 
 ## 3.2 Topologi
 
-|        Publicerare        |             Exchange              |              Kö för party-overview               |   Källa (`source`)   |
-|---------------------------|-----------------------------------|--------------------------------------------------|----------------------|
-| SupportManagement         | `api-fabriken.support-management` | `api-fabriken.party-overview.support-management` | `SUPPORT_MANAGEMENT` |
-| party-assets              | `api-fabriken.party-assets`       | `api-fabriken.party-overview.party-assets`       | `PARTY_ASSETS`       |
-| contract                  | `api-fabriken.contract`           | `api-fabriken.party-overview.contract`           | `CONTRACT`           |
-| Casedata                  | `api-fabriken.case-data`          | `api-fabriken.party-overview.case-data`          | `CASE_DATA`          |
-| ContactSettings           | `api-fabriken.contact-settings`   | `api-fabriken.party-overview.contact-settings`   | `CONTACT_SETTINGS`   |
-| byggr-integrator (ByggR)  | `api-fabriken.byggr-integrator`   | `api-fabriken.party-overview.byggr`              | `BYGGR`              |
-| invoice-cache (Raindance) | `api-fabriken.invoice-cache`      | `api-fabriken.party-overview.invoice-cache`      | `INVOICE_CACHE`      |
+Alla källor publicerar på samma exchange, `api-fabriken.crm-object`, av typen `topic` ([beslut 112]). Exchangen är
+meddelandekontraktet: den bär bara meddelanden enligt [§3.1] och ägs inte av någon tjänst. Publicerare och konsumenter
+är många-till-många. Varje publicerare av kontraktet publicerar på exchangen, och varje tjänst som lyssnar binder en
+egen kö till den. party-overviews kö är `api-fabriken.party-overview.crm-object` ([beslut 1]), och den tar emot alla
+källors meddelanden.
 
-Kön heter efter källan ([beslut 1]) och exchangen efter den publicerande tjänsten. För ByggR skiljer sig namnen,
-eftersom byggr-integrator publicerar källan `BYGGR` ([§11.7]).
+|        Publicerare        |   Källa (`source`)   |
+|---------------------------|----------------------|
+| SupportManagement         | `SUPPORT_MANAGEMENT` |
+| party-assets              | `PARTY_ASSETS`       |
+| contract                  | `CONTRACT`           |
+| Casedata                  | `CASE_DATA`          |
+| ContactSettings           | `CONTACT_SETTINGS`   |
+| byggr-integrator (ByggR)  | `BYGGR`              |
+| invoice-cache (Raindance) | `INVOICE_CACHE`      |
 
-Varje kö deklareras som en quorum-kö i party-overviews driftkonfiguration med rabbitmq-topology-chartet ([§12]). Bara
-det som inte går att sätta med en policy är kö-argument ([beslut 66]):
+Källan står i headern `cloudEvents:source`, och party-overview tar den därifrån ([beslut 17]). byggr-integrator
+publicerar källan `BYGGR` ([§11.7]). Brokern kontrollerar inte headern, så en publicerare kan sätta en annan källas namn
+([§13.3]).
+
+Topologin deklareras i rabbitmq-topology-repot (`argocd/helm/rabbitmq-topology` i GitLab), med en fil per kontrakt.
+`contracts/crm-object.yaml` listar exchangen, publicerarna och konsumenterna, och Argo CD driftsätter repot i varje
+kluster. Varken party-overview eller publicerarna deklarerar topologi, i koden eller i sin egen driftkonfiguration.
+
+Kön är en quorum-kö. Bara det som inte går att sätta med en policy är kö-argument ([beslut 66]):
 
 - `x-queue-type: quorum`
 - `x-single-active-consumer: true`. Det går inte att lägga till på en befintlig kö och måste finnas när kön skapas.
 
-Resten sätts med en policy per kö:
+Resten sätts med en policy för kön:
 
 - `dead-letter-exchange` och `dead-letter-routing-key`, som leder till köns egen dead letter-kö (`….dlq`)
 - `delivery-limit: 5`
 - `dead-letter-strategy: at-least-once` och `overflow: reject-publish`. Utan dem är dead-letteringen i en quorum-kö
   at-most-once, och ett meddelande kan försvinna på vägen till dead letter-kön.
+- `max-length: 100000` och `max-length-bytes: 268435456` (256 MiB). En full kö tar inte emot fler meddelanden, och
+  publiceraren får en nack.
 
-Policyns mönster matchar bara köns eget namn, t.ex. `^api-fabriken\.party-overview\.support-management$`, så att dead
-letter-köerna inte får den. En kö har bara en policy åt gången, den med högst prioritet. Därför står alla värden i
-samma policy, och den har högre prioritet än andra policyer vars mönster matchar kön.
+Policyns mönster matchar bara köns eget namn, `^api-fabriken\.party-overview\.crm-object$`, så att dead letter-kön inte
+får den. En kö har bara en policy åt gången, den med högst prioritet. Därför står alla värden i samma policy, och den
+har högre prioritet än rabbitmq-topologys grundpolicy, som matchar alla api-fabrikens köer och ger dead letter-kön samma
+gränser men ingen dead-lettering.
 
-Publicerarens exchange är av typen `topic`. Kön binds till den med `#` och tar emot alla objekttyper från källan.
-Bindningen deklareras med kön i party-overviews driftkonfiguration, och exchangen i publicerarens.
+Kön binds till exchangen med `#` och tar emot alla objekttyper från alla källor. Ett meddelande som ingen kö tar emot
+hamnar i `api-fabriken.unroutable`, där det sparas i högst sju dagar.
 
-Dead letter-köerna har ingen TTL. Köerna kan innehålla personuppgifter, t.ex. ett legalId eller namn, och därför har
-bara drift och utvecklare åtkomst. Det larmas när en dead letter-kö inte är tom ([§12.1]).
+Dead letter-kön har ingen TTL. Den kan innehålla personuppgifter, t.ex. ett legalId eller namn, och därför har bara
+drift och utvecklare åtkomst, utöver party-overviews AMQP-användare. Det larmas när den inte är tom ([§12.1]).
 
-Ändringskön för företag och personer ([§5.5]) deklareras på samma sätt, med en egen policy men utan
+rabbitmq-topology skapar en AMQP-användare per tjänst, med lösenordet i en secret i tjänstens namespace. Varje
+publicerare får write på exchangen. party-overview får read på sin kö och sin dead letter-kö, eftersom en passiv
+deklaration från RabbitMQ 4.3.1 kräver en rättighet på kön ([§12.1]). Ingen får configure, och party-overview deklarerar
+ingen topologi själv.
+
+Ändringskön för företag och personer ([§5.5]) deklareras också i rabbitmq-topology, med en egen policy men utan
 `x-single-active-consumer`, och binds till exchangen hos köns förvaltare ([§13.1]).
-
-party-overview deklarerar ingen topologi själv, och dess AMQP-användare saknar configure-rättighet.
 
 ## 3.3 Flödet genom tjänsten
 
 ```
-MessageListener (alla köer)                          ingen transaktion
+MessageListener (källornas kö)                       ingen transaktion
   └─ MessageService.handle(source, messageId, message)
        1. validera (@Valid i en @Validated-böna) och mappa till ObjectChange  ─ ogiltigt → dead letter direkt
        2. läs partsrollerna för (kommun, källa)
@@ -272,8 +288,8 @@ MessageListener (alla köer)                          ingen transaktion
   vanlig fråga ögonblicksbilden från transaktionens första läsning. En kontroll efter en låsväntan skulle då missa det
   som en annan transaktion hann skriva, t.ex. ett nytt engagemang på en kund som annars raderas automatiskt och tar det
   nya engagemanget med sig i kaskaden.
-- `MessageListener` tar källan ur headern `AmqpHeaders.CONSUMER_QUEUE` och slår upp den i konfigurationen
-  `integration.sources` ([§12]).
+- `MessageListener` tar källan ur headern `cloudEvents:source` och kontrollerar att den finns i `integration.sources`
+  ([§12], [beslut 17]).
 - En rad som saknas, som källobjektet, en kund eller personens rad i `registry_person`, skapas med `saveAndFlush` direkt
   efter `FOR UPDATE`, så att den låses i samma ordning som de andra raderna. Har ett annat meddelande skapat samma rad
   samtidigt görs transaktionen om av `DeadlockRetry`, som då hittar raden ([beslut 92]). `MessageWriter` är en egen
@@ -462,8 +478,9 @@ dept44-starter-rabbitmq klassar felen (`TransientFailures`):
 Ett meddelande som misslyckas rullas tillbaka helt och syns inte i den tekniska loggen. Det syns i starterns WARN-rad
 och i dead letter-kön.
 
-Omförsöken görs i lyssnarens tråd. Varje kö har en egen konsument i en direct-container, och startern kör varje
-konsument i en egen virtuell tråd ([§9], [§12]), så under ett omförsök står bara den källans kö still.
+Omförsöken görs i lyssnarens tråd. Källornas kö har en konsument, med single-active-consumer, så under ett omförsök står
+kön still för alla källor ([§13.3]). Ändringskön har en egen konsument i en direct-container, och startern kör varje
+konsument i en egen virtuell tråd ([§9], [§12]), så ändringskön står inte still under ett omförsök på källornas kö.
 
 [§3.3]: #33-flödet-genom-tjänsten
 [§3.4]: #34-versionsmatrisen
@@ -504,4 +521,7 @@ konsument i en egen virtuell tråd ([§9], [§12]), så under ett omförsök st�
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
+[beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
+[beslut 112]: 00-beslutslogg.md#beslut-112-en-gemensam-exchange-för-alla-källor
+[§3.1]: #31-krav-på-det-gemensamma-formatet
 

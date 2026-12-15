@@ -5,7 +5,7 @@ Del av [arkitekturen för party-overview](README.md).
 ## Beslut 1: Namnet party-overview behålls
 
 Tjänsten behåller namnet party-overview: repot `api-service-party-overview`, paketet `se.sundsvall.partyoverview` och
-köerna `api-fabriken.party-overview.<källa>`.
+kön `api-fabriken.party-overview.crm-object`.
 
 **Valdes bort:** Byta namn till crm.
 
@@ -134,14 +134,14 @@ grundladdning skulle då väcka det till liv. Övriga tombstones innehåller ing
 
 ## Beslut 13: Radlås och single-active-consumer
 
-Samtidighet hanteras med radlås på `source_object` och kunder (`SELECT … FOR UPDATE`, kunderna i partyId-ordning, och
-en rad som saknas skapas med `saveAndFlush`, [beslut 92]) med READ COMMITTED, plus `x-single-active-consumer` på varje
-källas kö.
+Samtidighet hanteras med radlås på `source_object` och kunder (`SELECT … FOR UPDATE`, kunderna i partyId-ordning, och en
+rad som saknas skapas med `saveAndFlush`, [beslut 92]) med READ COMMITTED, plus `x-single-active-consumer` på källornas
+kö.
 
 **Valdes bort:** Att lita enbart på single-active-consumer, som POC:en gjorde.
 
-**Skäl:** Flera köer och REST kan skriva till samma kund. Single-active-consumer behövs ändå för att objektets historik
-ska komma i rätt ordning.
+**Skäl:** Källornas kö, ändringskön och REST kan skriva till samma kund. Single-active-consumer behövs ändå för att
+objektets historik ska komma i rätt ordning.
 
 ## Beslut 14: Tre sätt att radera en kund
 
@@ -222,16 +222,22 @@ publiceraren inte kan normalisera och därför skickar utan id ([§11.1]). Felet
 dead letter-kö. Ett fel i publicerarens kod, som ett fält av fel typ, dead-letteras fortfarande. En publicerare som av
 en bugg aldrig sätter id på sina `CUSTOMER`-meddelanden syns däremot bara som WARN.
 
-## Beslut 17: En lyssnare och en mappning för alla källors köer
+## Beslut 17: En lyssnare och en mappning för alla källor
 
-En lyssnarklass och en mappning hanterar alla källors köer, med en listener-container per kö ([§9]). Källan bestäms av
-kön, inte av något i meddelandet. Ändringskön har en egen lyssnare ([§5.5]).
+En lyssnarklass och en mappning hanterar alla källors meddelanden, som kommer på samma kö ([beslut 112], [§9]). Källan
+bestäms av headern `cloudEvents:source`, som ska vara en av källorna i `integration.sources` ([§3.1], [§12]).
+Ändringskön har en egen lyssnare ([§5.5]).
 
-**Valdes bort:** Ett paket och en översättare per källa, som i POC:en, eller en enda container för alla köer.
+**Valdes bort:**
 
-**Skäl:** Det gemensamma formatet gör översättarna onödiga. Kön kan bara nås via källans egen exchange. Med en
-container per kö syns varje kö för sig i dept44:s hälsokontroll `rabbitListeners`, och varje kö kan stoppas och startas
-för sig.
+- Ett paket och en översättare per källa, som i POC:en.
+- Att källan bestäms av kön, med en exchange och en kö per källa ([beslut 112]).
+- Att brokern kontrollerar avsändaren med AMQP-egenskapen `user_id`.
+
+**Skäl:** Det gemensamma formatet gör översättarna onödiga. Alla källor publicerar på samma exchange, så kön säger inte
+vem som skickade meddelandet. `user_id` skulle göra avsändarens identitet obligatorisk för varje publicerare, även för
+dem som inte är api-fabrikens tjänster. Brokern kontrollerar därför inte källan, och en publicerare med write på
+exchangen kan sätta en annan källas namn. Det är en accepterad risk ([§13.3]).
 
 ## Beslut 18: Historiken kommer från källans aktiviteter
 
@@ -640,13 +646,13 @@ därför `UNVERIFIED` bara när den saknar id eller när en enskild firmas ägar
 - Att kontaktpersoner som inte kan kontrolleras får `UNKNOWN`.
 - Att en kontaktperson från REST får `UNVERIFIED` när LegalEntity inte svarar.
 
-**Skäl:** Med single-active-consumer skulle hela källans kö stå still i cirka 8 minuter per meddelande. Meddelanden som
-flyttas tillbaka från dead letter-kön kommer i fel ordning och tappar sina aktiviteter. Uppgifterna sparas, och
-`UNKNOWN` visar att de ska hanteras som skyddade tills statusen är känd. Ett eget värde visar att statusen är okänd, i
-stället för en skyddsnivå som personen kanske inte har. `UNKNOWN` betyder alltid att den nattliga kontrollen ersätter
-värdet. Kontaktpersoner utan id är vanliga. Med `UNKNOWN` för dem skulle `hasProtectedContacts` vara sant för nästan
-alla företag och inte skilja ut dem som har skyddade kontaktpersoner. Via REST kan anroparen försöka igen, och utan en
-källa skulle `UNVERIFIED` stå kvar för alltid.
+**Skäl:** Med single-active-consumer skulle kön, och därmed alla källor, stå still i cirka 8 minuter per meddelande.
+Meddelanden som flyttas tillbaka från dead letter-kön kommer i fel ordning och tappar sina aktiviteter. Uppgifterna
+sparas, och `UNKNOWN` visar att de ska hanteras som skyddade tills statusen är känd. Ett eget värde visar att statusen
+är okänd, i stället för en skyddsnivå som personen kanske inte har. `UNKNOWN` betyder alltid att den nattliga kontrollen
+ersätter värdet. Kontaktpersoner utan id är vanliga. Med `UNKNOWN` för dem skulle `hasProtectedContacts` vara sant för
+nästan alla företag och inte skilja ut dem som har skyddade kontaktpersoner. Via REST kan anroparen försöka igen, och
+utan en källa skulle `UNVERIFIED` stå kvar för alltid.
 
 ## Beslut 49: contract publicerar bara avtalsparter
 
@@ -915,8 +921,8 @@ funktionärernas.
 
 ## Beslut 66: Köernas inställningar sätts med policyer
 
-Dead-lettering, `delivery-limit`, `dead-letter-strategy` och `overflow` sätts med en policy per kö i tjänstens
-driftkonfiguration. Bara kötypen och `x-single-active-consumer` är kö-argument ([§3.2]).
+Dead-lettering, `delivery-limit`, `dead-letter-strategy` och `overflow` sätts med en policy per kö i
+rabbitmq-topology-repot ([beslut 112]). Bara kötypen och `x-single-active-consumer` är kö-argument ([§3.2]).
 
 **Valdes bort:** Att sätta alla inställningar som kö-argument när kön skapas.
 
@@ -945,7 +951,7 @@ markerar då liveness som `BROKEN`, så att podden startas om.
 
 **Skäl:** En omstart tar ner REST-API:t också, och tjänsten startar om i en loop tills kön eller användaren finns. En
 felkonfigurerad kö ska larma, inte ta ner kundvyn för hela kommunen. Startern kör varje direct-konsument i en egen
-virtuell tråd, så köerna väntar inte på varandra.
+virtuell tråd, så källornas kö och ändringskön väntar inte på varandra.
 
 ## Beslut 69: Den nattliga kontrollen raderar kunder utan innehåll
 
@@ -1687,28 +1693,27 @@ engagemang har ingen sida.
 
 ## Beslut 104: invoice-cache publicerar Raindances kundfakturor
 
-invoice-cache publicerar kundfakturorna i Raindance med objekttypen `INVOICE` och källan `INVOICE_CACHE`, på exchangen
-`api-fabriken.invoice-cache` och kön `api-fabriken.party-overview.invoice-cache` ([§11.8]). Fakturorna publiceras utan
-namespace, som för contract och party-assets ([beslut 23]). Meddelandet har fakturans metadata men aldrig PDF:en.
-Vilken metadata det är står i fråga 9 ([§13.1]). Partstyperna som publiceras står i invoice-caches konfiguration,
-med både `PRIVATE` och `ENTERPRISE` som förval. De följer samma regler som asset-typerna hos party-assets
-([§11.1] punkt 7): en faktura vars kund har en annan partstyp publiceras inte, och tas en typ bort publiceras typens
-fakturor som `DELETE`.
+invoice-cache publicerar kundfakturorna i Raindance med objekttypen `INVOICE` och källan `INVOICE_CACHE`, på den
+gemensamma exchangen `api-fabriken.crm-object` ([beslut 112], [§11.8]). Fakturorna publiceras utan namespace, som för
+contract och party-assets ([beslut 23]). Meddelandet har fakturans metadata men aldrig PDF:en. Vilken metadata det är
+står i fråga 9 ([§13.1]). Partstyperna som publiceras står i invoice-caches konfiguration, med både `PRIVATE` och
+`ENTERPRISE` som förval. De följer samma regler som asset-typerna hos party-assets ([§11.1] punkt 7): en faktura vars
+kund har en annan partstyp publiceras inte, och tas en typ bort publiceras typens fakturor som `DELETE`.
 
 **Valdes bort:**
 
 - Att frontend hämtar fakturorna från invoice-cache när en kund öppnas.
-- Källan `RAINDANCE` med kön `api-fabriken.party-overview.raindance`.
+- Källan `RAINDANCE`.
 - Namespacet `INVOICECACHE`.
 - Att publicera `DELETE` för varje ny eller ändrad faktura vars partstyp inte står i konfigurationen.
 
-**Skäl:** Kundvyn ska byggas med en fråga mot party-overviews databas och inte med anrop till andra tjänster.
-Kön heter efter källan ([beslut 1]), och en kö som heter efter Raindance när tjänsten heter invoice-cache skulle
-förvirra. Ett namespace står för en verksamhet, och fakturorna kommer från hela kommunen. Med ett namespace skulle
-fakturorna försvinna ur kundvyn när en verksamhet filtrerar på sitt eget ([§5.1]). Ett namespace kan läggas till
-senare. Partstyperna står i konfigurationen så att dataskyddsombudets svar om privatpersoner bara ändrar den, som
-vitlistorna i [beslut 50] och [beslut 84]. Med `DELETE` för varje ändrad faktura av en utesluten typ skulle fakturor
-som aldrig har publicerats få tombstones, och de skulle inte komma tillbaka när typen läggs till ([§3.4]).
+**Skäl:** Kundvyn ska byggas med en fråga mot party-overviews databas och inte med anrop till andra tjänster. En källa
+som heter efter Raindance när tjänsten heter invoice-cache skulle förvirra. Ett namespace står för en verksamhet, och
+fakturorna kommer från hela kommunen. Med ett namespace skulle fakturorna försvinna ur kundvyn när en verksamhet
+filtrerar på sitt eget ([§5.1]). Ett namespace kan läggas till senare. Partstyperna står i konfigurationen så att
+dataskyddsombudets svar om privatpersoner bara ändrar den, som vitlistorna i [beslut 50] och [beslut 84]. Med `DELETE`
+för varje ändrad faktura av en utesluten typ skulle fakturor som aldrig har publicerats få tombstones, och de skulle
+inte komma tillbaka när typen läggs till ([§3.4]).
 
 ## Beslut 105: invoice-cache hittar ändringarna med en hash över hela fönstret
 
@@ -1880,6 +1885,21 @@ bytet hanteras fakturan i R2. Filnamnet är `Faktura_<NR>_to_<KUNDID>.pdf`, och 
 ligger på Samba med RK:s `KUNDID`. I december 2026 fanns ingen PDF med R2:s `KUNDID` i namnet. Med R2:s filnamn skulle
 PDF:erna för de flyttade fakturorna inte gå att hämta.
 
+## Beslut 112: En gemensam exchange för alla källor
+
+Alla källor publicerar på samma exchange, `api-fabriken.crm-object`. Exchangen är meddelandekontraktet ([§3.1]) och ägs
+inte av någon tjänst. Publicerare och konsumenter är många-till-många: varje publicerare av kontraktet publicerar på
+exchangen, och varje tjänst som lyssnar binder en egen kö till den. party-overview har en kö,
+`api-fabriken.party-overview.crm-object`. Topologin deklareras i rabbitmq-topology-repot, inte i tjänsternas egen
+driftkonfiguration ([§3.2]).
+
+**Valdes bort:** En exchange per publicerare och en kö per källa, deklarerade i varje tjänsts driftkonfiguration.
+
+**Skäl:** En exchange är ett kontrakt mellan alla som publicerar och alla som lyssnar, så ingen enskild tjänst äger den.
+En ny publicerare blir en rad i kontraktet, och en ny konsument en egen kö på samma exchange. party-overview behöver
+ingen ny kö för en ny källa, bara källans namn i `integration.sources`. Priset är att alla källor står still när ett
+meddelande görs om, och att en grundladdning köar framför de andra källornas ändringar ([§13.3]).
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -1971,10 +1991,10 @@ PDF:erna för de flyttade fakturorna inte gå att hämta.
 [beslut 98]: #beslut-98-en-sida-skrivs-ut-som-spring-datas-pagedmodel
 [§10]: 10-teststrategi.md
 [§11.8]: 11-publicerare.md#118-invoice-cache-invoice
-[beslut 1]: #beslut-1-namnet-party-overview-behålls
 [beslut 84]: #beslut-84-byggr-integrator-publicerar-bara-ärendetyper-på-en-vitlista
 [beslut 107]: #beslut-107-invoice-caches-outbox-avviker-från-111
 [beslut 108]: #beslut-108-invoice-cache-slår-upp-partyid-och-skickar-kunden-utan-namn-och-adress
 [beslut 109]: #beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 [beslut 104]: #beslut-104-invoice-cache-publicerar-raindances-kundfakturor
+[beslut 112]: #beslut-112-en-gemensam-exchange-för-alla-källor
 

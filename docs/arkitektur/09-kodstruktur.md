@@ -49,7 +49,7 @@ se.sundsvall.partyoverview
 │  │  │                         ProtectionRefreshHealthIndicator (§12.3)
 │  │  ├─ model/                 entiteter, AbstractHistoryEntity, AbstractAssignedIdEntity, inbäddade typer, enums
 │  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
-│  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (källa → kö),
+│  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (kön och källorna),
 │  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration
 │  ├─ citizen/                  CitizenClient, CitizenIntegration, CitizenMapper, model/, configuration/
 │  └─ legalentity/              LegalEntityClient, LegalEntityIntegration, LegalEntityMapper, model/, configuration/
@@ -87,8 +87,8 @@ se.sundsvall.partyoverview
   transaktion just har skapat och försöker skriva över den. Det ger inget dubblerat nyckelfel, så `DeadlockRetry` gör
   inte om transaktionen. Ett test kontrollerar att varje sådan entitet ärver klassen. Undantaget är en entitet med
   `@MapsId`, vars id kommer från en förälder som anroparen redan har låst.
-- **Lyssnaren:** en klass, `MessageListener`, men en direct-container per kö ([beslut 17], [beslut 68]). Endpointerna
-  registreras med `RabbitListenerConfigurer`, en per post i `integration.sources`, så att de ligger i Springs
+- **Lyssnaren:** en klass, `MessageListener`, med en direct-container för källornas kö ([beslut 17], [beslut 68]).
+  Endpointen registreras med `RabbitListenerConfigurer` för kön i `integration.queue`, så att den ligger i Springs
   listener-register och får dept44-starterns loggning och request-id. Ingen `@ConditionalOnProperty` på lyssnaren,
   eftersom startern inte startar lyssnare när RabbitMQ är avstängt. Ingen `@EnableRabbit`, och ingen
   `MessageConverter`-böna. Ändringskön har ett annat format och en egen klass, `RegistryChangeListener`, med en egen
@@ -114,7 +114,7 @@ se.sundsvall.partyoverview
 - **Inga TODO:s** och ingen bortkommenterad kod.
 
 [§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter
-[beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källors-köer
+[beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
 [beslut 68]: 00-beslutslogg.md#beslut-68-lyssnarna-använder-direct-containern
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.7]: 03-meddelanden.md#37-felhantering

@@ -959,34 +959,40 @@ att ta reda på står i [§13.1].
 
 **Bygg:**
 
-- Publicerarnas exchanges, av typen `topic`, i deras egen driftkonfiguration, och party-overviews köer och deras
-  bindning med `#` i party-overviews, enligt [§3.2]:
-  quorum-köer med `x-single-active-consumer: true` som argument, dead letter-köer, och en policy per kö med
+- Kontraktet `contracts/crm-object.yaml` i rabbitmq-topology-repot, med exchangen `api-fabriken.crm-object` av typen
+  `topic`, publicerarna och party-overview som konsument, enligt [§3.2]. Det ger party-overviews quorum-kö med
+  `x-single-active-consumer: true` som argument, dess dead letter-kö, bindningen med `#` och en policy för kön med
   `dead-letter-exchange`, `dead-letter-routing-key`, `delivery-limit: 5`, `dead-letter-strategy: at-least-once` och
   `overflow: reject-publish`.
-- AMQP-användare: publicerarna får write på sin exchange, och party-overview får read på sina köer. Ingen får
-  configure.
-- ByggR:s exchange heter efter tjänsten, `api-fabriken.byggr-integrator`, och kön efter källan,
-  `api-fabriken.party-overview.byggr` ([§3.2]).
+- Publicerarna och party-overview i `services.yaml` med sina namespace, och en Argo CD-applikation per kluster som
+  driftsätter repot.
+- AMQP-användare: publicerarna får write på exchangen, och party-overview får read på sin kö och sin dead letter-kö.
+  Ingen får configure.
 
 **Acceptans:**
 
-- Köerna skapas med `x-queue-type: quorum` och `x-single-active-consumer: true` och har inga andra argument.
-- Varje kö har sin policy som effektiv policy, och ingen dead letter-kö har den. Det syns i
+- Kön skapas med `x-queue-type: quorum` och `x-single-active-consumer: true` och har inga andra argument.
+- Kön har sin policy som effektiv policy, och dead letter-kön har den inte. Det syns i
   `rabbitmqctl list_queues name policy effective_policy_definition` i testmiljön.
 - En ändrad `delivery-limit` i policyn gäller för den befintliga kön utan att den skapas om. Det provas en gång i
   testmiljön.
-- Dead letter-köerna har ingen TTL. Bara drift och utvecklare har åtkomst ([beslut 31]).
-- party-overviews AMQP-användare kan göra en passiv deklaration av sina köer och dead letter-köer ([§12.1]).
-- Varje publicerares exchange är av typen `topic`, och ett meddelande som publiceras på den i testmiljön hamnar i
-  party-overviews kö för källan.
+- Dead letter-kön har ingen TTL. Utöver party-overviews AMQP-användare har bara drift och utvecklare åtkomst
+  ([beslut 31]).
+- party-overviews AMQP-användare kan göra en passiv deklaration av sin kö och sin dead letter-kö ([§12.1]).
+- Exchangen är av typen `topic`. Meddelanden från två olika publicerare, publicerade på exchangen i testmiljön, hamnar i
+  party-overviews kö.
+- En AMQP-användare som inte är publicerare i kontraktet kan inte publicera på exchangen.
 
 ## C11 — RabbitMQ-lyssnare och `MessageIT`
 
 **Bygg:**
 
-- `MessageListener` med en direct-container per kö i `integration.sources` ([beslut 68]), registrerade med
-  `RabbitListenerConfigurer`, och källan från `CONSUMER_QUEUE` ([§9]).
+- `MessageListener` med en direct-container för kön i `integration.queue` ([beslut 68]), registrerad med
+  `RabbitListenerConfigurer`, och källan från `cloudEvents:source` ([beslut 17], [§9]).
+- `SourceProperties` enligt [§12]: `integration.queue` är källornas kö, och `integration.sources` blir en lista med
+  källornas namn. `PartyRoleService` slår upp källan i listan.
+- AsyncAPI-dokumentets kanaler beskriver exchangen `api-fabriken.crm-object` och kön
+  `api-fabriken.party-overview.crm-object` ([§3.2]).
 - En strikt `MessageConverter` per endpoint, utan typomvandling och med egna deserialiserare för `OffsetDateTime` och
   `UUID` ([§9]).
 - `DeadLetterHealthIndicator` enligt [§12.1].
@@ -999,15 +1005,14 @@ att ta reda på står i [§13.1].
 
 - Ett meddelande per väg (alla objekttyper och operationer utom `CONTACT_SETTING` och `INVOICE`, som C17 och C21
   bygger) går hela vägen från kön, och resultatet syns i läs-API:t från C7 ([§10]).
-- Ett meddelande som ligger i omförsök på en kö hindrar inte att ett meddelande på en annan kö tillämpas.
 - Ett ogiltigt meddelande hamnar i sin dead letter-kö, och likaså ett meddelande utan `message-id` ([§3.1]).
 - Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
   hamnar i sin dead letter-kö ([§3.1]).
 - Headrarna kontrolleras mot [§3.1], och ett meddelande som bryter mot dem dead-letteras: `message-id` är ett UUID,
-  `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0`, `cloudEvents:source` är källan som kön hör till i
+  `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0`, `cloudEvents:source` är en källa i
   `integration.sources`, och `cloudEvents:type` är `objectType` och `operation` från kroppen, med gemener och punkt
   emellan. Varje regel har ett eget testfall.
-- Ett meddelande som flyttas tillbaka från dead letter-kön till källkön, med könamnet som routing key, tillämpas
+- Ett meddelande som flyttas tillbaka från dead letter-kön till kön, med könamnet som routing key, tillämpas
   ([beslut 80]).
 - Kroppen läses utan att Jackson omvandlar typer, och ett värde av fel typ dead-letteras ([§3.7]): `version` som
   sträng eller med decimaler, ett tal i ett datum- eller tidpunktsfält, en sträng med bara siffror i ett
@@ -1025,6 +1030,8 @@ att ta reda på står i [§13.1].
   `DeadLetterHealthIndicator` är `DOWN` med köns namn. När kön skapas börjar lyssnaren konsumera utan omstart. Samma
   sak gäller när AMQP-användaren saknas ([§12]).
 - Med `dept44.rabbitmq.enabled=false` finns ingen `DeadLetterHealthIndicator`, och tjänsten startar.
+- Tjänsten startar inte om `integration.queue` saknas, om `integration.sources` är tom eller om samma källa står två
+  gånger. Namnreglerna och de reserverade namnen från C1 gäller listan ([§12]).
 - README beskriver hur dead letters hanteras, och att partsrollerna sätts innan lyssnarna slås på ([§12]).
 
 ## SM1 — SupportManagement: outbox, relay och publicering
@@ -1244,9 +1251,10 @@ att ta reda på står i [§13.1].
 
 **Bygg:**
 
-- party-overviews kö för ändringar av företag och personer, bunden till exchangen hos köns förvaltare ([§3.2], F2).
-  Kön är en quorum-kö utan single-active-consumer, med DLQ och en egen policy som för källornas köer ([§3.2]).
-- party-overview får read på kön.
+- party-overviews kö för ändringar av företag och personer, i rabbitmq-topology och bunden till exchangen hos köns
+  förvaltare ([§3.2], F2). Kön är en quorum-kö utan single-active-consumer, med DLQ och en egen policy som för källornas
+  kö ([§3.2]).
+- party-overview får read på kön och dess dead letter-kö ([§12.1]).
 
 **Acceptans:**
 
@@ -1769,7 +1777,7 @@ att ta reda på står i [§13.1].
 
 **Bygg:** enligt [§11.1] och [§11.7], med avvikelserna i [beslut 87]:
 
-- `dept44-starter-rabbitmq` och exchangen `api-fabriken.byggr-integrator`.
+- `dept44-starter-rabbitmq` och publicering på den gemensamma exchangen `api-fabriken.crm-object` ([§3.2]).
 - Outboxen, som skrivs i samma transaktion som kopian, med aktiviteten från jobbet eller en sync.
 - Relayn, schemalagd varje minut med ShedLock, och health-indikatorn för den äldsta raden.
 - Meddelandeklasserna, som genereras från en kopia av `party-overview-messages.yaml` med inställningarna i
@@ -1789,7 +1797,7 @@ att ta reda på står i [§13.1].
 - Relayn körs varje minut och inte direkt efter commit.
 - En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Health-indikatorn blir `DOWN` när
   den äldsta väntande raden är äldre än gränsen i konfigurationen.
-- Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.byggr`.
+- Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
 
 ## BY4 — ByggR: grundladdning och vitlistor
 
@@ -1875,20 +1883,15 @@ Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger t
 
 **Bygg:** som T1, enligt [§3.2]:
 
-- Exchangen `api-fabriken.invoice-cache`, av typen `topic`, i invoice-caches driftkonfiguration.
-- Kön `api-fabriken.party-overview.invoice-cache`, dess dead letter-kö och policy och bindningen med `#` i
-  party-overviews driftkonfiguration.
-- AMQP-användare: invoice-cache får write på exchangen, och party-overview får read på kön. Ingen får configure.
+- invoice-cache som publicerare i `contracts/crm-object.yaml` och med sitt namespace i `services.yaml`, i
+  rabbitmq-topology-repot.
+- AMQP-användare: invoice-cache får write på exchangen `api-fabriken.crm-object`. Den får inte configure.
 
 **Acceptans:**
 
-- Kön skapas med `x-queue-type: quorum` och `x-single-active-consumer: true` och har inga andra argument.
-- Kön har sin policy som effektiv policy, och dess dead letter-kö har den inte. Det syns i
-  `rabbitmqctl list_queues name policy effective_policy_definition` i testmiljön.
-- Dead letter-kön har ingen TTL. Bara drift och utvecklare har åtkomst ([beslut 31]).
-- party-overviews AMQP-användare kan göra en passiv deklaration av kön och dess dead letter-kö ([§12.1]).
-- Ett meddelande som publiceras på `api-fabriken.invoice-cache` i testmiljön hamnar i
-  `api-fabriken.party-overview.invoice-cache`.
+- invoice-caches AMQP-användare kan publicera på exchangen men inte configure den.
+- Ett meddelande som invoice-cache publicerar på exchangen i testmiljön hamnar i
+  `api-fabriken.party-overview.crm-object`.
 
 ## C21 — Fakturor i meddelandeformatet och party-overview
 
@@ -1918,7 +1921,7 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
 
 **Bygg:** enligt [§11.1] och [§11.8], med avvikelserna i [beslut 107], [beslut 108] och [beslut 110]:
 
-- `dept44-starter-rabbitmq` och exchangen `api-fabriken.invoice-cache`.
+- `dept44-starter-rabbitmq` och publicering på den gemensamma exchangen `api-fabriken.crm-object` ([§3.2]).
 - Outboxen `party_overview_outbox`, som jämförelsen från IC1 skriver i samma transaktion som cachen.
 - Uppslaget av partyId, med `POST /{municipalityId}/PRIVATE/partyIds` och
   `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId` i invoice-caches kopia av Party:s kontrakt, och tabellen med
@@ -1971,7 +1974,7 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
   `ENTERPRISE` av en enskild firmas personnummer med tolv siffror.
 - En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Health-indikatorn blir `DOWN` när
   den äldsta väntande raden är äldre än gränsen i konfigurationen.
-- Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.invoice-cache`.
+- Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
 
 ## IC3 — invoice-cache: grundladdning
 
@@ -2082,4 +2085,5 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [beslut 110]: 00-beslutslogg.md#beslut-110-fakturor-till-kunder-med-adresskydd-publiceras-inte
 [beslut 111]: 00-beslutslogg.md#beslut-111-fakturanumret-är-fakturans-nyckel-och-r2-går-före-rk
 [beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
+[beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
 

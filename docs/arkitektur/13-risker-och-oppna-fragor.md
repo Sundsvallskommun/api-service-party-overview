@@ -30,7 +30,7 @@ Del av [arkitekturen för party-overview](README.md).
 | Dataskyddsombudet har svarat om ByggR:s ärendetyper och rollen `ANM` ([§13.1], fråga 8).                                                                                                                                                                                                 | Publiceringen av ByggR i produktion (BY3, BY4)                                                                                                                    |
 | OAuth2-klient och prenumeration i WSO2 för api-service-party i byggr-integrator, med URL och sealed secrets per miljö. Party slår upp en enskild firmas personnummer med tolv siffror (T6).                                                                                              | Uppslaget av partyId i byggr-integrator (BY2)                                                                                                                     |
 | `max_allowed_packet` är minst 128 MB i party-overviews databas i varje miljö ([§12]).                                                                                                                                                                                                    | Noteringarnas bilagor (C20). Med förvalet, 16 MB, kan större filer inte sparas.                                                                                   |
-| Kön och exchangen för invoice-cache i driftkonfigurationen (T7).                                                                                                                                                                                                                         | Publiceringen av fakturor (IC2)                                                                                                                                   |
+| invoice-cache som publicerare i rabbitmq-topology (T7).                                                                                                                                                                                                                                  | Publiceringen av fakturor (IC2)                                                                                                                                   |
 | Partsrollen `DEBTOR` för `INVOICE_CACHE` är satt via REST innan invoice-caches publicering slås på ([§12], [beslut 33]).                                                                                                                                                                 | Fakturorna. Utan rollen blir ingen fakturamottagare kund.                                                                                                         |
 | Dataskyddsombudet har svarat om fakturor till privatpersoner och enskilda firmor ([§13.1], fråga 10).                                                                                                                                                                                    | Publiceringen av fakturor i produktion (IC2, IC3)                                                                                                                 |
 | PDF:erna för fakturor som bara finns i R2 ligger på Samba-sharen, med R2:s `KUNDID` i filnamnet ([beslut 111]).                                                                                                                                                                          | PDF:en för de fakturorna i invoice-caches API och i kundvyn                                                                                                       |
@@ -58,9 +58,9 @@ Del av [arkitekturen för party-overview](README.md).
   `addresses`. Ett objekt med många parter, t.ex. ett bygglov med många grannar, ger en stor transaktion med många
   kunder att låsa, kontaktrader att jämföra och historik att skriva.
 
-  **Hantering:** Ett meddelande skrivs i en transaktion och låser bara sina egna kunder, så det stoppar bara den
-  källans kö medan det skrivs ([§3.7]). Visar driften att meddelandena blir för stora får kontraktet tak, som en
-  major-ändring som publicerarna måste följa ([§3.1]).
+  **Hantering:** Ett meddelande skrivs i en transaktion och låser bara sina egna kunder. Kön står still medan det skrivs
+  ([§3.7]). Visar driften att meddelandena blir för stora får kontraktet tak, som en major-ändring som publicerarna
+  måste följa ([§3.1]).
 
 - Dead letter-köerna innehåller personuppgifter (legalId och namn) och har ingen TTL.
 
@@ -128,11 +128,25 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** Varje sådant fel loggas på WARN med källan och antalet berörda kunder och kontaktpersoner ([§7.2]).
   En ny grundladdning av källan ger de kvarvarande kontaktraderna rätt nivå. README beskriver det.
 
-- En kö eller AMQP-användare som saknas stoppar inte tjänsten, men källans meddelanden tillämpas inte förrän den finns
+- En kö eller AMQP-användare som saknas stoppar inte tjänsten, men meddelandena tillämpas inte förrän den finns
   ([beslut 68]).
 
   **Hantering:** `DeadLetterHealthIndicator` är `DOWN` med köns namn, och Spring Boot Admin larmar ([§12.1]). Kön
-  driftsätts före källans rad i `integration.sources` ([§12]).
+  driftsätts med rabbitmq-topology före party-overviews lyssnare ([§12]).
+
+- En publicerare kan sätta en annan källas namn i `cloudEvents:source`, av misstag eller med avsikt. Alla publicerare
+  har write på samma exchange, och brokern kontrollerar inte headern ([beslut 17]). Meddelandet tillämpas då som den
+  andra källans och kan ändra eller radera den källans objekt.
+
+  **Hantering:** Bara tjänster som står som publicerare i `contracts/crm-object.yaml` får write på exchangen, och en
+  ändring där granskas i rabbitmq-topology-repot ([§3.2]).
+
+- Alla källors meddelanden kommer på samma kö, med single-active-consumer. Ett meddelande som görs om stoppar alla
+  källor i upp till cirka 8 minuter, och en grundladdning från en källa köar framför de andra källornas ändringar
+  ([beslut 112]).
+
+  **Hantering:** Fel som inte blir bättre av ett nytt försök görs inte om ([§3.7]). En grundladdning planeras till en
+  tid med lite trafik från de andra källorna.
 
 - En reindexering som avbryts, t.ex. av en omstart, lämnar ett halvbyggt index.
 
@@ -469,7 +483,8 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** Spärren stoppar körningen. RK tas bort först när dess fakturor har lämnat fönstret.
 
 - Grundladdningen av fakturorna ger cirka 250 000 meddelanden. Med 50–100 meddelanden per sekund tar den 40–85
-  minuter, plus invoice-caches uppslag mot api-service-party för varje kund som inte har slagits upp tidigare.
+  minuter, plus invoice-caches uppslag mot api-service-party för varje kund som inte har slagits upp tidigare. Under
+  tiden köar de andra källornas ändringar bakom fakturorna ([beslut 112]).
 
   **Hantering:** Republish körs utanför kontorstid, och tiden mäts i test först.
 
@@ -580,4 +595,7 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 [beslut 110]: 00-beslutslogg.md#beslut-110-fakturor-till-kunder-med-adresskydd-publiceras-inte
 [beslut 111]: 00-beslutslogg.md#beslut-111-fakturanumret-är-fakturans-nyckel-och-r2-går-före-rk
+[beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
+[beslut 112]: 00-beslutslogg.md#beslut-112-en-gemensam-exchange-för-alla-källor
+[§3.2]: 03-meddelanden.md#32-topologi
 

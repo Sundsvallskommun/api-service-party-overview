@@ -83,8 +83,8 @@ FK-kaskaderna, markeringen för omindexering och att Flyway och entiteterna ger 
   blir sökbart, reindexering, och den största tillåtna frågan utan filter mot ett index med 90 namespaces, där varje
   namespace har värden i alla sina textfält.
 
-Topologins argument och policyer (single-active-consumer, delivery-limit och DLX) testas inte automatiskt. De granskas
-i PR:en mot driftkonfigurationen.
+Topologins argument och policyer (single-active-consumer, delivery-limit och DLX) testas inte automatiskt. De granskas i
+PR:en mot rabbitmq-topology-repot ([§3.2]).
 
 [§3.4]: 03-meddelanden.md#34-versionsmatrisen
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
@@ -99,4 +99,5 @@ i PR:en mot driftkonfigurationen.
 [§4.4]: 04-datamodell.md#44-flyway
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [beslut 102]: 00-beslutslogg.md#beslut-102-it-tester-får-täcka-felfall
+[§3.2]: 03-meddelanden.md#32-topologi
 

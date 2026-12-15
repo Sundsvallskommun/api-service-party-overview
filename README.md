@@ -113,8 +113,8 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
   `cloudEvents:subject` is `objectId`, each when the message has it. Give `cloudEvents:time` as a string formatted with
   `DateTimeFormatter.ISO_OFFSET_DATE_TIME`. An `OffsetDateTime` is written with `toString()`, which leaves out seconds
   that are zero.
-- publish on its own exchange in the table below, with the routing key `<objectType>.<operation>` in lower case, e.g.
-  `errand.update` or `contact_setting.delete`
+- publish on the shared exchange `api-fabriken.crm-object`, with the routing key `<objectType>.<operation>` in lower
+  case, e.g. `errand.update` or `contact_setting.delete`
 - publish the changes of an object in the order they were made. A message with an older version than the stored one
   changes nothing, and its activities are lost.
 - keep every text field within its `maxLength` and send at most 10 addresses per party. One value that is too long
@@ -130,17 +130,20 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
   - exactly one party, with `partyId`, for a `CONTACT_SETTING` `UPDATE`
   - `partyType` when a party has a `partyId` or a `legalId` that is not blank, except in `CONTACT_SETTING`
 
-|          Source          |             Exchange              | `cloudEvents:source` |
-|--------------------------|-----------------------------------|----------------------|
-| SupportManagement        | `api-fabriken.support-management` | `SUPPORT_MANAGEMENT` |
-| party-assets             | `api-fabriken.party-assets`       | `PARTY_ASSETS`       |
-| contract                 | `api-fabriken.contract`           | `CONTRACT`           |
-| Casedata                 | `api-fabriken.case-data`          | `CASE_DATA`          |
-| ContactSettings          | `api-fabriken.contact-settings`   | `CONTACT_SETTINGS`   |
-| byggr-integrator (ByggR) | `api-fabriken.byggr-integrator`   | `BYGGR`              |
+|          Source          | `cloudEvents:source` |
+|--------------------------|----------------------|
+| SupportManagement        | `SUPPORT_MANAGEMENT` |
+| party-assets             | `PARTY_ASSETS`       |
+| contract                 | `CONTRACT`           |
+| Casedata                 | `CASE_DATA`          |
+| ContactSettings          | `CONTACT_SETTINGS`   |
+| byggr-integrator (ByggR) | `BYGGR`              |
 
-The source declares its exchange as a topic exchange in its own deployment configuration. Its AMQP user can write to
-the exchange but not configure it, so the source's code declares nothing.
+The exchange is a topic exchange that every source publishes on, and no service owns it. Producers and consumers are
+many-to-many: a new source is added as a producer, and a new consumer binds its own queue. The exchange,
+party-overview's queue and every AMQP user are declared in the rabbitmq-topology repository, in
+`contracts/crm-object.yaml`. A source's AMQP user can write to the exchange but not configure it, so the source's code
+declares nothing. The broker does not check `cloudEvents:source`, so a source must never send another source's name.
 
 A message that breaks the contract is dead-lettered. `legalId` is the exception. The source removes hyphens, and a
 leading `16` on an organization number with 12 digits. A number that still breaks the format in the description is not
@@ -192,7 +195,8 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 |                                 Property                                 |                                       Description                                       |
 |--------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker |
-| `integration.sources.<SOURCE>`                                           | The queue of each source. See below                                                     |
+| `integration.queue`                                                      | The queue that every source's messages arrive on                                        |
+| `integration.sources`                                                    | The sources, as in `cloudEvents:source`. See below                                      |
 | `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                  |
 | `spring.datasource.*`                                                    | The database                                                                            |
 | `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                         |
@@ -213,11 +217,11 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                    |
 | `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                    |
 
-`integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
-underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
-source has no queue or breaks the name rule, or if a source is named `LEGAL_ENTITY` or `REST`, since those names are
-used for contact rows. Nor does it start if two sources have the same queue in any letter case. Set it in YAML. Spring
-Boot lower-cases map keys that come from environment variables, so a source set that way stops startup.
+`integration.queue` is the queue that every source's messages arrive on, and `integration.sources` lists the sources, as
+in `cloudEvents:source`. A message from a source that is not in the list is dead-lettered. A source name has only upper
+case letters A to Z, digits and underscores, starts with a letter and has at most 64 characters. The service does not
+start if `integration.queue` is missing, if the list is empty or names a source twice, if a name breaks the rule, or if
+a source is named `LEGAL_ENTITY` or `REST`, since those names are used for contact rows.
 
 The other settings, and the reason for each value, are in [section 12][drift].
 
@@ -241,10 +245,10 @@ customer gets 502, and the service logs an ERROR that Citizen refused a call tha
 1. Register party-overview's application in the API gateway as allowed to call Citizen with `ShowClassified=true`, in
    Metakatalogen's table.
 2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
-3. Move the messages back from each source's dead letter queue to its queue. A `CUSTOMER UPDATE` that has been in a
-   dead letter queue for more than 30 days is checked first: a deleted customer's tombstone is kept for 30 days, so
-   after that an older `CUSTOMER UPDATE` creates the customer again. If the customer's technical log has a later
-   `CUSTOMER_DELETED`, delete the message instead.
+3. Move the messages back from the dead letter queue to the queue. A `CUSTOMER UPDATE` that has been in the dead letter
+   queue for more than 30 days is checked first: a deleted customer's tombstone is kept for 30 days, so after that an
+   older `CUSTOMER UPDATE` creates the customer again. If the customer's technical log has a later `CUSTOMER_DELETED`,
+   delete the message instead.
 
 ### Verified in the test environment
 
@@ -344,10 +348,10 @@ The activities in the messages that came before the role was classified are not 
 The roles of a new source are set after its row in `integration.sources` is deployed, since `PUT` gives 400 for it until
 then, but before the source starts to publish.
 
-Before a source is removed from `integration.sources`, stop its publishing and wait until its queue is empty. Once the
-source is removed, send an empty list with `PUT` in every municipality where the source has roles. `PUT` gives 400 for a
-source that is not configured, except with an empty list, so that an unclassified role it left behind does not keep the
-service `RESTRICTED`.
+Before a source is removed from `integration.sources`, stop its publishing and wait until its messages in the queue are
+applied. Once the source is removed, send an empty list with `PUT` in every municipality where the source has roles.
+`PUT` gives 400 for a source that is not configured, except with an empty list, so that an unclassified role it left
+behind does not keep the service `RESTRICTED`.
 
 ## Protection levels
 
@@ -388,9 +392,11 @@ nightly check gives the persons their levels.
 
 ## RabbitMQ topology
 
-The service declares no exchanges, queues or bindings, and its AMQP user cannot configure any. Each source's queue is a
-quorum queue declared with `x-single-active-consumer: true` in the service's deployment configuration, and the rest is
-set by one policy per queue. The queues, the policy and the reasons are in [section 3.2][topologi].
+The service declares no exchanges, queues or bindings, and its AMQP user cannot configure any. Every source publishes on
+the shared exchange `api-fabriken.crm-object`, and party-overview's queue `api-fabriken.party-overview.crm-object` is
+bound to it with `#`. The queue is a quorum queue with `x-single-active-consumer: true`, and the rest is set by a
+policy. The topology is declared in the rabbitmq-topology repository, and the AMQP user's password is in the secret
+`api-fabriken-party-overview-user-credentials`. The queue, the policy and the reasons are in [section 3.2][topologi].
 
 ## API documentation
 

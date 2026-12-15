@@ -267,9 +267,9 @@ kundens kontaktuppgifter i party-overview ([§5.6], [beslut 71]). ContactSetting
 ## 11.7 ByggR via byggr-integrator (`ERRAND`, källan `BYGGR`)
 
 ByggR är bygglovsverksamhetens ärendesystem, ett leverantörssystem utan händelser. byggr-integrator, som redan anropar
-ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur kopian på exchangen
-`api-fabriken.byggr-integrator` ([beslut 81], [§3.2]). Den följer [§11.1] med avvikelserna i [beslut 82],
-[beslut 87] och [beslut 89].
+ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur kopian på den gemensamma exchangen
+`api-fabriken.crm-object` ([beslut 81], [§3.2]). Den följer [§11.1] med avvikelserna i [beslut 82], [beslut 87] och
+[beslut 89].
 
 - **Kommun:** byggr-integrator publicerar för ett `municipalityId` i sin konfiguration. Jobbet, meddelandena och
   anropen till Party använder det, och sync och republish svarar 404 för ett annat.
@@ -382,8 +382,8 @@ ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur 
 
 Raindance är kommunens ekonomisystem, och kundfakturorna finns i dess kundreskontror. invoice-cache läser dem varje
 natt till en egen cache, som dess REST-API och api-service-invoices läser. Raindance har ingen uppgift om när en
-faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar dem ur cachen på exchangen
-`api-fabriken.invoice-cache` ([beslut 104], [§3.2]). Den följer [§11.1] med avvikelserna i [beslut 107],
+faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar dem ur cachen på den gemensamma exchangen
+`api-fabriken.crm-object` ([beslut 104], [§3.2]). Den följer [§11.1] med avvikelserna i [beslut 107],
 [beslut 108] och [beslut 110].
 
 - **Kommun:** invoice-cache publicerar för ett `municipalityId` i sin konfiguration. Meddelandena använder det, och
