@@ -94,6 +94,19 @@ class EngagementResourceTest {
 	@Test
 	void getEngagement() {
 		when(engagementServiceMock.getEngagement(MUNICIPALITY_ID, PARTY_ID, ENGAGEMENT_ID)).thenReturn(engagement());
+	@Test
+	void getEngagementsWithEmptyFiltersIsWithoutFilter() {
+		final var pageable = PageRequest.of(0, 20, Sort.by(Order.desc("sourceModified"), Order.desc("id")));
+		when(engagementServiceMock.getEngagements(MUNICIPALITY_ID, PARTY_ID, List.of(), null, pageable)).thenReturn(new PageImpl<>(List.of(), pageable, 0));
+
+		webTestClient.get()
+			.uri("/{municipalityId}/customers/{partyId}/engagements?namespace=&objectType=", MUNICIPALITY_ID, PARTY_ID)
+			.exchange()
+			.expectStatus().isOk();
+
+		verify(engagementServiceMock).getEngagements(MUNICIPALITY_ID, PARTY_ID, List.of(), null, pageable);
+	}
+
 
 		final var response = webTestClient.get()
 			.uri("/{municipalityId}/customers/{partyId}/engagements/{engagementId}", MUNICIPALITY_ID, PARTY_ID, ENGAGEMENT_ID)

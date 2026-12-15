@@ -22,12 +22,6 @@
 		},
 		{
 			"city": "Sundsvall",
-			"postalCode": "85231",
-			"street": "Folkbokföringsgatan 2",
-			"type": "POPULATION_REGISTRATION_ADDRESS"
-		},
-		{
-			"city": "Sundsvall",
 			"postalCode": "85230",
 			"street": "Särskild väg 1",
 			"type": "SEPARATE_ADDRESS"

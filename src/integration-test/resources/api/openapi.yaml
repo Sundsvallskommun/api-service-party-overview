@@ -293,7 +293,6 @@ paths:
       - name: page
         in: query
         description: Zero-based page index (0..N)
-        required: false
         schema:
           type: integer
           default: 0
@@ -301,20 +300,10 @@ paths:
       - name: size
         in: query
         description: The size of the page to be returned
-        required: false
         schema:
           type: integer
           default: 20
           minimum: 1
-      - name: sort
-        in: query
-        description: "Sorting criteria in the format: property,(asc|desc). Default\
-          \ sort order is ascending. Multiple sort criteria are supported."
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
       responses:
         "200":
           description: Successful operation
@@ -382,7 +371,8 @@ paths:
         example: CONTACTCENTER
       - name: objectType
         in: query
-        description: Only the engagements of this object type
+        description: "Only the engagements of this object type. Without a value, the\
+          \ engagements of all types"
         required: false
         schema:
           type: string

@@ -17,10 +17,9 @@ values ('b0000000-0000-4000-8000-000000000001', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4
        ('b0000000-0000-4000-8000-000000000004', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e67', '2281', 'NONE', null, null, '2026-12-01 01:00:00', '2026-01-01 12:00:00'),
        ('b0000000-0000-4000-8000-000000000005', '9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e68', '2281', 'NONE', null, null, '2026-12-01 01:00:00', '2026-01-01 12:00:00');
 
--- Anna's addresses, out of order
+-- Anna's addresses, out of order, with her one address from Citizen
 insert into customer_address (id, customer_id, address_type, care_of, street, postal_code, city, country, created)
 values ('a0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', 'SEPARATE_ADDRESS', null, 'Särskild väg 1', '85230', 'Sundsvall', null, '2026-01-01 12:00:00'),
-       ('a0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 'POPULATION_REGISTRATION_ADDRESS', null, 'Folkbokföringsgatan 2', '85231', 'Sundsvall', null, '2026-01-01 12:00:00'),
        ('a0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', 'POSTAL_ADDRESS', null, 'Postgatan 3', '85232', 'Sundsvall', null, '2026-01-01 12:00:00'),
        ('a0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', 'INVOICE_ADDRESS', 'Ekonomiavdelningen', 'Fakturagatan 4', '85233', 'Sundsvall', 'Sverige', '2026-01-01 12:00:00'),
        ('a0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001', 'POSTAL_ADDRESS', null, 'Adressvägen 9', '85234', 'Sundsvall', null, '2026-01-01 12:00:00'),

@@ -10,12 +10,15 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Set;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.beans.propertyeditors.StringTrimmerEditor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -56,6 +59,14 @@ class EngagementResource {
 		this.engagementService = engagementService;
 	}
 
+	/**
+	 * Makes {@code ?objectType=} without a value mean no filter, as {@code ?namespace=} does.
+	 */
+	@InitBinder("objectType")
+	void initObjectTypeBinder(final WebDataBinder binder) {
+		binder.registerCustomEditor(String.class, new StringTrimmerEditor(true));
+	}
+
 	@GetMapping(produces = APPLICATION_JSON_VALUE)
 	@Operation(summary = "Get a customer's engagements",
 		description = """
@@ -69,7 +80,7 @@ class EngagementResource {
 		@Parameter(name = "namespace", description = "Only the engagements in these namespaces, and those without a namespace. At most 10 values.", example = "CONTACTCENTER") @RequestParam(
 			name = "namespace",
 			required = false) @Size(max = 10) final List<@ValidNamespace String> namespaces,
-		@Parameter(name = "objectType", description = "Only the engagements of this object type", example = "ERRAND", schema = @Schema(allowableValues = {
+		@Parameter(name = "objectType", description = "Only the engagements of this object type. Without a value, the engagements of all types", example = "ERRAND", schema = @Schema(allowableValues = {
 			"ERRAND", "ASSET", "CONTRACT"
 		})) @RequestParam(name = "objectType", required = false) @OneOf(value = {
 			"ERRAND", "ASSET", "CONTRACT"

@@ -45,6 +45,7 @@ class ReadQueryPlanTest {
 	private static final int ENGAGEMENTS = 2_000;
 	private static final int OTHER_ENGAGEMENTS = 200;
 	private static final int OTHER_OWN_CONTACTS = 3_000;
+	private static final int HISTORY_PER_ENGAGEMENT = 3;
 	private static final List<String> NAMESPACES = List.of("NS1", "NS2");
 
 	private final String customerId = UUID.randomUUID().toString();
@@ -56,6 +57,9 @@ class ReadQueryPlanTest {
 
 	@Autowired
 	private EngagementRepository engagementRepository;
+
+	@Autowired
+	private EngagementHistoryRepository engagementHistoryRepository;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -75,7 +79,8 @@ class ReadQueryPlanTest {
 		insertContact(customerId, null, null, "CONTACT_PERSON");
 		// Every customer has its own rows, so the rows without engagement are many in all, as in production
 		insertOwnContacts(otherCustomerId, OTHER_OWN_CONTACTS);
-		jdbcTemplate.execute("analyze table customer, engagement, contact, contact_channel");
+		insertHistory(engagementIds, HISTORY_PER_ENGAGEMENT);
+		jdbcTemplate.execute("analyze table customer, engagement, engagement_history, contact, contact_channel");
 	}
 
 	@AfterAll
@@ -113,6 +118,32 @@ class ReadQueryPlanTest {
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_engagement_customer_id_object_type_source_modified");
+			assertThat(row.get("Extra")).asString().doesNotContain("filesort");
+		});
+	}
+
+	@Test
+	void engagementListWithNamespacesUsesTheIndexOnCustomerAndSourceModified() {
+		read(() -> engagementRepository.findByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
+			PageRequest.of(1, 20, Sort.by(Order.desc("sourceModified"), Order.desc("id")))));
+
+		final var plan = explain(selectWithOrderBy("engagement"), customerId, "NS1", "NS2", customerId, 20, 20);
+
+		assertThat(plan).singleElement().satisfies(row -> {
+			assertThat(row).containsEntry("key", "idx_engagement_customer_id_source_modified");
+			assertThat(row.get("Extra")).asString().doesNotContain("filesort");
+		});
+	}
+
+	@Test
+	void historyUsesTheIndexOnEngagementAndOccurred() {
+		final var engagementId = engagementIds.getFirst();
+		read(() -> engagementHistoryRepository.findByEngagementId(engagementId, PageRequest.of(1, 20, Sort.by(Order.desc("occurred"), Order.desc("id")))));
+
+		final var plan = explain(selectWithOrderBy("engagement_history"), engagementId, 20, 20);
+
+		assertThat(plan).singleElement().satisfies(row -> {
+			assertThat(row).containsEntry("key", "idx_engagement_history_engagement_id_occurred");
 			assertThat(row.get("Extra")).asString().doesNotContain("filesort");
 		});
 	}
@@ -219,6 +250,21 @@ class ReadQueryPlanTest {
 			insert into contact (id, customer_id, engagement_id, source, contact_type, version, created)
 			values (?, ?, ?, 'SUPPORT_MANAGEMENT', ?, 0, now(6))""", contacts);
 		return ids;
+	}
+
+	/**
+	 * The history goes when its engagement is deleted, by the foreign key's cascade.
+	 */
+	private void insertHistory(final List<String> engagements, final int perEngagement) {
+		final var start = LocalDateTime.of(2026, 1, 1, 0, 0);
+		jdbcTemplate.batchUpdate("""
+			insert into engagement_history (id, engagement_id, type, occurred, created)
+			values (?, ?, 'UPDATED', ?, now(6))""",
+			engagements.stream()
+				.flatMap(engagementId -> IntStream.range(0, perEngagement).mapToObj(i -> new Object[] {
+					UUID.randomUUID().toString(), engagementId, Timestamp.valueOf(start.plusMinutes(i))
+				}))
+				.toList());
 	}
 
 	private void insertOwnContacts(final String customer, final int count) {

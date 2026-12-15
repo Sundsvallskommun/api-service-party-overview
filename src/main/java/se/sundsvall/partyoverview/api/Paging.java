@@ -27,9 +27,7 @@ final class Paging {
 	 * @param  pageable          the requested page and order
 	 * @param  allowedProperties the properties the list may be sorted by
 	 * @return                   the page, ordered by the requested properties and then by {@code id}
-	 * @throws ThrowableProblem  400 for a property that is not allowed, or for a page that starts beyond the largest offset
-	 *                           a
-	 *                           query takes
+	 * @throws ThrowableProblem  400 for a property that is not allowed, or for a page whose offset a query cannot take
 	 */
 	static Pageable sortedBy(final Pageable pageable, final Set<String> allowedProperties) {
 		requireReadableOffset(pageable);
@@ -50,7 +48,7 @@ final class Paging {
 	 *
 	 * @param  pageable         the requested page
 	 * @return                  the page
-	 * @throws ThrowableProblem 400 when the page has an order, or starts beyond the largest offset a query takes
+	 * @throws ThrowableProblem 400 when the page has an order, or has an offset that a query cannot take
 	 */
 	static Pageable unsorted(final Pageable pageable) {
 		requireReadableOffset(pageable);

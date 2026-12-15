@@ -100,14 +100,14 @@ class CustomerIT extends AbstractAppTest {
 	}
 
 	@Test
-	void test10_lookupWhenCitizenDoesNotAnswer(final CapturedOutput output) {
+	void test10_lookupWhenCitizenAnswersWithServerError(final CapturedOutput output) {
 		lookup(SERVICE_UNAVAILABLE);
 
 		assertNumberIsNotLogged(output);
 	}
 
 	@Test
-	void test11_lookupWhenLegalEntityDoesNotAnswer(final CapturedOutput output) {
+	void test11_lookupWhenLegalEntityAnswersWithServerError(final CapturedOutput output) {
 		lookup(SERVICE_UNAVAILABLE);
 
 		assertNumberIsNotLogged(output);

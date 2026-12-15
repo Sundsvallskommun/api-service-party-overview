@@ -6,7 +6,6 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +21,7 @@ import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.partyoverview.api.model.Workplace;
 import se.sundsvall.partyoverview.service.CustomerService;
 
+import static io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 import static org.springframework.http.ResponseEntity.ok;
@@ -50,10 +50,12 @@ class WorkplaceResource {
 			then the workplaces by name, and a workplace without a name last. The order is fixed, and a sort gives 400. \
 			A private customer and a company without details from LegalEntity give an empty page.""",
 		responses = @ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true))
+	@Parameter(name = "page", in = QUERY, description = "Zero-based page index (0..N)", schema = @Schema(type = "integer", defaultValue = "0", minimum = "0"))
+	@Parameter(name = "size", in = QUERY, description = "The size of the page to be returned", schema = @Schema(type = "integer", defaultValue = "20", minimum = "1"))
 	ResponseEntity<Page<Workplace>> getWorkplaces(
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,
 		@Parameter(name = "partyId", description = "The customer's partyId", example = "81471222-5798-11e9-ae24-57fa13b361e1") @ValidUuid @PathVariable final String partyId,
-		@ParameterObject final Pageable pageable) {
+		@Parameter(hidden = true) final Pageable pageable) {
 
 		return ok(customerService.getWorkplaces(municipalityId, partyId, Paging.unsorted(pageable)));
 	}
