@@ -72,7 +72,8 @@ class EngagementResource {
 		description = """
 			Returns the customer's engagements, each with the customer's contact details and the contact persons in its object. \
 			Without a namespace filter the engagements in all namespaces are returned, and with it the engagements without a namespace too. \
-			Sorted by sourceModified,desc by default, and only sourceModified and sourceCreated can be sorted by. At most 100 per page.""",
+			Sorted by sourceModified,desc by default, and only sourceModified and sourceCreated can be sorted by. At most 100 per page. \
+			The customer's protectionLevel, which only the customer has, applies to its contact details in the engagements too.""",
 		responses = @ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true))
 	ResponseEntity<Page<Engagement>> getEngagements(
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,
@@ -93,7 +94,10 @@ class EngagementResource {
 
 	@GetMapping(path = "/{engagementId}", produces = APPLICATION_JSON_VALUE)
 	@Operation(summary = "Get an engagement",
-		description = "Returns the engagement with the customer's contact details and the contact persons in its object. An engagement of another customer gives 404.",
+		description = """
+			Returns the engagement with the customer's contact details and the contact persons in its object. An engagement of \
+			another customer gives 404. The customer's protectionLevel, which only the customer has, applies to its contact details \
+			in the engagement too.""",
 		responses = @ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true))
 	ResponseEntity<Engagement> getEngagement(
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,

@@ -239,10 +239,10 @@ class MessageConcurrencyTest extends AbstractMessageFlowTest {
 	/**
 	 * Another source's {@code CUSTOMER UPDATE} creates its row in {@code source_object} and commits after the
 	 * {@code CUSTOMER DELETE} has locked the customer's rows, but before it locks the customer. The second attempt locks
-	 * that row too and deletes it with the customer.
+	 * that row too and makes it a tombstone with the others.
 	 */
 	@Test
-	void aCustomerRowCommittedWhileTheCustomerIsDeletedIsDeletedWithIt(final CapturedOutput output) {
+	void aCustomerRowCommittedWhileTheCustomerIsDeletedBecomesATombstoneWithIt(final CapturedOutput output) {
 		citizenLevels.put(P1, NONE);
 		handle(customerUpdate(1, privateParty(P1)));
 		final var raced = new AtomicBoolean();
@@ -265,7 +265,8 @@ class MessageConcurrencyTest extends AbstractMessageFlowTest {
 		assertThat(raced).isTrue();
 		assertThat(output).contains("The transaction failed in attempt 1 of 3 (PessimisticLockingFailureException)");
 		assertThat(customer(P1)).isNull();
-		assertThat(customerSourceObjectCount(P1)).isZero();
+		assertThat(sourceObject(SOURCE, P1)).containsEntry("version", 2L).containsEntry("deleted", true);
+		assertThat(sourceObject(OTHER_SOURCE, P1)).containsEntry("version", 1L).containsEntry("deleted", true);
 		assertThat(outcomes(P1, messageId)).containsExactly("CUSTOMER_DELETED");
 	}
 

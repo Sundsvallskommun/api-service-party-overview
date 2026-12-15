@@ -244,8 +244,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   stoppas uppgiften, och [beslut 70] tas upp igen.
 
 - Citizen anropas med `ShowClassified=true` i alla anrop, också `guid/batch` ([beslut 93]). Flaggorna tolkas enligt
-  tabellen i [§5.4], med ett testfall per rad. Integrationen returnerar också Citizens värden för `classified` och
-  `protectedNR`, trimmade och med ett tomt värde som null, och namn och adress även för en skyddad person.
+  tabellen i [§5.4], med ett testfall per rad. Ett annat värde än `J` och `N` loggas på WARN utan värdet.
+  Integrationen returnerar också Citizens värden för `classified` och `protectedNR`, trimmade och med ett tomt värde
+  som null, och namn och adress även för en skyddad person.
 
 - Citizens folkbokföringsadress blir en adress av typen `POPULATION_REGISTRATION_ADDRESS`, och andra adresser i svaret
   tas inte med. LegalEntitys `postAddress` och `address` blir `POSTAL_ADDRESS` och `VISITING_ADDRESS` enligt [§7.2].
@@ -479,10 +480,12 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   `CUSTOMER`.
 - Versionsvakten fungerar som för andra objekt, nycklad på partyId.
 - `DELETE` raderar kunden även när källan aldrig har skickat `CUSTOMER UPDATE` för den, och när kunden har raderats och
-  skapats på nytt av ett engagemang ([§3.4]). Ett `DELETE` utan part ger valideringsfel. Kundens rader i
-  `source_object` raderas med den.
-- `DELETE` sparar aldrig någon tombstone. Efter ett `DELETE`, också ett som levereras igen, finns ingen rad i
-  `source_object` för `CUSTOMER` med partyId:t, även när kunden saknades.
+  skapats på nytt av ett engagemang, om versionen är högre än tombstonens ([§3.4]). Ett `DELETE` utan part ger
+  valideringsfel.
+- `DELETE` gör alla källors rader i `source_object` för `CUSTOMER` med partyId:t till tombstones, källans egen med
+  meddelandets version, och skapar källans rad som en tombstone när den saknas, också när kunden saknades. Ett äldre
+  `CUSTOMER UPDATE` som hanteras efter raderingen skapar inte kunden igen, och en tombstone håller inte kvar en kund
+  vars sista engagemang försvinner ([beslut 101]).
 - `DELETE` raderar personens kontaktrader hos andra kunder, också kontaktpersonerna från REST, och loggar
   `CONTACT_REMOVED` för de kunderna, med en rad per källa ([§5.3]). De enskilda firmor som personen äger raderas inte
   ([§3.6]).
@@ -646,8 +649,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 
 **Acceptans:**
 
-- `DELETE` på kund raderar kunden med allt den äger, inklusive dess rader i `source_object` för `CUSTOMER`, och skriver
-  `CUSTOMER_DELETED` med kanalen `REST` och `performed_by`.
+- `DELETE` på kund raderar kunden med allt den äger, gör dess rader i `source_object` för `CUSTOMER` till tombstones
+  med sina versioner ([beslut 101]) och skriver `CUSTOMER_DELETED` med kanalen `REST` och `performed_by`.
 - `DELETE` på kund raderar också personens kontaktrader hos andra kunder i kommunen (`contact.party_id`), med alla
   källor, även `LEGAL_ENTITY` och `REST`, och även när personen bara är kontaktperson. De kunderna loggas som
   `CONTACT_REMOVED`, med en rad per källa, och markeras för omindexering. Kontaktrader i en annan kommun lämnas orörda.
@@ -693,8 +696,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   omräkning av deras nivå, också när svaret inte ändrar raden, ifyllnaden av namn och adress för privatkunder som
   saknar dem, och bytet av en privatkunds adress från Citizen när svarets adress skiljer sig från den
   (`CITIZEN_ADDRESS_UPDATED`) ([§5.4], [beslut 21], [beslut 90]).
-- `ProtectionRefreshHealthIndicator` ([§12.3], [beslut 97]) och indexet `idx_registry_person_checked_created`, i en ny
-  migrering och i entiteten ([§4.3], [§4.4]).
+- Gallringen av tombstonerna för `CUSTOMER` i `source_object` efter 30 dagar ([§5.4], [beslut 101]).
+- `ProtectionRefreshHealthIndicator` ([§12.3], [beslut 97]) och indexen `idx_registry_person_checked_created` och
+  `idx_source_object_object_type_deleted`, i en ny migrering och i entiteterna ([§4.3], [§4.4]).
 
 **Acceptans:**
 
@@ -707,6 +711,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   engagemanget, eller så raderas kunden först och skapas på nytt av meddelandet. Engagemanget finns i båda fallen, och
   inget FK-fel uppstår.
 - En kund som rensningen raderar tas inte med i resten av körningen.
+- En tombstone för `CUSTOMER` som har varit tombstone i mer än 30 dagar raderas, räknat från `modified` och från
+  `created` när raden saknar `modified`. En yngre tombstone, en aktiv rad och en tombstone för ett annat objekt står
+  kvar. `EXPLAIN` visar att gallringen använder `idx_source_object_object_type_deleted`.
 - `EXPLAIN` i ett repository-test visar att rensningens urval använder indexen som börjar med `customer_id` i
   `engagement`, `note` och `contact`, och nyckeln i `source_object` ([§4.3]).
 - Alla företag med `registry_party_unknown` tas med, utom under uppehållet efter 404 från LegalEntity. Ett företag
@@ -1867,4 +1874,5 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [beslut 100]: 00-beslutslogg.md#beslut-100-patch-följer-json-merge-patch
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
+[beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
 

@@ -87,6 +87,18 @@ class SourceObjectRepositoryTest {
 	}
 
 	@Test
+	void existsCountsOnlyRowsThatAreNoTombstones() {
+		final var partyId = randomUUID().toString();
+		sourceObjectRepository.saveAndFlush(sourceObject(partyId).withObjectType(CUSTOMER).withDeleted(true));
+
+		assertThat(sourceObjectRepository.existsByMunicipalityIdAndObjectTypeAndObjectIdAndDeletedFalse(MUNICIPALITY_ID, CUSTOMER, partyId)).isFalse();
+
+		sourceObjectRepository.saveAndFlush(sourceObject(partyId).withObjectType(CUSTOMER).withSource("BYGGR"));
+
+		assertThat(sourceObjectRepository.existsByMunicipalityIdAndObjectTypeAndObjectIdAndDeletedFalse(MUNICIPALITY_ID, CUSTOMER, partyId)).isTrue();
+	}
+
+	@Test
 	@Transactional(propagation = NOT_SUPPORTED)
 	void findForUpdateLocksRowUntilTransactionEnds() {
 		final var template = new TransactionTemplate(transactionManager);

@@ -7,6 +7,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.AddressType;
@@ -20,13 +22,17 @@ import static se.sundsvall.partyoverview.integration.db.model.AddressType.SEPARA
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.PROTECTED_REGISTRATION;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
+import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
 
 /**
- * Maps Citizen's answer. Nothing from it is logged.
+ * Maps Citizen's answer. No value from it is logged.
  */
 final class CitizenMapper {
 
+	private static final Logger LOG = LoggerFactory.getLogger(CitizenMapper.class);
+
 	private static final String FLAG_SET = "J";
+	private static final String FLAG_NOT_SET = "N";
 
 	private CitizenMapper() {}
 
@@ -60,14 +66,29 @@ final class CitizenMapper {
 	}
 
 	/**
-	 * {@code protectedNR} is protected registration and {@code classified} a secrecy marking (decision 41). A flag is
-	 * set when it is {@value #FLAG_SET}.
+	 * {@code protectedNR} is protected registration and {@code classified} a secrecy marking (decision 41). Each flag gives
+	 * its level when it is {@value #FLAG_SET}, no level when it is {@value #FLAG_NOT_SET} or missing, and {@code UNKNOWN}
+	 * for any other value, and the person gets the highest of the two.
 	 */
 	private static ProtectionLevel toProtectionLevel(final String classified, final String protectedNr) {
-		if (FLAG_SET.equalsIgnoreCase(protectedNr)) {
-			return PROTECTED_REGISTRATION;
+		final var registrationLevel = flagLevel("protectedNR", protectedNr, PROTECTED_REGISTRATION);
+		final var secrecyLevel = flagLevel("classified", classified, SECRECY_MARKING);
+		return registrationLevel.compareTo(secrecyLevel) >= 0 ? registrationLevel : secrecyLevel;
+	}
+
+	/**
+	 * A value other than {@value #FLAG_SET} and {@value #FLAG_NOT_SET} is logged without the value, since it may tell that
+	 * the person is protected. The value is kept in the person's row in {@code registry_person}.
+	 */
+	private static ProtectionLevel flagLevel(final String flag, final String value, final ProtectionLevel levelWhenSet) {
+		if (value == null || FLAG_NOT_SET.equalsIgnoreCase(value)) {
+			return NONE;
 		}
-		return FLAG_SET.equalsIgnoreCase(classified) ? SECRECY_MARKING : NONE;
+		if (FLAG_SET.equalsIgnoreCase(value)) {
+			return levelWhenSet;
+		}
+		LOG.warn("Citizen's {} has a value other than {} and {}, so the person's protection is UNKNOWN", flag, FLAG_SET, FLAG_NOT_SET);
+		return UNKNOWN;
 	}
 
 	private static String toName(final String givenName, final String lastName) {

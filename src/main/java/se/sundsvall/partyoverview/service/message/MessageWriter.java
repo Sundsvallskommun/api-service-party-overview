@@ -246,9 +246,12 @@ class MessageWriter {
 
 	/**
 	 * Writes a {@code CUSTOMER DELETE}. Every source's row for the customer in {@code source_object} is locked before the
-	 * customer, and the version guard uses the row of the message's source. A {@code DELETE} that is not stale deletes the
-	 * person's contact rows at the other customers in the municipality, from every source, also when the person is no
-	 * customer, then the locked rows, so that no tombstone is kept, and last the customer, if it exists.
+	 * customer, and the version guard uses the row of the message's source. A {@code DELETE} that is not stale creates the
+	 * source's row as a tombstone when it is missing, before the customer is locked as in an {@code UPDATE}. It then
+	 * deletes the person's contact rows at the other customers in the municipality, from every source, also when the
+	 * person is no customer, makes every source's row a tombstone, the source's own with the message's version, and last
+	 * deletes the customer, if it exists. A tombstone stops an older {@code CUSTOMER UPDATE} from creating the customer
+	 * again.
 	 *
 	 * @throws PessimisticLockingFailureException if another source's row for the customer was committed after the rows
 	 *                                            were locked, so that {@code DeadlockRetry} runs the transaction again
@@ -257,20 +260,24 @@ class MessageWriter {
 	private void deleteCustomer(final PreparedMessage prepared) {
 		final var change = prepared.change();
 		final var partyId = prepared.customers().getFirst().party().partyId();
-		final var sourceObjects = sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(change.municipalityId(),
-			ObjectType.CUSTOMER, partyId);
+		final var sourceObjects = new ArrayList<>(sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(
+			change.municipalityId(), ObjectType.CUSTOMER, partyId));
 		final var stored = sourceObjects.stream().filter(row -> change.source().equals(row.getSource())).findFirst();
 		final var write = new WriteState(prepared, LogContext.of(change));
 		if (VersionDecision.decide(stored.orElse(null), change.operation(), change.version()) == STALE) {
 			logStale(write);
 			return;
 		}
+		if (stored.isEmpty()) {
+			sourceObjects.add(createSourceObject(change, partyId));
+		}
 		final var customer = customerRepository.findForUpdateByMunicipalityIdAndPartyId(change.municipalityId(), partyId);
 		if (sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId(change.municipalityId(), ObjectType.CUSTOMER, partyId) != sourceObjects.size()) {
 			throw new PessimisticLockingFailureException("Another source's CUSTOMER row was committed while the customer was being deleted");
 		}
 		removeContactRows(write, contactRepository.findRowsOfPersonAtOtherCustomers(partyId, change.municipalityId()));
-		sourceObjectRepository.deleteAll(sourceObjects);
+		sourceObjects.forEach(row -> row.setDeleted(true));
+		stored.ifPresent(row -> row.setVersion(change.version()));
 		customer.ifPresent(deleted -> deleteCustomers(write, List.of(deleted)));
 	}
 
@@ -578,8 +585,8 @@ class MessageWriter {
 			.filter(customer -> !engagementRepository.existsByCustomerId(customer.getId()))
 			.filter(customer -> !noteRepository.existsByCustomerId(customer.getId()))
 			.filter(customer -> !contactRepository.existsByCustomerIdAndSource(customer.getId(), REST))
-			.filter(customer -> !sourceObjectRepository.existsByMunicipalityIdAndObjectTypeAndObjectId(customer.getMunicipalityId(), ObjectType.CUSTOMER,
-				customer.getPartyId()))
+			.filter(customer -> !sourceObjectRepository.existsByMunicipalityIdAndObjectTypeAndObjectIdAndDeletedFalse(customer.getMunicipalityId(),
+				ObjectType.CUSTOMER, customer.getPartyId()))
 			.toList();
 	}
 

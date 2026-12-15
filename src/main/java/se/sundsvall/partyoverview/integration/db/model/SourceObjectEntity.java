@@ -20,8 +20,8 @@ import static java.time.temporal.ChronoUnit.MILLIS;
 import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
 
 /**
- * The version register: the latest version of each object in each source. A deleted object is kept as
- * a tombstone, except for {@code CUSTOMER}, whose rows are deleted with the customer.
+ * The version register: the latest version of each object in each source. A deleted object is kept as a tombstone.
+ * A tombstone for {@code CUSTOMER} holds the customer's partyId, so it is kept only for 30 days (§3.4).
  */
 @Entity
 @Table(name = "source_object",

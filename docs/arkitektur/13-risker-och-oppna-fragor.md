@@ -48,6 +48,14 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** Titlar och noteringar har tak ([§6.2]). Kön slår ihop ändringar per kund, så dokumentet byggs om högst
   en gång per relaykörning.
 
+- Meddelandekontraktet har inget tak för `parties`, `roles`, `contactChannels` och `activities`, bara för
+  `addresses`. Ett objekt med många parter, t.ex. ett bygglov med många grannar, ger en stor transaktion med många
+  kunder att låsa, kontaktrader att jämföra och historik att skriva.
+
+  **Hantering:** Ett meddelande skrivs i en transaktion och låser bara sina egna kunder, så det stoppar bara den
+  källans kö medan det skrivs ([§3.7]). Visar driften att meddelandena blir för stora får kontraktet tak, som en
+  major-ändring som publicerarna måste följa ([§3.1]).
+
 - Dead letter-köerna innehåller personuppgifter (legalId och namn) och har ingen TTL.
 
   **Hantering:** Publicerarna skickar partyId när de kan. Bara drift och utvecklare har åtkomst. Larmet ([§12.1]) gör
@@ -492,4 +500,5 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 87]: 00-beslutslogg.md#beslut-87-byggr-integrators-outbox-avviker-från-111
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[§3.7]: 03-meddelanden.md#37-felhantering
 

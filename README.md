@@ -240,7 +240,10 @@ that needed Citizen are dead-lettered, which sets off the dead letter alarm.
 1. Register party-overview's application in the API gateway as allowed to call Citizen with `ShowClassified=true`, in
    Metakatalogen's table.
 2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
-3. Move the messages back from each source's dead letter queue to its queue.
+3. Move the messages back from each source's dead letter queue to its queue. A `CUSTOMER UPDATE` that has been in a
+   dead letter queue for more than 30 days is checked first: a deleted customer's tombstone is kept for 30 days, so
+   after that an older `CUSTOMER UPDATE` creates the customer again. If the customer's technical log has a later
+   `CUSTOMER_DELETED`, delete the message instead.
 
 ### Verified in the test environment
 

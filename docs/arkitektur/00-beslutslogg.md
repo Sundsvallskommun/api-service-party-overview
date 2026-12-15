@@ -124,7 +124,7 @@ lagringstid ([beslut 60]) eller raderas manuellt via REST ([§8.2]).
 
 Versionsvakten ligger i ett register per källobjekt, `source_object`, som saknar FK till kunderna. En DELETE lämnar en
 tombstone, och en senare UPDATE med högre version väcker objektet till liv igen. Tombstones sparas för alltid, utom för
-`CUSTOMER`, vars rader har kundens partyId och raderas med kunden ([§3.6]).
+`CUSTOMER`, vars rader har kundens partyId och gallras efter 30 dagar ([beslut 101]).
 
 **Valdes bort:** En vakt på engagemangsraderna, ett register över message-id, eller gallring av tombstones.
 
@@ -545,14 +545,17 @@ kort.
 ## Beslut 41: Tolkningen av Citizens skyddsflaggor
 
 `classified = "J"` i Citizen tolkas som sekretessmarkering, och `protectedNR = "J"` som skyddad folkbokföring.
-Värdena sparas också som Citizen gav dem, i `classified` och `protected_nr` i `registry_person` ([§5.4]).
+`"N"` och inget värde betyder att flaggan inte är satt. Ett annat värde ger `UNKNOWN`, och personen får den högsta
+av flaggornas nivåer. Värdena sparas också som Citizen gav dem, i `classified` och `protected_nr` i
+`registry_person` ([§5.4]).
 
 **Valdes bort:** Den omvända tolkningen, som api-service-caremanagement har i sin javadoc. Att bara spara den tolkade
-nivån.
+nivån. Att allt utom `"J"` betyder att flaggan inte är satt.
 
 **Skäl:** "NR" betyder folkbokföring (jämför fältet `nrDate`), och Citizen-dokumentationen skiljer på sekretessmarkerade
 personer och personer med skyddad folkbokföring. Det verifieras mot testpersoner i C3. Med Citizens värden sparade kan
-verksamheten avgöra hanteringen själv, också om tolkningen visar sig vara fel.
+verksamheten avgöra hanteringen själv, också om tolkningen visar sig vara fel. Ett värde som tolkningen inte känner till
+kan betyda ett skydd, så personen behandlas som skyddad tills tolkningen har uppdaterats.
 
 ## Beslut 42: Kontaktkanalens typ är en fast uppräkning
 
@@ -1618,6 +1621,25 @@ inte känner till skulle tömmas. Nackdelen är att `null` inte kan vara ett vä
 värde skilt från tomt. Tjänsten måste skilja ett saknat fält från `null`, så kroppen läses som ett JSON-träd och läggs
 på resursens nuvarande värden innan resultatet valideras.
 
+## Beslut 101: En raderad kund får en tombstone i 30 dagar
+
+Ett `CUSTOMER DELETE` och en radering via REST gör kundens rader i `source_object` för `CUSTOMER` till tombstones
+([§3.4], [§3.6]). Ett äldre `CUSTOMER UPDATE` som hanteras efter raderingen är då inaktuellt och skapar inte kunden
+igen. Den nattliga kontrollen gallrar tombstonerna efter 30 dagar ([§5.4]).
+
+**Valdes bort:**
+
+- Ingen tombstone för `CUSTOMER`, med en kontroll mot senare raderingar i rutinen för dead letters.
+- En tombstone som sparas för alltid, med partyId eller en hash av det.
+- En tid som kan ändras i driftkonfigurationen.
+
+**Skäl:** Ett `CUSTOMER UPDATE` kan hamna i en dead letter-kö, t.ex. när Citizen svarar 401, och flyttas tillbaka
+efter att källan har raderat kunden. Utan tombstone skapas kunden då igen, med de uppgifter som källan ville radera,
+och en kontroll i rutinen är lätt att glömma. Tombstonen innehåller kundens partyId, som är en personuppgift, och en
+hash av partyId är det också. Den sparas därför bara så länge som ett meddelande rimligen ligger i en dead letter-kö,
+eftersom det larmar när en kö inte är tom ([§12.1]). Ett meddelande som har legat längre kontrolleras innan det
+flyttas tillbaka, enligt README.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -1705,4 +1727,5 @@ på resursens nuvarande värden innan resultatet valideras.
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
 [beslut 97]: #beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[beslut 101]: #beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
 

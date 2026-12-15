@@ -516,8 +516,8 @@ Primärnyckeln är `(customer_id, label_id)`, så en etikett finns högst en gå
 Index: `idx_customer_label_label_id`, som hittar kunderna när en etikett raderas.
 
 **`source_object`**: versionsregistret ([beslut 12]). Tabellen har ingen FK. För `CUSTOMER` är `object_id` kundens
-partyId. De raderna blir aldrig tombstones utan raderas med kunden ([§3.6]). Övriga rader innehåller inga
-kunduppgifter.
+partyId. De raderna blir tombstones när kunden raderas med `CUSTOMER DELETE` eller via REST, och den nattliga
+kontrollen gallrar dem efter 30 dagar ([§3.6], [beslut 101]). Övriga rader innehåller inga kunduppgifter.
 
 |        Kolumn         |     Typ      |                                      Null                                      |
 |-----------------------|--------------|--------------------------------------------------------------------------------|
@@ -530,8 +530,12 @@ kunduppgifter.
 | `deleted`             | bit          | nej                                                                            |
 | `created`, `modified` | datetime(6)  | nej/ja                                                                         |
 
-Index: `uq_source_object_municipality_id_object_type_object_id_source`. Med källan sist hittas alla källors rader för
-ett objekt, t.ex. en kunds rader för `CUSTOMER`, med nyckelns början.
+Index:
+
+- `uq_source_object_municipality_id_object_type_object_id_source`. Med källan sist hittas alla källors rader för ett
+  objekt, t.ex. en kunds rader för `CUSTOMER`, med nyckelns början.
+- `idx_source_object_object_type_deleted (object_type, deleted)`: den nattliga kontrollen hittar tombstonerna för
+  `CUSTOMER` som ska gallras utan att läsa hela tabellen ([§5.4]). Det läggs till med C10.
 
 **`technical_log`**: den tekniska loggen ([beslut 11], [§8]). Tabellen har ingen FK.
 
@@ -666,4 +670,5 @@ jobb.
 [beslut 91]: 00-beslutslogg.md#beslut-91-tidsstämplar-lagras-i-utc
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
 

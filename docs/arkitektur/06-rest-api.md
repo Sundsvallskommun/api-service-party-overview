@@ -179,7 +179,9 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
   - `Engagement`: `id`, `namespace`, `objectType`, `source`, `objectId`, `reference`, `category`, `title`, `status`,
     `roles[]`, `validFrom`, `validTo`, `sourceCreated`, `sourceModified`, `contactChannels[]` med kundens
     kontaktuppgifter i objektet och `contactPersons[]` med objektets kontaktpersoner, utan `id` och `version`
-    ([§5.3]). `namespace` saknas för ett globalt engagemang.
+    ([§5.3]). `namespace` saknas för ett globalt engagemang. Engagemanget har ingen egen skyddsnivå: kundens
+    `protectionLevel` gäller också kundens kontaktuppgifter i engagemangen och adresserna på en enskild firmas
+    arbetsställen. En konsument som visar dem läser kundens nivå på kunden ([§5.4]).
   - `HistoryEntry`: `type`, `description`, `performedBy` (`type` och `value`, som i meddelandet, [§3.1]) och
     `occurred`, för både engagemangets och noteringens historik
   - `TechnicalLogEntry`: `outcome`, `channel`, `source`, `objectType`, `objectId`, `operation`, `sourceVersion`,

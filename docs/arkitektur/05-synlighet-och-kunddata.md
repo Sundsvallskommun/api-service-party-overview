@@ -267,17 +267,23 @@ skyddad folkbokföring filtreras bort helt, om man inte frågar med `ShowClassif
   Metakatalogen. Annars svarar Citizen 401, oavsett vilken person man frågar efter.
 - party-overviews applikation måste därför registreras i Metakatalogen innan meddelandeflödet och noteringarna slås
   på ([§13.2]).
-- Flaggorna `classified` och `protectedNR` har värdet `"J"` när de är satta.
+- Flaggorna `classified` och `protectedNR` har värdet `"J"` när de är satta och `"N"` när de inte är det.
 
 party-overview frågar alltid med `ShowClassified=true`, i alla anrop till Citizen ([beslut 93]), och tolkar svaret så
 här ([beslut 41]):
 
-|                           `protectedNR`                           | `classified` | `registry_person.protection` |
-|-------------------------------------------------------------------|--------------|------------------------------|
-| `J`                                                               | valfritt     | `PROTECTED_REGISTRATION`     |
-| inte `J`                                                          | `J`          | `SECRECY_MARKING`            |
-| inte `J`                                                          | inte `J`     | `NONE`                       |
-| Citizen har ingen post (204), eller personen saknas i batchsvaret |              | `UNKNOWN`                    |
+|                           `protectedNR`                           |     `classified`      | `registry_person.protection` |
+|-------------------------------------------------------------------|-----------------------|------------------------------|
+| `J`                                                               | valfritt              | `PROTECTED_REGISTRATION`     |
+| inte `J`                                                          | `J`                   | `SECRECY_MARKING`            |
+| `N` eller inget värde                                             | `N` eller inget värde | `NONE`                       |
+| ett annat värde                                                   | inte `J`              | `UNKNOWN`                    |
+| `N` eller inget värde                                             | ett annat värde       | `UNKNOWN`                    |
+| Citizen har ingen post (204), eller personen saknas i batchsvaret |                       | `UNKNOWN`                    |
+
+Varje flagga ger alltså sin nivå när den är `J`, ingen nivå när den är `N` eller saknas och `UNKNOWN` för ett annat
+värde, och personen får den högsta av de två. Ett annat värde kan vara ett skydd som tolkningen inte känner till, och
+loggas på WARN med flaggans namn men utan värdet, som finns i `registry_person`.
 
 Ingen post tolkas som okänd status och inte som `NONE`. Utan `ShowClassified=true`, eller med en behörighet som
 filtrerar i stället för att ge 401, saknas just de skyddade personerna i svaret. De ska då inte räknas som oskyddade. C3
@@ -376,6 +382,9 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   - Varje kund raderas i en egen transaktion med READ COMMITTED. Den låses som vid en radering via REST, och
     kontrollen görs om efter låset, så att en kund som har hunnit få något av dem står kvar.
   - Raderingen är automatisk och följer reglerna i [§3.6]. Den loggas som `CUSTOMER_DELETED` med kanalen `SCHEDULER`.
+- Därefter gallras tombstonerna för `CUSTOMER` i `source_object` som har varit tombstones i 30 dagar, räknat från
+  `modified`, eller från `created` för en rad som raderingen skapade ([§3.4], [beslut 101]). De hittas med
+  `idx_source_object_object_type_deleted` och raderas i batchar om `protection.batch-size`.
 - Sedan hämtas tre slags kunder ([beslut 28]):
   - företag med `registry_party_unknown`, vars uppslag av organisationsnumret och ägaren görs om
   - företagskunder som saknar företagsprofil, och så länge ändringskön inte är konfigurerad även de vars natt för
@@ -757,4 +766,5 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [beslut 21]: 00-beslutslogg.md#beslut-21-namn-och-adress-nyast-vinner
+[beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
 

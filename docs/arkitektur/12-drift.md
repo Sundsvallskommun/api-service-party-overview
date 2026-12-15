@@ -139,6 +139,7 @@ resilience4j:
   ändringskön ger sju lyssnare som kan hålla en databasanslutning var, så poolen är 20 i stället för dept44:s tio.
 - Circuit breakern för Citizen och LegalEntity räknar inte `ClientProblem` (4xx) som fel. Annars skulle en serie 400
   från LegalEntity, som betyder att numret inte finns, öppna den, och varje uppslag skulle bli ett avbrott ([§7.1]).
+  Det gäller också 429 och 408, som integrationen sedan behandlar som att den inte svarade ([§3.7]).
   En 401 som kommer igen efter ett nytt försök med ny token, och en token-endpoint som vägrar ge en token, räknas
   däremot, eftersom felet då gäller alla anrop. När circuit breakern har öppnats av dem ger anropen
   `CallNotPermittedException` i stället för `ClientProblem`: ett uppslag av partyId blir ett avbrott, och Citizens

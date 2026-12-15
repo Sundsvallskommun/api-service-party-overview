@@ -48,7 +48,8 @@ class WorkplaceResource {
 		description = """
 			Returns the company's workplaces from LegalEntity, each with its addresses and SNI codes. The main workplace comes first, \
 			then the workplaces by name, and a workplace without a name last. The order is fixed, and a sort gives 400. \
-			A private customer and a company without details from LegalEntity give an empty page.""",
+			A private customer and a company without details from LegalEntity give an empty page. A sole trader's workplaces may have \
+			the owner's addresses, and the customer's protectionLevel, which only the customer has, applies to them too.""",
 		responses = @ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true))
 	@Parameter(name = "page", in = QUERY, description = "Zero-based page index (0..N)", schema = @Schema(type = "integer", defaultValue = "0", minimum = "0"))
 	@Parameter(name = "size", in = QUERY, description = "The size of the page to be returned", schema = @Schema(type = "integer", defaultValue = "20", minimum = "1"))

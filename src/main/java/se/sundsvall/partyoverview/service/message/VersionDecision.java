@@ -33,7 +33,7 @@ import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
  * </tr>
  * </table>
  * For {@code CUSTOMER}, the object is the customer, keyed on its partyId. A {@code DELETE} that is not stale deletes
- * the customer and every source's row for it, so no tombstone is kept.
+ * the customer, also when its row is a tombstone, and makes every source's row for it a tombstone.
  */
 enum VersionDecision {
 
