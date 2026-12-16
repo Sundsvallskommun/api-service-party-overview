@@ -2,6 +2,11 @@ package se.sundsvall.partyoverview.apptest;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.jdbc.Sql;
@@ -11,6 +16,7 @@ import se.sundsvall.dept44.test.annotation.wiremock.WireMockAppTestSuite;
 import se.sundsvall.partyoverview.Application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.boot.logging.LogLevel.TRACE;
 import static org.springframework.http.HttpHeaders.IF_MATCH;
 import static org.springframework.http.HttpHeaders.LOCATION;
 import static org.springframework.http.HttpMethod.DELETE;
@@ -32,6 +38,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
  * party that is no customer.
  */
 @WireMockAppTestSuite(files = "classpath:/NoteIT/", classes = Application.class)
+@ExtendWith(OutputCaptureExtension.class)
 @Sql({
 	"/db/scripts/truncate.sql",
 	"/db/scripts/testdata-customer.sql",
@@ -52,6 +59,10 @@ class NoteIT extends AbstractAppTest {
 	private static final String CALLER = "joe01doe; type=adAccount";
 	private static final String REQUEST_FILE = "request.json";
 	private static final String RESPONSE_FILE = "response.json";
+	private static final String PAYLOAD_LOGGER = "se.sundsvall.dept44.payload";
+
+	@Autowired
+	private LoggingSystem loggingSystem;
 
 	@Test
 	void test01_getNotes() {
@@ -105,11 +116,18 @@ class NoteIT extends AbstractAppTest {
 		getAgain(headers.getLocation().getPath(), OK, RESPONSE_FILE);
 	}
 
+	/**
+	 * The payload log is on TRACE and has the calls, but not the note's text, since every value in a body is masked
+	 * unless {@code logbook.body-filters.allowlist.paths} lists it.
+	 */
 	@Test
-	void test07_createNoteOnNewPrivateCustomer() {
+	void test07_createNoteOnNewPrivateCustomer(final CapturedOutput output) {
+		loggingSystem.setLogLevel(PAYLOAD_LOGGER, TRACE);
+
 		post(CUSTOMERS + NEW_PERSON + "/notes", CREATED);
 
 		getAgain(CUSTOMERS + NEW_PERSON, OK, "response-customer.json");
+		assertThat(output.getAll()).contains(CUSTOMERS).doesNotContain("Sven ringde");
 	}
 
 	@Test

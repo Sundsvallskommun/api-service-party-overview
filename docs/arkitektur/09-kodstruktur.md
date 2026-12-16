@@ -36,7 +36,8 @@ se.sundsvall.partyoverview
 │  ├─ mapper/
 │  ├─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty, LogContext, ContactProtection,
 │  │                            FetchedProfile, OfficerContact, RegistryAnswer, ContactLevel, Contacts, NewCustomer,
-│  │                            PreparedCustomer (kunden med svaren från Citizen och LegalEntity), IfMatch
+│  │                            PreparedCustomer (kunden med svaren från Citizen och LegalEntity), IfMatch,
+│  │                            LockKey (en kund att låsa, i den ordning som alla skrivningar låser kunder)
 │  └─ util/                     ColumnValueUtil (anpassar värden från Citizen och LegalEntity till kolumnerna, §5.5),
 │                               PhoneNumberUtil (normaliserar telefonnummer som i §6.2), MergePatchUtil
 │                               (JSON Merge Patch enligt RFC 7396, beslut 100)

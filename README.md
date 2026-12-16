@@ -235,7 +235,8 @@ trailing slash, such as `https://api.example.se/citizen/3.0`. The service does n
 
 `ShowClassified=true` only works for an application in the API gateway that has a permission in Metakatalogen. Without
 it Citizen answers 401 to every call. The service then throws a `ClientProblem` whose detail says so, and the messages
-that needed Citizen are dead-lettered, which sets off the dead letter alarm.
+that needed Citizen are dead-lettered, which sets off the dead letter alarm. A note on a party that is not yet a
+customer gets 502, and the service logs an ERROR that Citizen refused a call that decides a party type.
 
 1. Register party-overview's application in the API gateway as allowed to call Citizen with `ShowClassified=true`, in
    Metakatalogen's table.

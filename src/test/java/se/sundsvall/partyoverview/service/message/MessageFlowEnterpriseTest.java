@@ -248,23 +248,4 @@ class MessageFlowEnterpriseTest extends AbstractMessageFlowTest {
 		assertThat(registryPerson(SOLE_TRADER)).isNull();
 		assertThat(registryPerson(OWNER)).isNotNull();
 	}
-
-	private Map<String, Object> profile(final String partyId) {
-		final var rows = jdbcTemplate.queryForList("select p.* from enterprise_profile p join customer c on c.id = p.customer_id where c.municipality_id = ? and c.party_id = ?",
-			MUNICIPALITY_ID, partyId);
-		return rows.isEmpty() ? null : rows.getFirst();
-	}
-
-	/**
-	 * @return the officers' rows by name, with an empty string for a missing value
-	 */
-	private List<Map<String, Object>> officerRows(final String partyId) {
-		return jdbcTemplate.queryForList("""
-			select c.name, c.role, coalesce(c.party_id, '') party_id, coalesce(c.registry_party_id, '') registry_party_id,
-			coalesce(c.fallback_protection, '') fallback_protection
-			from contact c join customer cu on cu.id = c.customer_id
-			where cu.municipality_id = ? and cu.party_id = ? and c.source = 'LEGAL_ENTITY' and c.engagement_id is null and c.contact_type = 'CONTACT_PERSON'
-			order by c.name
-			""", MUNICIPALITY_ID, partyId);
-	}
 }

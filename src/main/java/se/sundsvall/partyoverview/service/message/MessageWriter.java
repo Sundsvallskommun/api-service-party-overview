@@ -2,7 +2,6 @@ package se.sundsvall.partyoverview.service.message;
 
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -47,13 +46,13 @@ import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileService;
 import se.sundsvall.partyoverview.service.message.PreparedMessage.ContactPerson;
 import se.sundsvall.partyoverview.service.message.PreparedMessage.CustomerParty;
 import se.sundsvall.partyoverview.service.model.FetchedProfile;
+import se.sundsvall.partyoverview.service.model.LockKey;
 import se.sundsvall.partyoverview.service.model.LogContext;
 import se.sundsvall.partyoverview.service.model.NewCustomer;
 import se.sundsvall.partyoverview.service.model.ObjectChange;
 import se.sundsvall.partyoverview.service.model.PartyChange;
 import se.sundsvall.partyoverview.service.protection.ProtectionService;
 
-import static java.util.Comparator.comparing;
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.CITIZEN_TYPES;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.INVOICE_ADDRESS;
@@ -69,7 +68,6 @@ import static se.sundsvall.partyoverview.integration.db.model.Outcome.ENGAGEMENT
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.ENGAGEMENT_UPDATED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.PROTECTION_CHANGED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.STALE_MESSAGE_IGNORED;
-import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRISE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
 import static se.sundsvall.partyoverview.service.message.VersionDecision.APPLY_WITH_HISTORY;
@@ -114,7 +112,6 @@ class MessageWriter {
 
 	private static final Logger LOG = LoggerFactory.getLogger(MessageWriter.class);
 	private static final List<AddressType> CONTACT_ADDRESS_TYPES = List.of(POSTAL_ADDRESS, VISITING_ADDRESS, INVOICE_ADDRESS);
-	private static final Comparator<LockKey> LOCK_ORDER = comparing(LockKey::partyId).thenComparing(LockKey::municipalityId);
 
 	private final SourceObjectRepository sourceObjectRepository;
 	private final CustomerRepository customerRepository;
@@ -339,7 +336,7 @@ class MessageWriter {
 		final var customerParties = new HashMap<LockKey, CustomerParty>();
 		write.prepared.customers().forEach(customer -> customerParties.put(new LockKey(municipalityId, customer.party().partyId()), customer));
 
-		final var keys = new TreeSet<>(LOCK_ORDER);
+		final var keys = new TreeSet<LockKey>();
 		keys.addAll(customerParties.keySet());
 		if (change.objectType() != ObjectType.CUSTOMER) {
 			engagementRepository.findCustomerKeysByObject(municipalityId, change.objectType(), change.objectId(), change.source())
@@ -370,20 +367,15 @@ class MessageWriter {
 
 	private CustomerEntity create(final WriteState write, final CustomerParty customerParty) {
 		final var party = customerParty.party();
-		final var newCustomer = customerParty.newCustomer();
+		final var newCustomer = Optional.ofNullable(customerParty.newCustomer())
+			.orElseGet(() -> NewCustomer.withoutAnswers(party.partyId(), party.partyType()));
 		final var customer = CustomerEntity.create()
 			.withMunicipalityId(write.change.municipalityId())
 			.withPartyId(party.partyId())
 			.withPartyType(party.partyType())
-			.withProtectionLevel(UNKNOWN);
-		if (newCustomer != null) {
-			customer.withRegistryPartyId(newCustomer.registryPartyId()).withRegistryPartyUnknown(newCustomer.registryPartyUnknown());
-		} else if (party.partyType() == ENTERPRISE) {
-			// The company existed when the message was prepared, so it was never checked for being a sole trader
-			customer.withRegistryPartyUnknown(true);
-		} else {
-			customer.withRegistryPartyId(party.partyId());
-		}
+			.withProtectionLevel(UNKNOWN)
+			.withRegistryPartyId(newCustomer.registryPartyId())
+			.withRegistryPartyUnknown(newCustomer.registryPartyUnknown());
 		customerRepository.saveAndFlush(customer);
 		write.createdCustomers.put(customer.getId(), customerParty);
 		technicalLogService.log(write.context, customer, CUSTOMER_CREATED);
@@ -632,12 +624,6 @@ class MessageWriter {
 		final var copy = new LinkedHashSet<ChannelEmbeddable>();
 		channels.forEach(channel -> copy.add(ChannelEmbeddable.create().withType(channel.getType()).withValue(channel.getValue())));
 		return copy;
-	}
-
-	/**
-	 * A customer to lock, by municipality and partyId.
-	 */
-	private record LockKey(String municipalityId, String partyId) {
 	}
 
 	/**

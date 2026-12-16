@@ -45,10 +45,12 @@ import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.AddressType;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.legalentity.model.LegalEntity;
+import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
 import se.sundsvall.partyoverview.service.NoteService;
 import se.sundsvall.partyoverview.service.model.IfMatch;
 import tools.jackson.databind.json.JsonMapper;
 
+import static java.time.ZoneId.systemDefault;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -76,6 +78,7 @@ import static se.sundsvall.partyoverview.service.message.MessageTestData.ORGANIZ
 import static se.sundsvall.partyoverview.service.message.MessageTestData.OWNER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.P1;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.P2;
+import static se.sundsvall.partyoverview.service.message.MessageTestData.P4;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.PERSONAL_NUMBER;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.PROFILE;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.SOLE_TRADER;
@@ -243,6 +246,39 @@ class NoteFlowTest extends AbstractMessageFlowTest {
 			.doesNotContain(COMPANY, ORGANIZATION_NUMBER);
 	}
 
+	/**
+	 * The officer is also a customer, whose level is calculated again with Citizen's answer.
+	 */
+	@Test
+	void aCompanyWhoseOfficersAreFoundGetsThemAndTheOfficersCustomerGetsItsLevel(final CapturedOutput output) {
+		legalEntities.put(COMPANY, legalEntity(COMPANY, ORGANIZATION_NUMBER));
+		personPartyIds.put(PERSONAL_NUMBER, P4);
+		citizens.put(P4, citizen(P4, SECRECY_MARKING));
+		officers.put(ORGANIZATION_NUMBER, List.of(new Officer("Anna Andersson", "Styrelseledamot", PERSONAL_NUMBER, "PERSONNUMMER")));
+		insertCustomer(MUNICIPALITY_ID, P4, "PRIVATE", NONE, P4);
+
+		createNote(COMPANY, note(null), CALLER);
+
+		assertThat(customer(COMPANY))
+			.containsEntry("party_type", "ENTERPRISE")
+			.containsEntry("registry_party_id", null)
+			.containsEntry("registry_party_unknown", false)
+			.containsEntry("protection_level", "NONE");
+		assertThat(profile(COMPANY)).containsEntry("legal_form_code", "49");
+		assertThat(officerRows(COMPANY)).containsExactly(
+			Map.of("name", "Anna Andersson", "role", "Styrelseledamot", "party_id", P4, "registry_party_id", P4, "fallback_protection", ""));
+		assertThat(registryPerson(P4)).containsEntry("protection", "SECRECY_MARKING");
+		assertThat(customer(P4)).containsEntry("protection_level", "SECRECY_MARKING");
+		assertThat(logRows(MUNICIPALITY_ID, P4)).singleElement().satisfies(row -> assertThat(row)
+			.containsEntry("outcome", "PROTECTION_CHANGED")
+			.containsEntry("channel", "REST")
+			.containsEntry("performed_by", null)
+			.containsEntry("object_id", null));
+		assertThat(outcomes(COMPANY)).containsExactlyInAnyOrder("CUSTOMER_CREATED", "NOTE_CREATED");
+		assertNoNumberIsStored(PERSONAL_NUMBER.substring(2), ORGANIZATION_NUMBER);
+		assertThat(output).doesNotContain(PERSONAL_NUMBER.substring(2), ORGANIZATION_NUMBER, COMPANY, P4, "Anna Andersson");
+	}
+
 	@Test
 	void aPartyThatNeitherCitizenNorLegalEntityKnowsGives404() {
 		final var note = note(null);
@@ -337,33 +373,37 @@ class NoteFlowTest extends AbstractMessageFlowTest {
 	}
 
 	/**
-	 * The creator changes only the participants, so no column of the note itself changes, and the new version and
-	 * {@code modified} come from the changed list alone.
+	 * The creator changes only the participants a second time, so no column of the note itself changes, and the new
+	 * version and {@code modified} come from the changed list alone. {@code modified} is first set far back, so that the
+	 * new value cannot be the one that was stored.
 	 */
 	@Test
 	void aChangeOfOnlyTheParticipantsIsANewVersionAndTheNamespaceAndCreatorAreKept() {
 		citizens.put(P1, citizen(P1, NONE));
 		final var created = createNote(P1, note("NS"), CALLER);
+		updateNote(P1, created.getId(), "{\"participants\": [{\"type\": \"custom\", \"value\": \"Al\"}]}", "0", CALLER);
+		jdbcTemplate.update("update note set modified = '2026-01-01 00:00:00' where id = ?", created.getId());
 		jdbcTemplate.update("delete from search_index_queue");
 
 		final var updated = updateNote(P1, created.getId(), """
-			{"participants": [{"type": "custom", "value": "Bo"}], "namespace": "OTHER", "createdBy": "x", "version": 7}""", "0", CALLER);
+			{"participants": [{"type": "custom", "value": "Bo"}], "namespace": "OTHER", "createdBy": "x", "version": 7}""", "1", CALLER);
 
-		assertThat(updated.getVersion()).isEqualTo(1L);
+		assertThat(updated.getVersion()).isEqualTo(2L);
 		assertThat(updated.getParticipants()).containsExactly(participant("custom", "Bo"));
 		assertThat(updated.getNamespace()).isEqualTo("NS");
 		assertThat(updated.getSubject()).isEqualTo(SUBJECT);
 		assertThat(updated.getCreatedBy()).isEqualTo("joe01doe");
 		assertThat(updated.getModifiedBy()).isEqualTo("joe01doe");
-		assertThat(updated.getModified()).isNotNull();
+		assertThat(updated.getModified()).isAfter(OffsetDateTime.now(systemDefault()).minusHours(1));
 		assertSameNote(noteService.getNote(MUNICIPALITY_ID, P1, created.getId()), updated);
 		assertThat(noteService.getHistory(MUNICIPALITY_ID, P1, created.getId(), PageRequest.of(0, 20, Sort.by(Sort.Order.desc("occurred")))).getContent())
 			.extracting(HistoryEntry::getType, entry -> entry.getPerformedBy().getType(), entry -> entry.getPerformedBy().getValue())
 			.containsExactlyInAnyOrder(
 				tuple("UPDATED", "AD_ACCOUNT", "joe01doe"),
+				tuple("UPDATED", "AD_ACCOUNT", "joe01doe"),
 				tuple("CREATED", "AD_ACCOUNT", "joe01doe"));
-		assertThat(logRows(MUNICIPALITY_ID, P1)).filteredOn(row -> "NOTE_UPDATED".equals(row.get("outcome"))).singleElement()
-			.satisfies(row -> assertThat(row)
+		assertThat(logRows(MUNICIPALITY_ID, P1)).filteredOn(row -> "NOTE_UPDATED".equals(row.get("outcome"))).hasSize(2)
+			.allSatisfy(row -> assertThat(row)
 				.containsEntry("object_id", created.getId())
 				.containsEntry("performed_by", "joe01doe"));
 		assertThat(marks()).containsOnlyKeys(customerId(P1));
@@ -707,12 +747,6 @@ class NoteFlowTest extends AbstractMessageFlowTest {
 		} catch (final ThrowableProblem problem) {
 			return problem;
 		}
-	}
-
-	private Map<String, Object> profile(final String partyId) {
-		final var rows = jdbcTemplate.queryForList("select p.* from enterprise_profile p join customer c on c.id = p.customer_id where c.municipality_id = ? and c.party_id = ?",
-			MUNICIPALITY_ID, partyId);
-		return rows.isEmpty() ? null : rows.getFirst();
 	}
 
 	private static Note note(final String namespace) {

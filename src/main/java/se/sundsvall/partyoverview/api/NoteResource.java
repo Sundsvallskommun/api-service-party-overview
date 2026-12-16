@@ -36,6 +36,7 @@ import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.HistoryEntry;
 import se.sundsvall.partyoverview.api.model.Note;
+import se.sundsvall.partyoverview.api.model.NotePatch;
 import se.sundsvall.partyoverview.service.NoteService;
 import tools.jackson.databind.JsonNode;
 
@@ -171,7 +172,7 @@ class NoteResource {
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,
 		@Parameter(name = "partyId", description = "The customer's partyId", example = PARTY_ID_EXAMPLE) @ValidUuid @PathVariable final String partyId,
 		@Parameter(name = "noteId", description = "The note's id", example = NOTE_ID_EXAMPLE) @ValidUuid @PathVariable final String noteId,
-		@io.swagger.v3.oas.annotations.parameters.RequestBody(description = "The members to change", content = @Content(mediaType = MERGE_PATCH_JSON_VALUE, schema = @Schema(implementation = Note.class))) @RequestBody final JsonNode patch) {
+		@io.swagger.v3.oas.annotations.parameters.RequestBody(description = "The members to change", content = @Content(mediaType = MERGE_PATCH_JSON_VALUE, schema = @Schema(implementation = NotePatch.class))) @RequestBody final JsonNode patch) {
 
 		final var caller = SentBy.get();
 		final var etags = ETags.ifMatch(ifMatch);

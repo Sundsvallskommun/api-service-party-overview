@@ -3,7 +3,6 @@ package se.sundsvall.partyoverview.service;
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +24,7 @@ import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileService;
+import se.sundsvall.partyoverview.service.model.LockKey;
 import se.sundsvall.partyoverview.service.model.LogContext;
 import se.sundsvall.partyoverview.service.model.NewCustomer;
 import se.sundsvall.partyoverview.service.model.PreparedCustomer;
@@ -36,7 +36,6 @@ import se.sundsvall.partyoverview.service.protection.ProtectionService;
 import se.sundsvall.partyoverview.service.util.ColumnValueUtil;
 
 import static java.time.ZoneId.systemDefault;
-import static java.util.Comparator.comparing;
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_CREATED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.PROTECTION_CHANGED;
@@ -60,7 +59,6 @@ public class RestCustomerWriter {
 	private static final Logger LOG = LoggerFactory.getLogger(RestCustomerWriter.class);
 	private static final String PARTY_NOT_FOUND = "Neither Citizen nor LegalEntity knows the party";
 	private static final int NAME_MAX_LENGTH = 255;
-	private static final Comparator<LockKey> LOCK_ORDER = comparing(LockKey::partyId).thenComparing(LockKey::municipalityId);
 
 	private final CustomerRepository customerRepository;
 	private final CustomerAddressRepository customerAddressRepository;
@@ -171,7 +169,7 @@ public class RestCustomerWriter {
 	@Transactional(propagation = MANDATORY)
 	public CustomerEntity lockOrCreate(final PreparedCustomer prepared, final LogContext context) {
 		final var target = new LockKey(prepared.municipalityId(), prepared.partyId());
-		final var keys = new TreeSet<>(LOCK_ORDER);
+		final var keys = new TreeSet<LockKey>();
 		keys.add(target);
 		if (!prepared.registryAnswers().isEmpty()) {
 			customerRepository.findKeysByRegistryPartyIdIn(prepared.registryAnswers().keySet())
@@ -239,19 +237,15 @@ public class RestCustomerWriter {
 	}
 
 	private CustomerEntity create(final PreparedCustomer prepared, final LogContext context) {
+		final var newCustomer = Optional.ofNullable(prepared.newCustomer())
+			.orElseGet(() -> NewCustomer.withoutAnswers(prepared.partyId(), prepared.partyType()));
 		final var customer = CustomerEntity.create()
 			.withMunicipalityId(prepared.municipalityId())
 			.withPartyId(prepared.partyId())
 			.withPartyType(prepared.partyType())
-			.withProtectionLevel(UNKNOWN);
-		final var newCustomer = prepared.newCustomer();
-		if (newCustomer != null) {
-			customer.withRegistryPartyId(newCustomer.registryPartyId()).withRegistryPartyUnknown(newCustomer.registryPartyUnknown());
-		} else if (prepared.partyType() == PRIVATE) {
-			customer.withRegistryPartyId(prepared.partyId());
-		} else {
-			customer.withRegistryPartyUnknown(true);
-		}
+			.withProtectionLevel(UNKNOWN)
+			.withRegistryPartyId(newCustomer.registryPartyId())
+			.withRegistryPartyUnknown(newCustomer.registryPartyUnknown());
 		final var party = prepared.party();
 		if (party != null) {
 			customer.withName(fit(nameOf(party), NAME_MAX_LENGTH)).withNameAddressSourceModified(OffsetDateTime.now(systemDefault()));
@@ -341,11 +335,5 @@ public class RestCustomerWriter {
 		 */
 		private record Concerned(long customers, long officers) {
 		}
-	}
-
-	/**
-	 * A customer to lock, by municipality and partyId.
-	 */
-	private record LockKey(String municipalityId, String partyId) {
 	}
 }

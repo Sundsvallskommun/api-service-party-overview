@@ -276,10 +276,8 @@ public class NoteService {
 		PATCHABLE_FIELDS.stream().filter(patch::has).forEach(field -> changes.set(field, patch.get(field)));
 		final Note patched;
 		try {
-			final ObjectNode stored = jsonMapper.createObjectNode();
-			stored.put("subject", note.getSubject());
-			stored.put("body", note.getBody());
-			stored.set("participants", jsonMapper.valueToTree(toNote(note).getParticipants()));
+			final ObjectNode stored = jsonMapper.valueToTree(toNote(note));
+			stored.retain(PATCHABLE_FIELDS);
 			patched = jsonMapper.treeToValue(MergePatchUtil.apply(stored, changes), Note.class);
 		} catch (final JacksonException _) {
 			throw Problem.valueOf(BAD_REQUEST, "The patch has a member with the wrong type");

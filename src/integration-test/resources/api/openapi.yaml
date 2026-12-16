@@ -591,7 +591,7 @@ paths:
         content:
           application/merge-patch+json:
             schema:
-              $ref: "#/components/schemas/Note"
+              $ref: "#/components/schemas/NotePatch"
         required: true
       responses:
         "200":
@@ -1722,6 +1722,33 @@ components:
           description: The name of the code
           examples:
           - Verksamheter som utövas av huvudkontor
+    NotePatch:
+      type: object
+      description: "A JSON Merge Patch of a note (RFC 7396). A member that is missing\
+        \ is left as it is. Other members, such as namespace, are ignored"
+      properties:
+        subject:
+          type:
+          - string
+          - "null"
+          description: The subject. null clears it
+          examples:
+          - Samtal om bygglov
+          maxLength: 255
+        body:
+          type: string
+          description: "The text. It cannot be cleared, so null or an empty text gives\
+            \ 400"
+          examples:
+          - Kunden ringde och frågade om sin ansökan.
+          maxLength: 10000
+        participants:
+          type: array
+          description: "The participants, which replace all of the note's. An empty\
+            \ list, or null, removes them all"
+          items:
+            $ref: "#/components/schemas/Participant"
+          maxItems: 50
     SourcePartyRoles:
       type: object
       description: The party roles of a source
