@@ -48,8 +48,9 @@ FK-kaskaderna, markeringen för omindexering och att Flyway och entiteterna ger 
   filnamnet utan sökväg, och att minnesbudgeten ger 503 innan kunden låses och släpps också när skrivningen faller.
 - **Integrationstester (enhet)**: `CitizenIntegration`, `LegalEntityIntegration`: mappning, `Optional.empty` vid 404,
   att undantag inte sväljs och att legalId inte finns i några meddelanden. `MessageListener`: källan tas ur
-  `cloudEvents:source`, och en källa som inte finns i `integration.sources` dead-letteras. `RegistryChangeListener`: ett
-  meddelande som inte berör någon kund kastas utan anrop.
+  `cloudEvents:source`, och ett meddelande från en källa som inte finns i `integration.sources` ackas utan att
+  tillämpas, med en WARN första gången per källa. `RegistryChangeListener`: ett meddelande som inte berör någon kund
+  kastas utan anrop.
 - **Resource-tester** (`@ResourceTest`, WebTestClient): Happy path per endpoint. `*ResourceFailureTest`: alla
   valideringsfel och Problem-mappningar.
 - **IT** (`AbstractAppTest`, WireMock): En klass per resurs, med happy case och felfall enligt regeln ovan. `MessageIT`:

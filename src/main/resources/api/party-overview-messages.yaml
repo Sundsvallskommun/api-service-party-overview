@@ -204,7 +204,7 @@ components:
             description: "The id of the message, the same as the AMQP property message-id"
           cloudEvents:source:
             type: string
-            description: "The source, e.g. SUPPORT_MANAGEMENT, PARTY_ASSETS, CONTRACT, CASE_DATA or CONTACT_SETTINGS. It must be one of the sources party-overview is configured with, or the message is dead-lettered"
+            description: "The source, e.g. SUPPORT_MANAGEMENT, PARTY_ASSETS, CONTRACT, CASE_DATA or CONTACT_SETTINGS. party-overview skips a message from a source it is not configured with"
           cloudEvents:type:
             type: string
             description: "The routing key, e.g. errand.update"

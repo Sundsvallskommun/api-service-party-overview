@@ -1013,9 +1013,11 @@ att ta reda på står i [§13.1].
 - Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
   hamnar i sin dead letter-kö ([§3.1]).
 - Headrarna kontrolleras mot [§3.1], och ett meddelande som bryter mot dem dead-letteras: `message-id` är ett UUID,
-  `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0`, `cloudEvents:source` är en källa i
-  `integration.sources`, och `cloudEvents:type` är `objectType` och `operation` från kroppen, med gemener och punkt
-  emellan. Varje regel har ett eget testfall.
+  `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0` och `cloudEvents:type` är `objectType` och
+  `operation` från kroppen, med gemener och punkt emellan. Varje regel har ett eget testfall.
+- Ett meddelande vars `cloudEvents:source` inte är en källa i `integration.sources` ackas utan att tillämpas, också när
+  resten bryter mot [§3.1]. Källans namn loggas på WARN för det första meddelandet efter start, men inte för nästa från
+  samma källa ([beslut 116]).
 - Ett meddelande som flyttas tillbaka från dead letter-kön till kön, med könamnet som routing key, tillämpas
   ([beslut 80]).
 - Kroppen läses utan att Jackson omvandlar typer, och ett värde av fel typ dead-letteras ([§3.7]): `version` som
@@ -1038,9 +1040,8 @@ att ta reda på står i [§13.1].
   gånger. Den startar inte heller om en källas namn har annat än versaler A till Z, siffror och understreck, inte börjar
   med en bokstav eller har mer än 64 tecken, eller om en källa heter `LEGAL_ENTITY` eller `REST` ([§12]).
 - En källa som sätts med en miljövariabel godtas.
-- README beskriver hur dead letters hanteras, och att partsrollerna sätts innan lyssnarna slås på ([§12]).
-- README:s konfigurationsavsnitt beskriver `integration.queue` och listan `integration.sources` med reglerna ovan, och
-  att en lista i driftkonfigurationen eller i miljövariabler ersätter hela listan ([§12]).
+- README beskriver hur dead letters hanteras, också hur en källas meddelanden raderas ur dead letter-kön utan
+  `basic.reject` ([§12.1]), och att partsrollerna sätts innan lyssnarna slås på ([§12]).
 
 ## SM1 — SupportManagement: outbox, relay och publicering
 
@@ -1078,8 +1079,14 @@ att ta reda på står i [§13.1].
 - En health-indikator blir `DOWN` när den äldsta väntande outbox-raden är för gammal ([§11.1]).
 - SM genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
   party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
+- Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `SUPPORT_MANAGEMENT`, och ett meddelande
+  som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object` ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
+  nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+- Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
+  brokern ([§11.1]).
+- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
+  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## SM2 — SupportManagement: grundladdning
 
@@ -1130,8 +1137,14 @@ att ta reda på står i [§13.1].
 - Casedata genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
   party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - `ProcessService.updateProcess` anropas i exakt samma fall som tidigare.
+- Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `CASE_DATA`, och ett meddelande som
+  publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object` ([§11.1]).
 - En ändring som rullas tillbaka, t.ex. en misslyckad processtart, publiceras inte. En publicering som misslyckas ligger
-  kvar i outboxen och skickas vid nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
+  kvar i outboxen och skickas vid nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+- Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
+  brokern ([§11.1]).
+- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
+  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## CD2 — Casedata: grundladdning
 
@@ -1179,8 +1192,14 @@ att ta reda på står i [§13.1].
 - En health-indikator blir `DOWN` när den äldsta väntande outbox-raden är för gammal ([§11.1]).
 - party-assets genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
   party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
+- Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `PARTY_ASSETS`, och ett meddelande som
+  publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object` ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
+  nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+- Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
+  brokern ([§11.1]).
+- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
+  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## PA2 — party-assets: grundladdning via outbox
 
@@ -1240,8 +1259,14 @@ att ta reda på står i [§13.1].
 - En health-indikator blir `DOWN` när den äldsta väntande outbox-raden är för gammal ([§11.1]).
 - contract genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
   party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
+- Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `CONTRACT`, och ett meddelande som
+  publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object` ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
+  nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+- Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
+  brokern ([§11.1]).
+- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
+  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## CT3 — contract: grundladdning
 
@@ -1259,9 +1284,10 @@ att ta reda på står i [§13.1].
 
 **Bygg:**
 
-- party-overviews kö för ändringar av företag och personer, i rabbitmq-topology och bunden till exchangen hos köns
-  förvaltare ([§3.2], F2). Kön är en quorum-kö utan single-active-consumer, med DLQ och en egen policy som för källornas
-  kö ([§3.2]).
+- Ett kontrakt i rabbitmq-topology med `kind: events` ([beslut 118]), förvaltarens tjänst som publicerare och
+  party-overview som konsument utan `singleActiveConsumer` ([§3.2], F2). Förvaltarens tjänst står i `services.yaml` med
+  sitt namespace. Det ger party-overviews kö för ändringar av företag och personer, en quorum-kö med DLQ och en egen
+  policy som för källornas kö ([§3.2]).
 - party-overview får read på kön och dess dead letter-kö ([§12.1]).
 
 **Acceptans:**
@@ -1435,8 +1461,13 @@ att ta reda på står i [§13.1].
 - En health-indikator blir `DOWN` när den äldsta väntande outbox-raden är för gammal ([§11.1]).
 - ContactSettings genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med
   inställningarna i party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
+- Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `CONTACT_SETTINGS` ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
+  nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+- Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
+  brokern ([§11.1]).
+- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
+  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## CS2 — ContactSettings: grundladdning
 
@@ -1805,9 +1836,11 @@ att ta reda på står i [§13.1].
 - Ett ärende utan parter publiceras som `UPDATE` med tom lista.
 - Relayn låser ärendets rad som första sats, med READ COMMITTED, innan den läser raderna och tillståndet ([§11.1]).
 - Relayn körs varje minut och inte direkt efter commit.
-- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. En nack eller ett `RETURNED`
+- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Ett `RabbitPublishException`
   avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än gränsen i
   konfigurationen.
+- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
+  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 - Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
 
 ## BY4 — ByggR: grundladdning och vitlistor
@@ -1897,12 +1930,13 @@ Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger t
 - invoice-cache som publicerare i `contracts/crm-object.yaml` och med sitt namespace i `services.yaml`, i
   rabbitmq-topology-repot.
 - AMQP-användare: invoice-cache får write på exchangen `api-fabriken.crm-object`. Den får inte configure.
+- IC2 kontrollerar att meddelandena kommer fram, eftersom party-overview hoppar över källan `INVOICE_CACHE` tills C21
+  har lagt till den ([§3.1]).
 
 **Acceptans:**
 
-- invoice-caches AMQP-användare kan publicera på exchangen men inte configure den.
-- Ett meddelande som publiceras på exchangen med invoice-caches AMQP-användare i testmiljön hamnar i
-  `api-fabriken.party-overview.crm-object`.
+- invoice-caches AMQP-användare har write på exchangen men inte configure. Det syns i
+  `rabbitmqctl -p api-fabriken list_permissions` i testmiljön.
 
 ## C21 — Fakturor i meddelandeformatet och party-overview
 
@@ -1983,9 +2017,11 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
 - Relayn körs bara schemalagt och inte direkt efter commit.
 - Ett anrop till vart och ett av uppslagen med invoice-caches klient ger 200 i testmiljön, också uppslaget med
   `ENTERPRISE` av en enskild firmas personnummer med tolv siffror.
-- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. En nack eller ett `RETURNED`
+- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Ett `RabbitPublishException`
   avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än gränsen i
   konfigurationen.
+- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
+  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 - Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
 
 ## IC3 — invoice-cache: grundladdning
@@ -2100,4 +2136,7 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
 [beslut 113]: 00-beslutslogg.md#beslut-113-källornas-kö-rymmer-en-grundladdning
 [beslut 114]: 00-beslutslogg.md#beslut-114-crm-object-behåller-alternate-exchange
+[beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
+[beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
+[beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events
 

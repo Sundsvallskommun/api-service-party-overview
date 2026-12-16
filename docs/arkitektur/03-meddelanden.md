@@ -26,11 +26,12 @@ Kuvertet följer CloudEvents 1.0 i AMQP-bindningens binära läge ([beslut 62]),
 - `cloudEvents:time`: `sourceModified`, när det finns
 - `cloudEvents:subject`: `objectId`, när det finns
 
-Lyssnaren dead-letterar ett meddelande som saknar någon av de obligatoriska headrarna. Den dead-letterar också ett
-meddelande där `message-id` inte är ett UUID, `cloudEvents:id` inte är samma värde, `cloudEvents:specversion` inte är
-`1.0` eller `cloudEvents:source` inte är en källa i `integration.sources` ([§12], [beslut 17]). Detsamma gäller när
-`cloudEvents:type` inte stämmer med `objectType` och `operation` i kroppen (C11). Routing key, `cloudEvents:time` och
-`cloudEvents:subject` kontrolleras inte ([beslut 80]).
+Lyssnaren dead-letterar ett meddelande som saknar någon av de obligatoriska headrarna. Är `cloudEvents:source` inte en
+källa i `integration.sources` ackar lyssnaren meddelandet utan att tillämpa det eller kontrollera resten, och loggar
+källans namn på WARN första gången efter start ([§12], [beslut 17], [beslut 116]). Den dead-letterar ett meddelande där
+`message-id` inte är ett UUID, `cloudEvents:id` inte är samma värde eller `cloudEvents:specversion` inte är `1.0`.
+Detsamma gäller när `cloudEvents:type` inte stämmer med `objectType` och `operation` i kroppen (C11). Routing key,
+`cloudEvents:time` och `cloudEvents:subject` kontrolleras inte ([beslut 80]).
 
 party-overview läser bara fälten i tabellerna här, och ett annat fält ignoreras. En källa som fortfarande skickar ett
 borttaget fält fungerar därför.
@@ -205,8 +206,8 @@ har högre prioritet än rabbitmq-topologys grundpolicy, som matchar alla api-fa
 gränser men ingen dead-lettering.
 
 Kön binds till exchangen med `#` och tar emot alla objekttyper från alla källor. Kontraktet har `kind: events`, så
-exchangen har alternate exchange `api-fabriken.unroutable`. Ett meddelande som ingen kö tar emot hamnar där, och
-publiceraren får ett ack. Det sparas i högst sju dagar ([beslut 114]).
+exchangen har alternate exchange `api-fabriken.unroutable`. Ett meddelande som inte matchar någon bindning hamnar där,
+och publiceraren får ett ack. Det sparas i högst sju dagar ([beslut 114]).
 
 Dead letter-kön har ingen TTL. Den kan innehålla personuppgifter, t.ex. ett legalId eller namn, och därför har bara
 drift och utvecklare åtkomst, utöver party-overviews AMQP-användare. Det larmas när den inte är tom ([§12.1]).
@@ -216,8 +217,10 @@ publicerare får write på exchangen. party-overview får read på sin kö, för
 eftersom en passiv deklaration kräver en rättighet på kön ([§12.1]). Ingen får configure, och party-overview deklarerar
 ingen topologi själv.
 
-Ändringskön för företag och personer ([§5.5]) deklareras också i rabbitmq-topology, med en egen policy men utan
-`x-single-active-consumer`, och binds till exchangen hos köns förvaltare ([§13.1]).
+Ändringskön för företag och personer ([§5.5]) deklareras också i rabbitmq-topology, i ett eget kontrakt med förvaltarens
+tjänst som publicerare och party-overview som konsument. Kontraktet har `kind: events`, som `crm-object` ([beslut 118]).
+Kön har en egen policy men inte `x-single-active-consumer`. Vem som förvaltar kön och vad kontraktet heter är fråga 2 i
+[§13.1].
 
 ## 3.3 Flödet genom tjänsten
 
@@ -290,7 +293,7 @@ MessageListener (källornas kö)                       ingen transaktion
   som en annan transaktion hann skriva, t.ex. ett nytt engagemang på en kund som annars raderas automatiskt och tar det
   nya engagemanget med sig i kaskaden.
 - `MessageListener` tar källan ur headern `cloudEvents:source` och kontrollerar att den finns i `integration.sources`
-  ([§12], [beslut 17]).
+  ([§12], [beslut 17]). Annars ackar den meddelandet utan att tillämpa det ([beslut 116]).
 - En rad som saknas, som källobjektet, en kund eller personens rad i `registry_person`, skapas med `saveAndFlush` direkt
   efter `FOR UPDATE`, så att den låses i samma ordning som de andra raderna. Har ett annat meddelande skapat samma rad
   samtidigt görs transaktionen om av `DeadlockRetry`, som då hittar raden ([beslut 92]). `MessageWriter` är en egen
@@ -527,4 +530,6 @@ konsument i en egen virtuell tråd ([§9], [§12]), så ändringskön står inte
 [§3.1]: #31-krav-på-det-gemensamma-formatet
 [beslut 113]: 00-beslutslogg.md#beslut-113-källornas-kö-rymmer-en-grundladdning
 [beslut 114]: 00-beslutslogg.md#beslut-114-crm-object-behåller-alternate-exchange
+[beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
+[beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events
 

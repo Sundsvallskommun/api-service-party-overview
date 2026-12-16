@@ -163,11 +163,11 @@ resilience4j:
   `api-fabriken-party-overview-user-credentials` i tjänstens namespace.
 - En ny källa kräver en rad under `integration.sources`, publiceraren i `contracts/crm-object.yaml` i rabbitmq-topology
   och, om den publicerar objekt med parter, partsroller via REST. Rollerna sätts när raden är driftsatt men innan källan
-  börjar publicera. Före driftsättningen ger `PUT` 400 för källan, och lyssnaren dead-letterar källans meddelanden
-  ([§3.1]). Efter den tillämpar lyssnaren dem direkt. Källan börjar publicera i en miljö först när raden, och en ny
-  objekttyp i AsyncAPI-dokumentet, är driftsatta där. Ett meddelande med en objekttyp som party-overview inte känner
-  dead-letteras direkt ([§3.7]). Källans namn har bara versaler A till Z, siffror och understreck, börjar med en bokstav
-  och har högst 64 tecken, som kolumnerna `source` ([§4.3]). En källa kan inte heta `LEGAL_ENTITY` eller `REST`,
+  börjar publicera. Före driftsättningen ger `PUT` 400 för källan, och lyssnaren hoppar över källans meddelanden, som då
+  går förlorade ([§3.1]). Efter den tillämpar lyssnaren dem direkt. Källan börjar publicera i en miljö först när raden,
+  och en ny objekttyp i AsyncAPI-dokumentet, är driftsatta där. Ett meddelande med en objekttyp som party-overview inte
+  känner dead-letteras direkt ([§3.7]). Källans namn har bara versaler A till Z, siffror och understreck, börjar med en
+  bokstav och har högst 64 tecken, som kolumnerna `source` ([§4.3]). En källa kan inte heta `LEGAL_ENTITY` eller `REST`,
   eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]), och samma källa kan inte stå
   två gånger. Listan står i `application.yml`. Sätts den i driftkonfigurationen eller med miljövariabler ersätter den
   hela listan, och måste då ha alla källor.
@@ -219,8 +219,12 @@ resilience4j:
   t.ex. med RabbitMQ Management ("Move messages") eller en shovel. Meddelanden som inte ska behandlas raderas.
 - Dead letter-kön har alla källors meddelanden, och "Move messages" flyttar alla ([beslut 112]). Ett meddelande som
   fortfarande är fel dead-letteras igen, och versionsvakten hindrar att ett gammalt meddelande skriver över ett nyare
-  ([§3.4]). En källas meddelanden som inte ska behandlas läses ut och raderas med ett skript som filtrerar på
-  `cloudEvents:source`.
+  ([§3.4]). Undantaget är ett `CUSTOMER UPDATE` som har legat i dead letter-kön i mer än 30 dagar. Det kan skapa en
+  raderad kund igen och kontrolleras innan det flyttas ([§3.4]).
+- En källas meddelanden som inte ska behandlas läses ut och raderas med ett skript som filtrerar på
+  `cloudEvents:source`. Skriptet ackar det som raderas. Det som behålls avvisas aldrig med `basic.reject`, eftersom dead
+  letter-kön bara har rabbitmq-topologys grundpolicy och därmed quorum-köns förval `delivery-limit: 20`. Ett meddelande
+  som har avvisats 20 gånger raderas.
 
 ## 12.2 Larm för oklassade partsroller
 
@@ -234,17 +238,21 @@ resilience4j:
   `GET /{municipalityId}/party-roles/{source}`, och klassas med `PUT` på källans URI, som ersätter källans rader, också
   de med `UNCLASSIFIED` ([§6.1]). Objekten med rollen räknas om vid nästa ändring i källan eller vid en grundladdning,
   men aktiviteterna från tiden innan kommer inte tillbaka ([§13.3]). README beskriver det.
-- En källa pausas hos publiceraren, genom att dess relay stoppas. Ändringarna väntar då i outboxen. Att ta bort källan
-  ur `integration.sources` pausar den inte, eftersom dess meddelanden då dead-letteras ([§3.1]).
-- En källa tas bort i den här ordningen:
-  1. Publiceringen stoppas hos publiceraren.
+- En källa pausas hos publiceraren med `integration.party-overview.relay.enabled: false` ([§11.1], [beslut 117]).
+  Ändringarna väntar då i outboxen, och publicerarens health-indikator larmar när den äldsta raden blir för gammal. Att
+  ta bort källan ur `integration.sources` pausar den inte, eftersom lyssnaren då hoppar över dess meddelanden ([§3.1]).
+- En källa tas bort i den här ordningen. Läser en annan konsument källan fortsätter publiceraren att publicera, och steg
+  1 och 2 hoppas över:
+  1. Publiceraren slutar skriva källans ändringar i outboxen, och relayn får köra tills outboxen är tom.
   2. Publicerarens outbox ska vara tom, och party-overviews kö ska ha varit tom minst en gång efter det. Kön levereras
      i ordning, så då är källans meddelanden tillämpade eller dead-letterade.
-  3. Källans dead letters flyttas tillbaka eller raderas medan källan finns i `integration.sources`. Efteråt
-     dead-letteras de igen.
-  4. Källan tas bort ur `integration.sources`, och publiceraren ur `contracts/crm-object.yaml` i rabbitmq-topology, så
+  3. Källans dead letters flyttas tillbaka eller raderas medan källan finns i `integration.sources`. Efteråt hoppar
+     lyssnaren över dem.
+  4. Källan tas bort ur `integration.sources`, och lyssnaren hoppar sedan över dess meddelanden ([beslut 116]). Läser
+     ingen annan konsument källan tas publiceraren också bort ur `contracts/crm-object.yaml` i rabbitmq-topology, så
      att den inte längre får skriva på exchangen. Finns tjänsten inte i något annat kontrakt tas den också bort ur
-     `services.yaml`.
+     `services.yaml`. Innan dess tar publiceraren bort AMQP-användarens secret ur sin driftkonfiguration och
+     driftsätts. Secreten raderas med användaren, och en pod som läser den startar annars inte.
   5. Rollerna töms med ett `PUT` med en tom lista, i varje kommun där källan har roller. En tom lista godtas för en
      källa som inte finns i konfigurationen, eftersom den bara kan radera ([beslut 95]).
 
@@ -294,4 +302,7 @@ resilience4j:
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.4]: 03-meddelanden.md#34-versionsmatrisen
 [beslut 112]: 00-beslutslogg.md#beslut-112-en-gemensam-exchange-för-alla-källor
+[beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
+[§11.1]: 11-publicerare.md#111-gemensamt-för-alla-publicerare
+[beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
 

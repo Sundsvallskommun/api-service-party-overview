@@ -225,8 +225,8 @@ en bugg aldrig sätter id på sina `CUSTOMER`-meddelanden syns däremot bara som
 ## Beslut 17: En lyssnare och en mappning för alla källor
 
 En lyssnarklass och en mappning hanterar alla källors meddelanden, som kommer på samma kö ([beslut 112], [§9]). Källan
-bestäms av headern `cloudEvents:source`, som ska vara en av källorna i `integration.sources` ([§3.1], [§12]).
-Ändringskön har en egen lyssnare ([§5.5]).
+bestäms av headern `cloudEvents:source`, som ska vara en av källorna i `integration.sources` ([§3.1], [§12]). Ett
+meddelande från en annan källa hoppas över ([beslut 116]). Ändringskön har en egen lyssnare ([§5.5]).
 
 **Valdes bort:**
 
@@ -1927,9 +1927,9 @@ till då.
 ## Beslut 114: crm-object behåller alternate exchange
 
 Kontraktet `contracts/crm-object.yaml` har `kind: events`, som andra händelsekontrakt i rabbitmq-topology. Exchangen
-`api-fabriken.crm-object` har därför alternate exchange `api-fabriken.unroutable` ([§3.2]). Ett meddelande som ingen kö
-tar emot hamnar där, och publiceraren får ett ack. Relayn tar bort raden ur outboxen, och meddelandet finns bara kvar i
-`api-fabriken.unroutable`, i högst sju dagar och kortare när den kön är full ([§13.3]).
+`api-fabriken.crm-object` har därför alternate exchange `api-fabriken.unroutable` ([§3.2]). Ett meddelande som inte
+matchar någon bindning hamnar där, och publiceraren får ett ack. Relayn tar bort raden ur outboxen, och meddelandet
+finns bara kvar i `api-fabriken.unroutable`, i högst sju dagar och kortare när den kön är full ([§13.3]).
 
 **Valdes bort:**
 
@@ -1943,19 +1943,85 @@ och party-overview binder `#`. Det händer i praktiken bara när party-overviews
 ändå. Outboxen i [beslut 20] skyddar fram till att brokern har tagit emot meddelandet. En nyckel i chartet för det här
 fallet ger mer att underhålla än den sparar.
 
-## Beslut 115: Relayn avbryter körningen vid första nack eller retur
+## Beslut 115: Relayn avbryter körningen vid första misslyckade publicering
 
-En relay som får `NACKED` eller `RETURNED` från brokern avbryter körningen och försöker igen vid nästa schemalagda
-körning ([§11.1]). Det gäller alla publicerare, också byggr-integrator och invoice-cache.
+En relay som får ett `RabbitPublishException` från dept44 avbryter körningen, vilken orsak undantaget än har: `NACKED`,
+`RETURNED`, `TIMEOUT`, `BLOCKED` eller `INTERRUPTED`. Raderna ligger kvar i outboxen, och nästa körning börjar om från
+den äldsta ([§11.1]). Det gäller alla publicerare, också byggr-integrator och invoice-cache.
 
 **Valdes bort:**
 
 - Att försöka med alla väntande objekt i varje körning.
+- Att bara avbryta vid `NACKED` och `RETURNED`, och fortsätta med nästa rad vid `TIMEOUT` och `BLOCKED`.
 - Att party-overview är den enda konsumenten av `crm-object`.
 
-**Skäl:** En nack eller en retur betyder att brokern eller en kö har problem, inte meddelandet. Fler försök i samma
-körning ger bara fler nackar. När en av flera konsumenters köer är full har de andra köerna ändå fått meddelandet, och
-varje nytt försök ger dem en kopia ([§13.3]). Att begränsa `crm-object` till en konsument skulle gå emot [beslut 112].
+**Skäl:** Ett sådant fel betyder nästan alltid att brokern, förbindelsen eller en kö har problem, inte meddelandet. Fler
+försök i samma körning gör det bara värre. Vid `TIMEOUT` väntar varje rad 5 s på bekräftelsen medan relayn håller
+objektets lås, och vid `BLOCKED` misslyckas varje rad på samma sätt. När en av flera konsumenters köer är full har de
+andra köerna ändå fått meddelandet, och varje nytt försök ger dem en kopia ([§13.3]). Att begränsa `crm-object` till en
+konsument skulle gå emot [beslut 112]. Undantaget är ett meddelande som är större än brokerns `max_message_size`, 16 MiB
+som förval. Brokern stänger då kanalen, och dept44 ger `NACKED` vid varje körning. Raden stoppar publicerarens alla
+objekt tills den hanteras för hand, och health-indikatorn för den äldsta raden larmar ([§11.1]).
+
+## Beslut 116: Lyssnaren hoppar över en källa den inte känner
+
+Är `cloudEvents:source` inte en källa i `integration.sources` ackar lyssnaren meddelandet utan att tillämpa det eller
+kontrollera resten ([§3.1]). Källans namn loggas på WARN första gången efter start. Ett meddelande som saknar
+`cloudEvents:source` dead-letteras, som när en annan obligatorisk header saknas.
+
+**Valdes bort:**
+
+- Att dead-lettera meddelandet.
+- En regel om att varje publicerare på `api-fabriken.crm-object` står i `integration.sources`.
+- En lista med källor som hoppas över, medan andra okända källor dead-letteras.
+- En WARN för varje meddelande.
+
+**Skäl:** party-overviews kö binder `#` och får alla källors meddelanden ([beslut 112]). En publicerare som bara en
+annan konsument vill ha skulle annars fylla party-overviews dead letter-kö. När den är full stannar kön, och
+publiceringarna på exchangen nackas ([§13.3]). Brokern kan inte sortera på källa, eftersom källan bara står i en header.
+En regel skulle binda alla konsumenter till party-overviews källor, och en lista måste ändras i party-overview för varje
+ny publicerare. En WARN per meddelande skulle fylla loggen med andra konsumenters trafik. Priset är att en källa med ett
+felstavat namn, eller som publicerar innan dess rad är driftsatt, tappar sina meddelanden, och att det bara syns som en
+WARN ([§13.3]).
+
+## Beslut 117: En källa pausas med en brytare för relayn
+
+Varje publicerare har egenskapen `integration.party-overview.relay.enabled`, med `true` som förval. Med `false` körs
+relayn inte, men outbox-raderna skrivs ändå, och när egenskapen slås på igen publiceras de i ordning ([§11.1]). Det är
+så en källa pausas ([§12.2]).
+
+**Valdes bort:**
+
+- Ingen paus per källa. Publiceraren stänger av RabbitMQ, och en grundladdning hämtar det som missades.
+- Att ta bort publicerarens write-rättighet i rabbitmq-topology.
+- En actuator eller ett REST-anrop som slår av och på relayn utan driftsättning.
+
+**Skäl:** En källa behöver pausas t.ex. medan ett fel som dead-letterar dess meddelanden rättas. party-overview kan inte
+pausa en källa själv, eftersom alla källor delar en kö ([beslut 112]). `dept44.rabbitmq.enabled=false` räcker inte. Hos
+invoice-cache slutar den också skriva rader för nya och ändrade fakturor, så de ändringarna publiceras aldrig ([§11.8]).
+En grundladdning efter varje paus tar lång tid, för SupportManagement cirka 800 000 ärenden. Att ta bort
+write-rättigheten kräver att tjänsten tas bort ur kontraktet, och en tjänst som inte finns i något kontrakt måste också
+bort ur `services.yaml`. Då raderas AMQP-användarens secret, och publicerarens pod startar inte. En brytare i minnet
+gäller bara en pod och släpps vid en omstart, och ett tillstånd i databasen skulle kräva en tabell i varje publicerare.
+En ändring i driftkonfigurationen tar några minuter men gäller alla repliker och finns kvar efter en omstart.
+
+## Beslut 118: Ändringskön får ett eget kontrakt med `kind: events`
+
+Ändringskön för företag och personer deklareras i rabbitmq-topology, i ett eget kontrakt med förvaltarens tjänst som
+publicerare och party-overview som konsument ([§3.2]). Kontraktet har `kind: events`, så exchangen har alternate
+exchange `api-fabriken.unroutable`, som `crm-object` ([beslut 114]).
+
+**Valdes bort:**
+
+- `kind: commands`, så att ett meddelande som inte matchar någon bindning returneras till förvaltaren.
+- En kö i party-overviews driftkonfiguration, bunden till en exchange som förvaltaren äger.
+
+**Skäl:** Meddelandena säger att något har hänt med ett företag eller en person och är händelser, som i [beslut 114].
+Ett meddelande hamnar i `api-fabriken.unroutable` bara när ingen kö är bunden, i praktiken när party-overviews kö
+saknas. Ändringsflödet har ingen republish, men den nattliga kontrollen hämtar en saknad profil och hämtar om varje
+profil inom `protection.profile-refresh-interval` ([beslut 59]). rabbitmq-topology deklarerar alla köer och exchanges i
+`api-fabriken`, och ingen tjänst får configure ([beslut 112]). Priset är att förvaltaren måste publicera i
+`api-fabriken` och stå i rabbitmq-topologys `services.yaml` ([§13.1]).
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
@@ -2055,4 +2121,7 @@ varje nytt försök ger dem en kopia ([§13.3]). Att begränsa `crm-object` till
 [beslut 104]: #beslut-104-invoice-cache-publicerar-raindances-kundfakturor
 [beslut 112]: #beslut-112-en-gemensam-exchange-för-alla-källor
 [beslut 76]: #beslut-76-meddelandeformatet-definieras-i-ett-asyncapi-dokument
+[beslut 116]: #beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
+[beslut 59]: #beslut-59-ändringskön-uppdaterar-företagsprofilen-och-kontrollerar-personers-skydd
+[beslut 114]: #beslut-114-crm-object-behåller-alternate-exchange
 

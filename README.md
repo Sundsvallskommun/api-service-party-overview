@@ -115,7 +115,10 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
   that are zero.
 - publish on the shared exchange `api-fabriken.crm-object`, with the routing key `<objectType>.<operation>` in lower
   case, e.g. `errand.update` or `contact_setting.delete`
-- stop a relay run at the first `NACKED` or `RETURNED`, and try again at the next run
+- run the relay asynchronously after each commit, so that no request waits for the broker, and every minute on a
+  schedule
+- stop a relay run at the first `RabbitPublishException`, whatever its reason, and start again from the oldest row at
+  the next run
 - publish the changes of an object in the order they were made. A message with an older version than the stored one
   changes nothing, and its activities are lost.
 - keep every text field within its `maxLength` and send at most 10 addresses per party. One value that is too long
@@ -145,9 +148,11 @@ The exchange is a topic exchange that every source publishes on, and no service 
 many-to-many: a new source is added as a producer, and a new consumer binds its own queue. The exchange, its producers
 and party-overview's queue are declared in the rabbitmq-topology repository, in `contracts/crm-object.yaml`, and each
 service's AMQP user comes from `services.yaml` there. A source's AMQP user can write to the exchange but not configure
-it, so the source's code declares nothing. The contract has `kind: events`, so a message that no queue takes goes to the
-alternate exchange `api-fabriken.unroutable`, where it is kept for at most seven days. The publisher sees a successful
-publish. The broker does not check `cloudEvents:source`, so a source must never send another source's name.
+it, so the source's code declares nothing. The contract has `kind: events`, so a message that matches no binding goes to
+the alternate exchange `api-fabriken.unroutable`, where it is kept for at most seven days. The publisher sees a
+successful publish. The broker does not check `cloudEvents:source`, so a source must never send another source's name.
+party-overview skips a message whose `cloudEvents:source` is not one of its sources, and logs the source on WARN the
+first time. A source that publishes before its row is deployed, or with a misspelled name, loses those messages.
 
 A message that breaks the contract is dead-lettered. `legalId` is the exception. The source removes hyphens, and a
 leading `16` on an organization number with 12 digits. A number that still breaks the format in the description is not
@@ -199,7 +204,8 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 |                                 Property                                 |                                       Description                                       |
 |--------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker |
-| `integration.sources.<SOURCE>`                                           | The queue of each source. See below                                                     |
+| `integration.queue`                                                      | The sources' queue, `api-fabriken.party-overview.crm-object`                            |
+| `integration.sources`                                                    | The names of the sources, as in `cloudEvents:source`. See below                         |
 | `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                  |
 | `spring.datasource.*`                                                    | The database                                                                            |
 | `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                         |
@@ -220,11 +226,12 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                    |
 | `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                    |
 
-`integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
-underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
-source has no queue or breaks the name rule, or if a source is named `LEGAL_ENTITY` or `REST`, since those names are
-used for contact rows. Nor does it start if two sources have the same queue in any letter case. Set it in YAML. Spring
-Boot lower-cases map keys that come from environment variables, so a source set that way stops startup.
+`integration.sources` is the list of sources that party-overview applies. A source name has only upper case letters A to
+Z, digits and underscores, starts with a letter and has at most 64 characters. The service does not start if
+`integration.queue` is missing, if the list is empty or has the same source twice, if a source breaks the name rule, or
+if a source is named `LEGAL_ENTITY` or `REST`, since those names are used for contact rows. The list is in
+`application.yml`. A list set in the deployment configuration or in environment variables replaces the whole list, so it
+must have every source. A message from a source that is not in the list is skipped.
 
 The other settings, and the reason for each value, are in [section 12][drift].
 
@@ -351,19 +358,23 @@ The activities in the messages that came before the role was classified are not 
 The roles of a new source are set after its row in `integration.sources` is deployed, since `PUT` gives 400 for it until
 then, but before the source starts to publish.
 
-To pause a source, stop its publisher's relay. Its changes wait in the publisher's outbox. Removing the source from
-`integration.sources` does not pause it, since its messages are then dead-lettered.
+To pause a source, set `integration.party-overview.relay.enabled` to `false` in its publisher. Its changes wait in the
+publisher's outbox, and the publisher's health indicator goes `DOWN` when the oldest row gets too old. Removing the
+source from `integration.sources` does not pause it, since party-overview then skips its messages.
 
-To remove a source:
+To remove a source, follow these steps. If another consumer still reads the source, the publisher keeps publishing and
+steps 1 and 2 are skipped.
 
-1. Stop its publishing.
+1. Stop the publisher from writing the source's changes to its outbox, and let the relay run until the outbox is empty.
 2. Wait until the publisher's outbox is empty and party-overview's queue has been empty once after that. The queue
    delivers in order, so the source's messages are then applied or dead-lettered.
 3. Move the source's dead letters back, or delete them, while the source is still in `integration.sources`. After that
-   they would be dead-lettered again.
-4. Remove the source from `integration.sources`, and the publisher from `contracts/crm-object.yaml` in
-   rabbitmq-topology, so that it can no longer write to the exchange. Remove the service from `services.yaml` too if no
-   other contract names it.
+   party-overview would skip them.
+4. Remove the source from `integration.sources`, and party-overview then skips its messages. If no other consumer reads
+   the source, also remove the publisher from `contracts/crm-object.yaml` in rabbitmq-topology, so that it can no longer
+   write to the exchange. Remove the service from `services.yaml` too if no other contract names it. Before that, remove
+   the secret of its AMQP user from the publisher's deployment configuration and deploy the publisher. The secret is
+   deleted with the user, and a pod that reads it would not start.
 5. Send an empty list with `PUT` in every municipality where the source has roles. `PUT` gives 400 for a source that is
    not configured, except with an empty list, so that an unclassified role it left behind does not keep the service
    `RESTRICTED`.
