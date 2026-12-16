@@ -26,12 +26,18 @@ Kuvertet följer CloudEvents 1.0 i AMQP-bindningens binära läge ([beslut 62]),
 - `cloudEvents:time`: `sourceModified`, när det finns
 - `cloudEvents:subject`: `objectId`, när det finns
 
-Lyssnaren dead-letterar ett meddelande som saknar någon av de obligatoriska headrarna. Är `cloudEvents:source` inte en
-källa i `integration.sources` ackar lyssnaren meddelandet utan att tillämpa det eller kontrollera resten, och loggar
-källans namn på WARN första gången efter start ([§12], [beslut 17], [beslut 116]). Den dead-letterar ett meddelande där
-`message-id` inte är ett UUID, `cloudEvents:id` inte är samma värde eller `cloudEvents:specversion` inte är `1.0`.
-Detsamma gäller när `cloudEvents:type` inte stämmer med `objectType` och `operation` i kroppen (C11). Routing key,
-`cloudEvents:time` och `cloudEvents:subject` kontrolleras inte ([beslut 80]).
+Lyssnaren kontrollerar ett meddelande i den här ordningen:
+
+1. Saknas `cloudEvents:source` dead-letteras meddelandet.
+2. Är `cloudEvents:source` inte en källa i `integration.sources` ackar lyssnaren meddelandet utan att tillämpa det,
+   kontrollera de andra headrarna eller läsa kroppen. Källans namn loggas på WARN första gången efter start, tvättat
+   och för högst 100 källor ([§12], [beslut 17], [beslut 116]).
+3. Saknas `message-id` eller någon av de andra obligatoriska headrarna dead-letteras meddelandet. Detsamma gäller när
+   `message-id` inte är ett UUID, `cloudEvents:id` inte är samma värde eller `cloudEvents:specversion` inte är `1.0`.
+4. Kroppen läses och kontrolleras mot kraven nedan ([§3.7]). Stämmer `cloudEvents:type` inte med `objectType` och
+   `operation` i kroppen dead-letteras meddelandet (C11).
+
+Routing key, `cloudEvents:time` och `cloudEvents:subject` kontrolleras inte ([beslut 80]).
 
 party-overview läser bara fälten i tabellerna här, och ett annat fält ignoreras. En källa som fortfarande skickar ett
 borttaget fält fungerar därför.
@@ -203,7 +209,7 @@ Resten sätts med en policy för kön:
 Policyns mönster matchar bara köns eget namn, `^api-fabriken\.party-overview\.crm-object$`, så att dead letter-kön inte
 får den. En kö har bara en policy åt gången, den med högst prioritet. Därför står alla värden i samma policy, och den
 har högre prioritet än rabbitmq-topologys grundpolicy, som matchar alla api-fabrikens köer och ger dead letter-kön samma
-gränser men ingen dead-lettering.
+gränser och `overflow: reject-publish`, men ingen dead-lettering.
 
 Kön binds till exchangen med `#` och tar emot alla objekttyper från alla källor. Kontraktet har `kind: events`, så
 exchangen har alternate exchange `api-fabriken.unroutable`. Ett meddelande som inte matchar någon bindning hamnar där,

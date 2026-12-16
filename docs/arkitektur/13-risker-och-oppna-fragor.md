@@ -64,8 +64,10 @@ Del av [arkitekturen för party-overview](README.md).
 
 - Dead letter-köerna innehåller personuppgifter (legalId och namn) och har ingen TTL.
 
-  **Hantering:** Publicerarna skickar partyId när de kan. Bara drift och utvecklare har åtkomst. Larmet ([§12.1]) gör
-  att köerna töms snabbt.
+  **Hantering:** Publicerarna skickar partyId när de kan. Utöver drift och utvecklare har bara party-overviews
+  AMQP-användare åtkomst. Den har read på dead letter-kön för den passiva deklarationen ([§12.1]), och med den kan
+  dead letters också konsumeras och därmed tas bort. Lösenordet finns i secreten i party-overviews namespace ([§3.2]).
+  Larmet ([§12.1]) gör att köerna töms snabbt.
 
 - Grundladdningen av SupportManagement (cirka 800 000 ärenden) går via en enda konsument.
 
@@ -144,8 +146,9 @@ Del av [arkitekturen för party-overview](README.md).
 - En källa som publicerar innan dess rad i `integration.sources` är driftsatt, eller med ett felstavat namn i
   `cloudEvents:source`, tappar sina meddelanden. Lyssnaren ackar dem utan att tillämpa dem ([beslut 116]).
 
-  **Hantering:** Lyssnaren loggar en okänd källa på WARN första gången efter start. En källa börjar publicera först när
-  raden är driftsatt ([§12]), och en grundladdning av källan hämtar det som gick förlorat.
+  **Hantering:** Lyssnaren loggar en okänd källa på WARN första gången efter start, för högst 100 källor
+  ([beslut 116]). En källa börjar publicera först när raden är driftsatt ([§12]), och en grundladdning av källan hämtar
+  det som gick förlorat.
 
 - Alla källors meddelanden kommer på samma kö, med single-active-consumer. Ett meddelande som görs om stoppar alla
   källor, i cirka 8 minuter vid 5xx. Vid ett avbrott läggs meddelandet tillbaka i kön tills `delivery-limit` är nådd, så
@@ -167,8 +170,12 @@ Del av [arkitekturen för party-overview](README.md).
   källor, också när party-overviews kö har plats. De andra köerna har ändå fått meddelandet, och varje nytt försök ger
   dem en kopia ([beslut 112]).
 
-  **Hantering:** Relayn avbryter körningen vid första nacken ([beslut 115]). En kopia med samma version tillämpas som en
-  rättning, utan dubblerad historik ([§3.4]). En ny konsument av `crm-object` har larm på sin kös djup.
+  **Hantering:** Relayn avbryter körningen vid första nacken, och sedan försöker bara den schemalagda körningen igen
+  ([beslut 115]). En kopia med samma version tillämpas som en rättning, utan dubblerad historik ([§3.4]). Har objektet
+  ändrats innan ett nytt försök lyckas, får meddelandet en högre version och alla väntande aktiviteter, och den första
+  ändringens aktiviteter skrivs en gång till i historiken ([§11.1]). Det accepteras. Det gäller bara objektet vars
+  publicering nackades, eftersom relayn avbryter körningen där, och bara om objektet ändras medan kön är full. En ny
+  konsument av `crm-object` har larm på sin kös djup.
 
 - En full dead letter-kö tar inte emot fler meddelanden. Ett meddelande som ska dead-letteras ligger då kvar i källornas
   kö och räknas mot dess gränser, så att kön till slut blir full och alla publiceringar nackas ([§3.2]).

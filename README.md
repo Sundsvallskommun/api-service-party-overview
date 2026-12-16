@@ -116,9 +116,11 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
 - publish on the shared exchange `api-fabriken.crm-object`, with the routing key `<objectType>.<operation>` in lower
   case, e.g. `errand.update` or `contact_setting.delete`
 - run the relay asynchronously after each commit, so that no request waits for the broker, and every minute on a
-  schedule
-- stop a relay run at the first `RabbitPublishException`, whatever its reason, and start again from the oldest row at
-  the next run
+  schedule. Both runs take the same ShedLock lock, and a run after a commit is skipped while the lock is held.
+- stop a relay run at the first `AmqpException` from a publish, and start again from the oldest row at the next run.
+  That is any `RabbitPublishException`, whatever its reason, and any other `AmqpException`, such as when the broker
+  cannot be reached. After a run that stopped, skip the runs after commits for one schedule interval, so that only the
+  scheduled run tries again.
 - publish the changes of an object in the order they were made. A message with an older version than the stored one
   changes nothing, and its activities are lost.
 - keep every text field within its `maxLength` and send at most 10 addresses per party. One value that is too long

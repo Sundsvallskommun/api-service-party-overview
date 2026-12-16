@@ -992,13 +992,14 @@ att ta reda på står i [§13.1].
 
 **Bygg:**
 
-- `MessageListener` med en direct-container för kön i `integration.queue` ([beslut 68]), registrerad med
-  `RabbitListenerConfigurer`, och källan från `cloudEvents:source` ([beslut 17], [§9]).
+- `MessageListener` med en direct-container för kön i `integration.queue` ([beslut 68]), registrerad som en
+  `SimpleRabbitListenerEndpoint` med `RabbitListenerConfigurer`, och källan från `cloudEvents:source` ([beslut 17],
+  [§9]).
 - `SourceProperties` enligt [§12]: `integration.queue` är källornas kö, och `integration.sources` blir en lista med
   källornas namn. `PartyRoleService` slår upp källan i listan. C1:s regler om källornas köer och om miljövariabler tas
   bort, med sina tester i `SourcePropertiesTest`.
-- En strikt `MessageConverter` för endpointen, utan typomvandling och med egna deserialiserare för `OffsetDateTime` och
-  `UUID` ([§9]).
+- En strikt `JsonMapper` som lyssnaren läser kroppen med efter headrarna, utan typomvandling och med egna
+  deserialiserare för `OffsetDateTime` och `UUID` ([§9]).
 - `DeadLetterHealthIndicator` enligt [§12.1].
 - `spring.rabbitmq.listener` (`type: direct`, `direct.missing-queues-fatal: false` och `direct.consumers-per-queue: 1`)
   och `integration.dead-letter-suffix` i `application.yml`, enligt [§12].
@@ -1016,8 +1017,12 @@ att ta reda på står i [§13.1].
   `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0` och `cloudEvents:type` är `objectType` och
   `operation` från kroppen, med gemener och punkt emellan. Varje regel har ett eget testfall.
 - Ett meddelande vars `cloudEvents:source` inte är en källa i `integration.sources` ackas utan att tillämpas, också när
-  resten bryter mot [§3.1]. Källans namn loggas på WARN för det första meddelandet efter start, men inte för nästa från
-  samma källa ([beslut 116]).
+  resten bryter mot [§3.1]: utan `cloudEvents:type`, med en kropp som inte är JSON och med ett värde av fel typ i
+  kroppen. Varje fall har ett eget testfall. Källans namn loggas på WARN för det första meddelandet efter start, men
+  inte för nästa från samma källa ([beslut 116]).
+- Ett okänt källnamn med radbrytningar loggas på en rad, och ett med fler än 64 tecken loggas kortat till 64. Efter 100
+  olika okända namn loggas en WARN om att gränsen är nådd, och ett 101:a namn loggas inte. Varje fall har ett eget
+  testfall ([beslut 116]).
 - Ett meddelande som flyttas tillbaka från dead letter-kön till kön, med könamnet som routing key, tillämpas
   ([beslut 80]).
 - Kroppen läses utan att Jackson omvandlar typer, och ett värde av fel typ dead-letteras ([§3.7]): `version` som
@@ -1082,9 +1087,11 @@ att ta reda på står i [§13.1].
 - Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `SUPPORT_MANAGEMENT`, och ett meddelande
   som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object` ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+  nästa körning. Ett `AmqpException` från publiceringen avbryter körningen ([§11.1]).
 - Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
   brokern ([§11.1]).
+- Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
+  körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
 - Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
   egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
@@ -1140,9 +1147,11 @@ att ta reda på står i [§13.1].
 - Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `CASE_DATA`, och ett meddelande som
   publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object` ([§11.1]).
 - En ändring som rullas tillbaka, t.ex. en misslyckad processtart, publiceras inte. En publicering som misslyckas ligger
-  kvar i outboxen och skickas vid nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+  kvar i outboxen och skickas vid nästa körning. Ett `AmqpException` från publiceringen avbryter körningen ([§11.1]).
 - Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
   brokern ([§11.1]).
+- Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
+  körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
 - Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
   egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
@@ -1195,9 +1204,11 @@ att ta reda på står i [§13.1].
 - Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `PARTY_ASSETS`, och ett meddelande som
   publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object` ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+  nästa körning. Ett `AmqpException` från publiceringen avbryter körningen ([§11.1]).
 - Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
   brokern ([§11.1]).
+- Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
+  körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
 - Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
   egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
@@ -1262,9 +1273,11 @@ att ta reda på står i [§13.1].
 - Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `CONTRACT`, och ett meddelande som
   publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object` ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+  nästa körning. Ett `AmqpException` från publiceringen avbryter körningen ([§11.1]).
 - Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
   brokern ([§11.1]).
+- Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
+  körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
 - Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
   egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
@@ -1463,9 +1476,11 @@ att ta reda på står i [§13.1].
   inställningarna i party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - Meddelandet publiceras på `api-fabriken.crm-object` med `cloudEvents:source` `CONTACT_SETTINGS` ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning. Ett `RabbitPublishException` avbryter körningen ([§11.1]).
+  nästa körning. Ett `AmqpException` från publiceringen avbryter körningen ([§11.1]).
 - Relayn körs asynkront direkt efter commit och schemalagt varje minut, och anropet som ändrade objektet väntar inte på
   brokern ([§11.1]).
+- Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
+  körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
 - Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
   egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
@@ -1836,9 +1851,9 @@ att ta reda på står i [§13.1].
 - Ett ärende utan parter publiceras som `UPDATE` med tom lista.
 - Relayn låser ärendets rad som första sats, med READ COMMITTED, innan den läser raderna och tillståndet ([§11.1]).
 - Relayn körs varje minut och inte direkt efter commit.
-- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Ett `RabbitPublishException`
-  avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än gränsen i
-  konfigurationen.
+- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Ett `AmqpException` från
+  publiceringen avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än
+  gränsen i konfigurationen.
 - Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
   egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 - Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
@@ -2017,9 +2032,9 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
 - Relayn körs bara schemalagt och inte direkt efter commit.
 - Ett anrop till vart och ett av uppslagen med invoice-caches klient ger 200 i testmiljön, också uppslaget med
   `ENTERPRISE` av en enskild firmas personnummer med tolv siffror.
-- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Ett `RabbitPublishException`
-  avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än gränsen i
-  konfigurationen.
+- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Ett `AmqpException` från
+  publiceringen avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än
+  gränsen i konfigurationen.
 - Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
   egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 - Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
@@ -2136,6 +2151,7 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
 [beslut 113]: 00-beslutslogg.md#beslut-113-källornas-kö-rymmer-en-grundladdning
 [beslut 114]: 00-beslutslogg.md#beslut-114-crm-object-behåller-alternate-exchange
+[beslut 115]: 00-beslutslogg.md#beslut-115-relayn-avbryter-körningen-vid-första-misslyckade-publicering
 [beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
 [beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
 [beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events

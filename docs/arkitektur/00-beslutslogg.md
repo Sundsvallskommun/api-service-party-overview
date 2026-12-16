@@ -232,12 +232,16 @@ meddelande från en annan källa hoppas över ([beslut 116]). Ändringskön har 
 
 - Ett paket och en översättare per källa, som i POC:en.
 - Att källan bestäms av kön, med en exchange och en kö per källa ([beslut 112]).
-- Att brokern kontrollerar avsändaren med AMQP-egenskapen `user_id`.
+- Att party-overview kräver AMQP-egenskapen `user_id`, som brokern kontrollerar, på meddelanden från sina källor.
 
 **Skäl:** Det gemensamma formatet gör översättarna onödiga. Alla källor publicerar på samma exchange, så kön säger inte
-vem som skickade meddelandet. `user_id` skulle göra avsändarens identitet obligatorisk för varje publicerare, även för
-dem som inte är api-fabrikens tjänster. Brokern kontrollerar därför inte källan, och en publicerare med write på
-exchangen kan sätta en annan källas namn. Det är en accepterad risk ([§13.3]).
+vem som skickade meddelandet. Brokern kontrollerar `user_id` bara när publiceraren sätter den, så party-overview skulle
+kunna kräva den för sina egna källor utan att andra publicerare berörs. party-overview skulle då behöva varje källas
+AMQP-användare i `integration.sources`, i takt med användarna i rabbitmq-topology. Dead letters skulle inte heller kunna
+flyttas tillbaka som i [§12.1]. Den som flyttar dem publicerar med sin egen användare. Behåller meddelandet sitt
+`user_id` avvisar brokern det, om inte användaren har taggen `impersonator`, och utan `user_id` dead-letteras det igen.
+Brokern kontrollerar därför inte källan, och en publicerare med write på exchangen kan sätta en annan källas namn. Det
+är en accepterad risk, eftersom bara publicerarna i rabbitmq-topologys kontrakt har write ([§13.3]).
 
 ## Beslut 18: Historiken kommer från källans aktiviteter
 
@@ -1945,29 +1949,46 @@ fallet ger mer att underhålla än den sparar.
 
 ## Beslut 115: Relayn avbryter körningen vid första misslyckade publicering
 
-En relay som får ett `RabbitPublishException` från dept44 avbryter körningen, vilken orsak undantaget än har: `NACKED`,
-`RETURNED`, `TIMEOUT`, `BLOCKED` eller `INTERRUPTED`. Raderna ligger kvar i outboxen, och nästa körning börjar om från
+En relay som får ett `AmqpException` när den publicerar avbryter körningen. Det gäller ett `RabbitPublishException` från
+dept44, vilken orsak det än har (`NACKED`, `RETURNED`, `TIMEOUT`, `BLOCKED` eller `INTERRUPTED`), och ett annat
+`AmqpException`, som `Dept44RabbitPublisher` kastar när meddelandet inte alls kunde skickas, t.ex. när brokern inte går
+att nå. `RabbitPublishException` ärver `AmqpException`. Raderna ligger kvar i outboxen, och nästa körning börjar om från
 den äldsta ([§11.1]). Det gäller alla publicerare, också byggr-integrator och invoice-cache.
+
+Körningen efter commit och den schemalagda körningen tar samma ShedLock-lås, och en körning efter commit hoppas över
+när låset är taget. Efter en avbruten körning hoppar podden över körningarna efter commit i ett
+schemaläggningsintervall, så att det bara är den schemalagda körningen som försöker igen. byggr-integrator och
+invoice-cache körs bara schemalagt ([beslut 20]).
 
 **Valdes bort:**
 
 - Att försöka med alla väntande objekt i varje körning.
 - Att bara avbryta vid `NACKED` och `RETURNED`, och fortsätta med nästa rad vid `TIMEOUT` och `BLOCKED`.
+- Att bara avbryta vid `RabbitPublishException`.
 - Att party-overview är den enda konsumenten av `crm-object`.
+- En körning efter varje commit utan lås och utan paus efter ett fel.
+- En körning efter commit i taget per pod, med ett lås i minnet och en begränsad executor.
 
 **Skäl:** Ett sådant fel betyder nästan alltid att brokern, förbindelsen eller en kö har problem, inte meddelandet. Fler
 försök i samma körning gör det bara värre. Vid `TIMEOUT` väntar varje rad 5 s på bekräftelsen medan relayn håller
-objektets lås, och vid `BLOCKED` misslyckas varje rad på samma sätt. När en av flera konsumenters köer är full har de
+objektets lås, och vid `BLOCKED` misslyckas varje rad på samma sätt. När brokern inte går att nå väntar varje objekt
+på ett anslutningsförsök, också det medan relayn håller objektets lås. När en av flera konsumenters köer är full har de
 andra köerna ändå fått meddelandet, och varje nytt försök ger dem en kopia ([§13.3]). Att begränsa `crm-object` till en
 konsument skulle gå emot [beslut 112]. Undantaget är ett meddelande som är större än brokerns `max_message_size`, 16 MiB
 som förval. Brokern stänger då kanalen, och dept44 ger `NACKED` vid varje körning. Raden stoppar publicerarens alla
-objekt tills den hanteras för hand, och health-indikatorn för den äldsta raden larmar ([§11.1]).
+objekt tills den hanteras för hand, och health-indikatorn för den äldsta raden larmar ([§11.1]). Att avbryta körningen
+räcker inte när en körning startar efter varje commit. Varje commit skulle då göra ett nytt försök med den äldsta
+raden medan felet varar, och vid `TIMEOUT` skulle körningarna köa i tjänstens executor snabbare än de blir klara.
+Sökindexets relay gör på samma sätt ([§6.2]). Ett lås i minnet skulle bara gälla en pod.
 
 ## Beslut 116: Lyssnaren hoppar över en källa den inte känner
 
-Är `cloudEvents:source` inte en källa i `integration.sources` ackar lyssnaren meddelandet utan att tillämpa det eller
-kontrollera resten ([§3.1]). Källans namn loggas på WARN första gången efter start. Ett meddelande som saknar
-`cloudEvents:source` dead-letteras, som när en annan obligatorisk header saknas.
+Lyssnaren kontrollerar källan först. Är `cloudEvents:source` inte en källa i `integration.sources` ackar lyssnaren
+meddelandet utan att tillämpa det, kontrollera de andra headrarna eller läsa kroppen ([§3.1]). Källans namn loggas på
+WARN första gången efter start, tvättat med dept44:s `LogUtils.sanitizeForLogging` och kortat till 64 tecken, den
+längsta tillåtna längden för ett källnamn ([§12]). Lyssnaren minns högst 100 okända namn sedan start. När gränsen är
+nådd loggar den det en gång på WARN och loggar sedan inga fler okända källor förrän podden startas om. Ett meddelande
+som saknar `cloudEvents:source` dead-letteras, som när en annan obligatorisk header saknas.
 
 **Valdes bort:**
 
@@ -1975,14 +1996,19 @@ kontrollera resten ([§3.1]). Källans namn loggas på WARN första gången efte
 - En regel om att varje publicerare på `api-fabriken.crm-object` står i `integration.sources`.
 - En lista med källor som hoppas över, medan andra okända källor dead-letteras.
 - En WARN för varje meddelande.
+- Att minnas alla okända namn och logga dem som de är.
 
 **Skäl:** party-overviews kö binder `#` och får alla källors meddelanden ([beslut 112]). En publicerare som bara en
 annan konsument vill ha skulle annars fylla party-overviews dead letter-kö. När den är full stannar kön, och
-publiceringarna på exchangen nackas ([§13.3]). Brokern kan inte sortera på källa, eftersom källan bara står i en header.
-En regel skulle binda alla konsumenter till party-overviews källor, och en lista måste ändras i party-overview för varje
-ny publicerare. En WARN per meddelande skulle fylla loggen med andra konsumenters trafik. Priset är att en källa med ett
-felstavat namn, eller som publicerar innan dess rad är driftsatt, tappar sina meddelanden, och att det bara syns som en
-WARN ([§13.3]).
+publiceringarna på exchangen nackas ([§13.3]). Dess meddelanden kan följa en senare version av kontraktet, t.ex. med
+ett nytt enum-värde, så kroppen läses inte förrän källan är känd. Brokern kan inte sortera på källa, eftersom källan
+bara står i en header. En regel skulle binda alla konsumenter till party-overviews källor, och en lista måste ändras i
+party-overview för varje ny publicerare. En WARN per meddelande skulle fylla loggen med andra konsumenters trafik.
+Headern kontrolleras inte, och CloudEvents tillåter en källa per objekt, t.ex. `/errands/123`. Utan tak skulle varje
+sådant meddelande ge en WARN, och mängden skulle växa så länge podden körs. Ett värde som loggas som det är kan med en
+radbrytning se ut som en egen loggrad. Priset är att en källa med ett felstavat namn, eller som publicerar innan dess
+rad är driftsatt, tappar sina meddelanden, och att det bara syns som en WARN ([§13.3]). Den syns inte alls om 100 andra
+okända namn redan har loggats sedan start.
 
 ## Beslut 117: En källa pausas med en brytare för relayn
 
