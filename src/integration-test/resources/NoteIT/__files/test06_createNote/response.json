@@ -1,0 +1,23 @@
+{
+	"body": "Anna ringde igen.",
+	"created": "${json-unit.any-string}",
+	"createdBy": "joe01doe",
+	"id": "${json-unit.any-string}",
+	"namespace": "BYGGR",
+	"participants": [
+		{
+			"type": "adAccount",
+			"value": "joe01doe"
+		},
+		{
+			"type": "custom",
+			"value": "Bo Berg"
+		},
+		{
+			"type": "partyId",
+			"value": "9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e67"
+		}
+	],
+	"subject": "Nytt samtal",
+	"version": 0
+}

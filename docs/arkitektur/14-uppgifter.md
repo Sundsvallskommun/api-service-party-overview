@@ -627,7 +627,8 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
   `performed_by`, källa och objekt ([§8.1]).
 
 - En part som varken Citizen eller LegalEntity känner ger 404, och ingen kund skapas. Svarar Citizen eller LegalEntity
-  inte, eller med 5xx, när partytypen avgörs, blir svaret 503, och varken notering eller kund skapas. Ett tillfälligt
+  inte, eller med 5xx, när partytypen avgörs, blir svaret 503, och varken notering eller kund skapas. Avvisar de
+  anropet med 4xx blir svaret 502, och problem-detail säger bara vilken integration som avvisade det. Ett tillfälligt
   fel ger aldrig 404. Svarar de inte när en ny företagskunds funktionärer slås upp, skapas kunden utan profil och
   noteringen sparas ([§7.2]).
 

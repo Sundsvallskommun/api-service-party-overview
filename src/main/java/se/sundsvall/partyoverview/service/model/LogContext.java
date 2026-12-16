@@ -5,6 +5,7 @@ import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.Operation;
 
 import static se.sundsvall.partyoverview.integration.db.model.LogChannel.MESSAGE;
+import static se.sundsvall.partyoverview.integration.db.model.LogChannel.REST;
 
 /**
  * What the rows in the technical log say about the change behind them, beside the customer and the outcome.
@@ -29,6 +30,23 @@ public record LogContext(LogChannel channel, String messageId, String requestId,
 	public static LogContext of(final ObjectChange change) {
 		return new LogContext(MESSAGE, change.messageId(), change.requestId(), change.source(), change.objectType(), change.objectId(), change.operation(),
 			change.version(), null);
+	}
+
+	/**
+	 * @param  requestId   the request-id, or null
+	 * @param  performedBy the caller, from {@code X-Sent-By}
+	 * @return             the context of a change over REST, without an object
+	 */
+	public static LogContext rest(final String requestId, final String performedBy) {
+		return new LogContext(REST, null, requestId, null, null, null, null, null, performedBy);
+	}
+
+	/**
+	 * @param  id the id of what the change is about, such as a note's id
+	 * @return    the context with the id as its object's id
+	 */
+	public LogContext withObjectId(final String id) {
+		return new LogContext(channel, messageId, requestId, source, objectType, id, operation, sourceVersion, performedBy);
 	}
 
 	/**

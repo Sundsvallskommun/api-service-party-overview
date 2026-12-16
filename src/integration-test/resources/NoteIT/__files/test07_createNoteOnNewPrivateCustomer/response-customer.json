@@ -1,0 +1,18 @@
+{
+	"addresses": [
+		{
+			"city": "SUNDSVALL",
+			"postalCode": "85230",
+			"street": "Storgatan 1",
+			"type": "POPULATION_REGISTRATION_ADDRESS"
+		}
+	],
+	"classified": "J",
+	"contactChannels": [],
+	"contactPersons": [],
+	"name": "Sven Svensson",
+	"partyId": "9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e70",
+	"partyType": "PRIVATE",
+	"protectedNr": "N",
+	"protectionLevel": "SECRECY_MARKING"
+}

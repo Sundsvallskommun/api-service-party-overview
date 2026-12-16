@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +25,6 @@ import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.EngagementHistoryRepository;
 import se.sundsvall.partyoverview.integration.db.EngagementRepository;
 import se.sundsvall.partyoverview.integration.db.EngagementRoleRepository;
-import se.sundsvall.partyoverview.integration.db.NoteRepository;
 import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.AddressType;
@@ -43,13 +41,14 @@ import se.sundsvall.partyoverview.integration.db.model.EngagementRoleId;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
+import se.sundsvall.partyoverview.service.CustomerDeletion;
 import se.sundsvall.partyoverview.service.TechnicalLogService;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileService;
 import se.sundsvall.partyoverview.service.message.PreparedMessage.ContactPerson;
 import se.sundsvall.partyoverview.service.message.PreparedMessage.CustomerParty;
-import se.sundsvall.partyoverview.service.message.PreparedMessage.NewCustomer;
 import se.sundsvall.partyoverview.service.model.FetchedProfile;
 import se.sundsvall.partyoverview.service.model.LogContext;
+import se.sundsvall.partyoverview.service.model.NewCustomer;
 import se.sundsvall.partyoverview.service.model.ObjectChange;
 import se.sundsvall.partyoverview.service.model.PartyChange;
 import se.sundsvall.partyoverview.service.protection.ProtectionService;
@@ -60,13 +59,10 @@ import static se.sundsvall.partyoverview.integration.db.model.AddressType.CITIZE
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.INVOICE_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.POSTAL_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.VISITING_ADDRESS;
-import static se.sundsvall.partyoverview.integration.db.model.ContactSource.REST;
 import static se.sundsvall.partyoverview.integration.db.model.ContactType.CONTACT_PERSON;
 import static se.sundsvall.partyoverview.integration.db.model.ContactType.CUSTOMER;
 import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
-import static se.sundsvall.partyoverview.integration.db.model.Outcome.CONTACT_REMOVED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_CREATED;
-import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_DELETED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_UPDATED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.ENGAGEMENT_CREATED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.ENGAGEMENT_REMOVED;
@@ -127,7 +123,7 @@ class MessageWriter {
 	private final EngagementRoleRepository engagementRoleRepository;
 	private final EngagementHistoryRepository engagementHistoryRepository;
 	private final ContactRepository contactRepository;
-	private final NoteRepository noteRepository;
+	private final CustomerDeletion customerDeletion;
 	private final CustomerAssertedProtectionRepository customerAssertedProtectionRepository;
 	private final ProtectionService protectionService;
 	private final EnterpriseProfileService enterpriseProfileService;
@@ -137,7 +133,7 @@ class MessageWriter {
 	MessageWriter(final SourceObjectRepository sourceObjectRepository, final CustomerRepository customerRepository,
 		final CustomerAddressRepository customerAddressRepository, final EngagementRepository engagementRepository,
 		final EngagementRoleRepository engagementRoleRepository, final EngagementHistoryRepository engagementHistoryRepository,
-		final ContactRepository contactRepository, final NoteRepository noteRepository,
+		final ContactRepository contactRepository, final CustomerDeletion customerDeletion,
 		final CustomerAssertedProtectionRepository customerAssertedProtectionRepository, final ProtectionService protectionService,
 		final EnterpriseProfileService enterpriseProfileService, final TechnicalLogService technicalLogService, final EntityManager entityManager) {
 		this.sourceObjectRepository = sourceObjectRepository;
@@ -147,7 +143,7 @@ class MessageWriter {
 		this.engagementRoleRepository = engagementRoleRepository;
 		this.engagementHistoryRepository = engagementHistoryRepository;
 		this.contactRepository = contactRepository;
-		this.noteRepository = noteRepository;
+		this.customerDeletion = customerDeletion;
 		this.customerAssertedProtectionRepository = customerAssertedProtectionRepository;
 		this.protectionService = protectionService;
 		this.enterpriseProfileService = enterpriseProfileService;
@@ -208,7 +204,7 @@ class MessageWriter {
 		recalculateProtection(write, deletable);
 		sourceObject.setVersion(change.version());
 		sourceObject.setDeleted(decision == REMOVE);
-		deleteCustomers(write, deletable);
+		customerDeletion.delete(write.context, deletable);
 	}
 
 	/**
@@ -276,10 +272,11 @@ class MessageWriter {
 		if (sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId(change.municipalityId(), ObjectType.CUSTOMER, partyId) != sourceObjects.size()) {
 			throw new PessimisticLockingFailureException("Another source's CUSTOMER row was committed while the customer was being deleted");
 		}
-		removeContactRows(write, contactRepository.findRowsOfPersonAtOtherCustomers(partyId, change.municipalityId()));
+		customerDeletion.removeContactRows(write.context, change.municipalityId(), contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNot(partyId,
+			change.municipalityId(), partyId));
 		sourceObjects.forEach(row -> row.setDeleted(true));
 		stored.ifPresent(row -> row.setVersion(change.version()));
-		customer.ifPresent(deleted -> deleteCustomers(write, List.of(deleted)));
+		customer.ifPresent(deleted -> customerDeletion.delete(write.context, List.of(deleted)));
 	}
 
 	private SourceObjectEntity createSourceObject(final ObjectChange change, final String objectId) {
@@ -578,16 +575,11 @@ class MessageWriter {
 	}
 
 	/**
-	 * @return the customers that lost their last engagement and have nothing else that keeps them: no note, no contact
-	 *         person from REST and no {@code CUSTOMER} data
+	 * @return the customers that lost their last engagement and have nothing else that keeps them
 	 */
 	private List<CustomerEntity> deletableCustomers(final WriteState write) {
 		return write.customersLosingEngagement.stream()
-			.filter(customer -> !engagementRepository.existsByCustomerId(customer.getId()))
-			.filter(customer -> !noteRepository.existsByCustomerId(customer.getId()))
-			.filter(customer -> !contactRepository.existsByCustomerIdAndSource(customer.getId(), REST))
-			.filter(customer -> !sourceObjectRepository.existsByMunicipalityIdAndObjectTypeAndObjectIdAndDeletedFalse(customer.getMunicipalityId(),
-				ObjectType.CUSTOMER, customer.getPartyId()))
+			.filter(customerDeletion::isUnused)
 			.toList();
 	}
 
@@ -622,34 +614,8 @@ class MessageWriter {
 		final var change = write.change;
 		final var customerIds = deletable.stream().map(CustomerEntity::getId).toList();
 		final var partyIds = deletable.stream().map(CustomerEntity::getPartyId).toList();
-		removeContactRows(write, contactRepository.findRowsOfPersons(partyIds, change.municipalityId(), ContactSource.ALL, customerIds, change.objectType(),
-			change.objectId(), change.source()));
-	}
-
-	/**
-	 * Deletes contact rows of deleted persons, and logs {@code CONTACT_REMOVED} once per customer that loses rows and
-	 * source of the rows, without the object.
-	 */
-	private void removeContactRows(final WriteState write, final List<ContactRepository.ContactRow> rows) {
-		if (rows.isEmpty()) {
-			return;
-		}
-		final var removed = new TreeMap<String, Map<String, String>>();
-		rows.forEach(row -> removed.computeIfAbsent(row.getCustomerId(), id -> new LinkedHashMap<>()).put(row.getSource(), row.getCustomerPartyId()));
-		removed.forEach((customerId, sources) -> sources.forEach((source, partyId) -> technicalLogService.log(write.context.forContactRemoved(source),
-			customerId, write.change.municipalityId(), partyId, CONTACT_REMOVED, null)));
-		contactRepository.deleteAllByIdIn(rows.stream().map(ContactRepository.ContactRow::getId).toList());
-	}
-
-	/**
-	 * Deletes the customers with one statement, last in the transaction.
-	 */
-	private void deleteCustomers(final WriteState write, final List<CustomerEntity> deletable) {
-		if (deletable.isEmpty()) {
-			return;
-		}
-		deletable.forEach(customer -> technicalLogService.log(write.context, customer, CUSTOMER_DELETED));
-		customerRepository.deleteAllByIdIn(deletable.stream().map(CustomerEntity::getId).toList());
+		customerDeletion.removeContactRows(write.context, change.municipalityId(), contactRepository.findRowsOfPersons(partyIds, change.municipalityId(),
+			ContactSource.ALL, customerIds, change.objectType(), change.objectId(), change.source()));
 	}
 
 	private static AddressEmbeddable copyOf(final AddressEmbeddable address) {

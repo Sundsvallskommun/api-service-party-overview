@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Test;
 import se.sundsvall.partyoverview.api.model.ContactChannel;
 import se.sundsvall.partyoverview.api.model.ContactPerson;
 import se.sundsvall.partyoverview.api.model.Engagement;
-import se.sundsvall.partyoverview.api.model.HistoryEntry;
-import se.sundsvall.partyoverview.api.model.PerformedBy;
 import se.sundsvall.partyoverview.integration.db.model.EngagementEntity;
-import se.sundsvall.partyoverview.integration.db.model.EngagementHistoryEntity;
 import se.sundsvall.partyoverview.service.model.Contacts;
 
 import static java.time.ZoneId.systemDefault;
@@ -61,31 +58,5 @@ class EngagementMapperTest {
 			.withProtectionLevel("PROTECTED_REGISTRATION")
 			.withContactChannels(channels)
 			.withContactPersons(contactPersons));
-	}
-
-	@Test
-	void toHistoryEntry() {
-		final var occurred = OffsetDateTime.now(systemDefault());
-		final var entry = EngagementHistoryEntity.create()
-			.withType("STATUS_CHANGED")
-			.withDescription("Ärendet har avslutats")
-			.withPerformedByType("adAccount")
-			.withPerformedBy("joe01doe")
-			.withOccurred(occurred);
-
-		assertThat(EngagementMapper.toHistoryEntry(entry)).isEqualTo(HistoryEntry.create()
-			.withType("STATUS_CHANGED")
-			.withDescription("Ärendet har avslutats")
-			.withPerformedBy(PerformedBy.create().withType("adAccount").withValue("joe01doe"))
-			.withOccurred(occurred));
-	}
-
-	@Test
-	void toHistoryEntryWithoutPerformer() {
-		assertThat(EngagementMapper.toHistoryEntry(EngagementHistoryEntity.create().withType("CREATED")).getPerformedBy()).isNull();
-		assertThat(EngagementMapper.toHistoryEntry(EngagementHistoryEntity.create().withPerformedBy("joe01doe")).getPerformedBy())
-			.isEqualTo(PerformedBy.create().withValue("joe01doe"));
-		assertThat(EngagementMapper.toHistoryEntry(EngagementHistoryEntity.create().withPerformedByType("adAccount")).getPerformedBy())
-			.isEqualTo(PerformedBy.create().withType("adAccount"));
 	}
 }

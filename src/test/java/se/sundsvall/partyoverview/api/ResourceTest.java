@@ -10,6 +10,7 @@ import se.sundsvall.partyoverview.Application;
 import se.sundsvall.partyoverview.service.CustomerLookupService;
 import se.sundsvall.partyoverview.service.CustomerService;
 import se.sundsvall.partyoverview.service.EngagementService;
+import se.sundsvall.partyoverview.service.NoteService;
 import se.sundsvall.partyoverview.service.PartyRoleService;
 
 import static java.lang.annotation.ElementType.TYPE;
@@ -28,7 +29,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 @AutoConfigureWebTestClient
 @ActiveProfiles("junit")
 @MockitoBean(types = {
-	PartyRoleService.class, CustomerService.class, CustomerLookupService.class, EngagementService.class
+	PartyRoleService.class, CustomerService.class, CustomerLookupService.class, EngagementService.class, NoteService.class
 })
 @interface ResourceTest {
 }

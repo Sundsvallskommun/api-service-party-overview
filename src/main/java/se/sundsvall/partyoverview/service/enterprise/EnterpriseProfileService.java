@@ -14,7 +14,6 @@ import se.sundsvall.partyoverview.integration.db.EnterpriseProfileRepository;
 import se.sundsvall.partyoverview.integration.db.EnterpriseWorkplaceAddressRepository;
 import se.sundsvall.partyoverview.integration.db.EnterpriseWorkplaceRepository;
 import se.sundsvall.partyoverview.integration.db.EnterpriseWorkplaceSniCodeRepository;
-import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ContactEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.EnterpriseProceedingEntity;
@@ -28,6 +27,7 @@ import se.sundsvall.partyoverview.integration.legalentity.model.SniCode;
 import se.sundsvall.partyoverview.integration.legalentity.model.Workplace;
 import se.sundsvall.partyoverview.service.model.FetchedProfile;
 import se.sundsvall.partyoverview.service.model.OfficerContact;
+import se.sundsvall.partyoverview.service.util.ColumnValueUtil;
 import tools.jackson.databind.json.JsonMapper;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -220,21 +220,11 @@ public class EnterpriseProfileService {
 			fit(workplace.cfarNumber(), 16),
 			fit(workplace.name(), 255),
 			workplace.mainWorkplace(),
-			workplace.addresses().stream().map(EnterpriseProfileService::normalize).toList(),
+			workplace.addresses().stream().map(ColumnValueUtil::fitAddress).toList(),
 			fit(workplace.phoneNumber(), 255),
 			fit(workplace.employeeSizeCode(), 8),
 			fit(workplace.employeeSizeName(), 64),
 			workplace.sniCodes().stream().map(sniCode -> new SniCode(fit(sniCode.code(), 16), fit(sniCode.name(), 255))).toList());
-	}
-
-	private static AddressEmbeddable normalize(final AddressEmbeddable address) {
-		return AddressEmbeddable.create()
-			.withAddressType(address.getAddressType())
-			.withCareOf(fit(address.getCareOf(), 255))
-			.withStreet(fit(address.getStreet(), 255))
-			.withPostalCode(fit(address.getPostalCode(), 16))
-			.withCity(fit(address.getCity(), 255))
-			.withCountry(fit(address.getCountry(), 255));
 	}
 
 	private static OfficerContact normalize(final OfficerContact officer) {

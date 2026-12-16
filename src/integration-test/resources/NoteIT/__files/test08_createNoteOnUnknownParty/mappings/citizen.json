@@ -1,0 +1,22 @@
+{
+	"request": {
+		"method": "GET",
+		"urlPath": "/citizen/2281/9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e71",
+		"queryParameters": {
+			"ShowClassified": {
+				"equalTo": "true"
+			}
+		}
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "application/json"
+		},
+		"status": 404,
+		"jsonBody": {
+			"title": "Not Found",
+			"status": 404
+		}
+	},
+	"name": "citizen"
+}

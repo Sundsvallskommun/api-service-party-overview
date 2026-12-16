@@ -1,0 +1,5 @@
+{
+	"detail": "If-Match with the ETag from the latest read is required",
+	"status": 428,
+	"title": "Precondition Required"
+}

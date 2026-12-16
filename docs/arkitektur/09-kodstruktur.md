@@ -9,9 +9,10 @@ se.sundsvall.partyoverview
 │  │                            PartyRoleResource, SearchIndexResource, WorkplaceResource, LabelResource,
 │  │                            CustomerLabelResource, AsyncApiResource, SentBy (anroparen ur X-Sent-By, §6),
 │  │                            Paging (de tillåtna sorteringsfälten och id sist, §6), NamespaceFilter
-│  │                            (namespace-filtret i anropet, §6)
+│  │                            (namespace-filtret i anropet, §6), ETags (ETag och If-Match, beslut 61)
 │  ├─ validation/               MessageValidationConfiguration, ValidObjectMessage: reglerna som de genererade
-│  │                            meddelandeklasserna saknar (§3.1), ValidLegalId (numret i uppslaget, §3.1)
+│  │                            meddelandeklasserna saknar (§3.1), ValidLegalId (numret i uppslaget, §3.1),
+│  │                            ValidParticipant (en noterings deltagare, beslut 78)
 │  └─ model/                    Customer, CustomerLookup, ContactPerson, EnterpriseProfile, Workplace, Engagement,
 │                               HistoryEntry, Note, NoteAttachment, Participant, Label, …
 ├─ service/                     CustomerService, CustomerLookupService (ingen tx, mappar numret till partyId och
@@ -19,7 +20,10 @@ se.sundsvall.partyoverview
 │  │                            nivå, §5.3), NoteService, NoteAttachmentService (med minnesbudgeten för filer),
 │  │                            ContactPersonService, TechnicalLogService, PartyRoleService, LabelService (katalogen
 │  │                            och kundens etiketter), PartyResolver (avgör partytypen för ett partyId med Citizen
-│  │                            och LegalEntity, §7.2)
+│  │                            och LegalEntity, §7.2), PartyLookup (Citizens och LegalEntitys svar för en ny kund,
+│  │                            i meddelandeflödet och via REST), RestCustomerWriter (låser eller skapar kunden när
+│  │                            ett anrop skapar den, och raderar den när den inte har något kvar, §7.2),
+│  │                            CustomerDeletion (vad som håller kvar en kund och raderingen av den, §3.6)
 │  ├─ message/                  MessageService (ingen tx), MessageWriter (tx via DeadlockRetry), PartyClassifier och
 │  │                            RoleClassifications (klassar parterna, §5.3), PreparedMessage (meddelandet med svaren
 │  │                            från Citizen och LegalEntity), VersionDecision (versionsmatrisen, §3.4)
@@ -31,9 +35,11 @@ se.sundsvall.partyoverview
 │  │                            SearchReindexService, SearchAvailability, SearchSchemaInitializer
 │  ├─ mapper/
 │  ├─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty, LogContext, ContactProtection,
-│  │                            FetchedProfile, OfficerContact, RegistryAnswer, ContactLevel, Contacts
+│  │                            FetchedProfile, OfficerContact, RegistryAnswer, ContactLevel, Contacts, NewCustomer,
+│  │                            PreparedCustomer (kunden med svaren från Citizen och LegalEntity), IfMatch
 │  └─ util/                     ColumnValueUtil (anpassar värden från Citizen och LegalEntity till kolumnerna, §5.5),
-│                               PhoneNumberUtil (normaliserar telefonnummer som i §6.2)
+│                               PhoneNumberUtil (normaliserar telefonnummer som i §6.2), MergePatchUtil
+│                               (JSON Merge Patch enligt RFC 7396, beslut 100)
 ├─ integration/                 IntegrationOutageException (avbrott utan URL, §7.1)
 │  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), IntegrationFailureUtil (Citizens och
 │  │                            LegalEntitys fel utan svarets detail), IntegrationUrlUtil (URL:er som Logbook skriver

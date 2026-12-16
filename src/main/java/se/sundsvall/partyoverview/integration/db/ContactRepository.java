@@ -73,19 +73,28 @@ public interface ContactRepository extends JpaRepository<ContactEntity, String> 
 		ObjectType objectType, String objectId, String source);
 
 	/**
-	 * Reads a person's contact rows at the other customers in a municipality, from every source, without loading the rows
-	 * or the customers, which the caller has not locked. The person's own customer is the one with the same partyId.
+	 * Reads a person's contact rows at the customers in a municipality, from every source, without one customer's rows
+	 * and without loading the rows or the customers, which the caller has not locked.
 	 *
-	 * @param  partyId        the person's partyId
-	 * @param  municipalityId the municipality
-	 * @return                each row's id, with the customer and the row's source
+	 * @param  partyId         the person's partyId
+	 * @param  municipalityId  the municipality
+	 * @param  customerPartyId the partyId of the customer whose rows are not read, the person's own customer
+	 * @return                 each row's id, with the customer and the row's source
 	 */
-	@Query("""
-		select c.id as id, cu.id as customerId, cu.partyId as customerPartyId, c.source as source
-		from ContactEntity c join c.customer cu
-		where c.partyId = :partyId and cu.municipalityId = :municipalityId and cu.partyId <> :partyId
-		""")
-	List<ContactRow> findRowsOfPersonAtOtherCustomers(String partyId, String municipalityId);
+	List<ContactRow> findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNot(String partyId, String municipalityId, String customerPartyId);
+
+	/**
+	 * Reads a person's contact rows at the customers in a municipality, without one customer's rows and without the rows
+	 * from some sources, and without loading the rows or the customers, which the caller has not locked.
+	 *
+	 * @param  partyId         the person's partyId
+	 * @param  municipalityId  the municipality
+	 * @param  customerPartyId the partyId of the customer whose rows are not read, the person's own customer
+	 * @param  keptSources     the sources whose rows are not read, such as {@code LEGAL_ENTITY} and {@code REST}
+	 * @return                 each row's id, with the customer and the row's source
+	 */
+	List<ContactRow> findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNotAndSourceNotIn(String partyId, String municipalityId, String customerPartyId,
+		Collection<String> keptSources);
 
 	/**
 	 * Reads the customer's own contact rows, those without an engagement, with their channels in the same query. The

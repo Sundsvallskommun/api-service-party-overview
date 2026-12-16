@@ -1,0 +1,5 @@
+{
+	"detail": "The note has been changed since it was read. Read it again and repeat the change",
+	"status": 412,
+	"title": "Precondition Failed"
+}

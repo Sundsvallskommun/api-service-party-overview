@@ -1,0 +1,5 @@
+{
+	"detail": "Citizen did not answer, so the party type could not be decided",
+	"status": 503,
+	"title": "Service Unavailable"
+}

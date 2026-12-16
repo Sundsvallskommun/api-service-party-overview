@@ -1,0 +1,8 @@
+{
+	"body": "Sven ringde för första gången.",
+	"created": "${json-unit.any-string}",
+	"createdBy": "joe01doe",
+	"id": "${json-unit.any-string}",
+	"participants": [],
+	"version": 0
+}

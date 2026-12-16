@@ -20,7 +20,7 @@ import se.sundsvall.partyoverview.integration.db.EngagementRoleRepository;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.EngagementEntity;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
-import se.sundsvall.partyoverview.service.mapper.EngagementMapper;
+import se.sundsvall.partyoverview.service.mapper.HistoryMapper;
 import se.sundsvall.partyoverview.service.model.Contacts;
 
 import static java.util.stream.Collectors.groupingBy;
@@ -99,7 +99,7 @@ public class EngagementService {
 	public Page<HistoryEntry> getHistory(final String municipalityId, final String partyId, final String engagementId, final Pageable pageable) {
 		final var engagement = findEngagement(findCustomer(municipalityId, partyId), engagementId);
 		return engagementHistoryRepository.findByEngagementId(engagement.getId(), pageable)
-			.map(EngagementMapper::toHistoryEntry);
+			.map(HistoryMapper::toHistoryEntry);
 	}
 
 	private Page<EngagementEntity> findEngagements(final String customerId, final Collection<String> namespaces, final ObjectType objectType, final Pageable pageable) {

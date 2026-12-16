@@ -42,6 +42,10 @@ notering eller kund ger ingen egen rad.
 `PROTECTION_CHANGED`, också när den ändras för att personens rad har ändrats ([§5.4]). En ny kund får
 `PROTECTION_CHANGED` med sin första nivå, när den inte är `NONE`, utöver `CUSTOMER_CREATED`.
 
+Rader från REST har kanalen `REST`, anropets `request_id` och anroparen i `performed_by`. När en notering skapar,
+ändrar nivån för eller raderar den kund som anropet gäller, har `CUSTOMER_CREATED`, `PROTECTION_CHANGED` och
+`CUSTOMER_DELETED` inget objekt-id, eftersom raderna gäller kunden och inte noteringen.
+
 En kund som meddelandet eller anropet inte gäller, men vars nivå ändras för att personens rad har ändrats, får
 `PROTECTION_CHANGED` med kanalen och `message_id` eller `request_id`, men utan källa, objekttyp, objekt-id, operation,
 version och `performed_by`. Det gäller t.ex. personens kund i en annan kommun, eller en enskild firma vars ägare är part

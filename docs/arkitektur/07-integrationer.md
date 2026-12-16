@@ -109,7 +109,9 @@ När en notering, eller en kontaktperson som läggs till via REST, skapar en kun
    skydd ([§5.5]).
 
 3. Känner varken Citizen eller LegalEntity partyId:t blir svaret 404. Svarar Citizen eller LegalEntity inte, eller med
-   5xx, blir svaret 503. I båda fallen skapas ingen notering. Ett tillfälligt fel blir aldrig 404.
+   5xx, blir svaret 503. Avvisar Citizen eller LegalEntity anropet med 4xx, t.ex. 401 när behörigheten saknas, blir
+   svaret 502. Skälet loggas på ERROR för driften, och problem-detail säger bara vilken integration det gäller. I alla
+   tre fallen skapas varken notering eller kund. Ett tillfälligt fel blir aldrig 404.
 
 4. Anropen görs utanför transaktionen. Kunden låses sedan med `FOR UPDATE`, eller skapas med `saveAndFlush` om den
    saknas ([§3.6], [beslut 92]), tillsammans med de andra kunder som pekar på samma person i `registry_person`, i
@@ -132,16 +134,16 @@ Fel från Citizen hanteras olika beroende på var anropet görs:
   kunden i stället skapas utan profil ([§5.5]). Kunden räknas då med i samma WARN.
 - *När en notering eller en kontaktperson från REST skapar kunden:* 503 när kundens partyId eller partytyp inte går att
   avgöra, enligt steg 3 ovan. Funktionärerna, deras nummer och kontaktpersonens skyddsstatus från Citizen ger aldrig
-  503.
-  Kunden skapas då utan profil ([§5.5]), och personens rad i `registry_person` får `UNKNOWN` ([§5.3]). För
-  kontaktpersonen själv blir det däremot 503 när dess partyId, partytyp, om den är en enskild firma eller firmans ägare
-  inte går att avgöra ([§5.3]).
+  503. Kunden skapas då utan profil ([§5.5]), och personens rad i `registry_person` får `UNKNOWN` ([§5.3]). Felet
+       loggas på WARN, en rad per integration och anrop, med antalet berörda kunder och funktionärer, men utan partyId. För
+       kontaktpersonen själv blir det däremot 503 när dess partyId, partytyp, om den är en enskild firma eller firmans ägare
+       inte går att avgöra ([§5.3]).
 - *I uppslaget via REST:* 503 ([§6.1]).
 - *I den nattliga kontrollen:* en batch som misslyckas loggas, och dess kunder och personer tas med nästa natt. När
   det är en batch med personer går larmet samma förmiddag ([§12.3]).
 - *401:* betyder att behörigheten i Metakatalogen saknas. Det är ett konfigurationsfel. I meddelandeflödet blir det en
-  `ClientProblem`, och meddelandet dead-letteras så att larmet går ([§12.1]). README beskriver åtgärden: registrera
-  behörigheten och flytta sedan tillbaka meddelandena.
+  `ClientProblem`, och meddelandet dead-letteras så att larmet går ([§12.1]). Via REST blir det 502 ([§6.1]).
+  README beskriver åtgärden: registrera behörigheten och flytta sedan tillbaka meddelandena.
 
 Förebilder:
 
