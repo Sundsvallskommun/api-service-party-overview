@@ -33,6 +33,7 @@ Del av [arkitekturen för party-overview](README.md).
 | Kön och exchangen för invoice-cache i driftkonfigurationen (T7).                                                                                                                                                                                                                         | Publiceringen av fakturor (IC2)                                                                                                                                   |
 | Partsrollen `DEBTOR` för `INVOICE_CACHE` är satt via REST innan invoice-caches publicering slås på ([§12], [beslut 33]).                                                                                                                                                                 | Fakturorna. Utan rollen blir ingen fakturamottagare kund.                                                                                                         |
 | Dataskyddsombudet har svarat om fakturor till privatpersoner och enskilda firmor ([§13.1], fråga 10).                                                                                                                                                                                    | Publiceringen av fakturor i produktion (IC2, IC3)                                                                                                                 |
+| PDF:erna för fakturor som bara finns i R2 ligger på Samba-sharen, med R2:s `KUNDID` i filnamnet ([beslut 111]).                                                                                                                                                                          | PDF:en för de fakturorna i invoice-caches API och i kundvyn                                                                                                       |
 
 ## 13.3 Risker
 
@@ -447,7 +448,9 @@ Del av [arkitekturen för party-overview](README.md).
 - Raindance laddar om sitt lager medan invoice-cache läser, och den nattliga körningen lyckas med för få fakturor.
 
   **Hantering:** Spärren stoppar jämförelsen, och ingenting ändras ([§11.8]). En stor minskning som är riktig stoppar
-  också körningen, tills någon har kontrollerat den och sänkt andelen i konfigurationen.
+  också körningen, tills någon har kontrollerat den och sänkt andelen i konfigurationen. En läsning som saknar färre än
+  2 % av fakturorna släpps igenom. De fakturorna publiceras som `DELETE` och kommer tillbaka natten efter, och en kund
+  som bara har fakturor förlorar då sina etiketter ([§3.6]).
 
 - En ändring i invoice-caches SQL eller mappning ändrar varje hash, och nästa natt publiceras alla fakturor.
 
@@ -576,4 +579,5 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 108]: 00-beslutslogg.md#beslut-108-invoice-cache-slår-upp-partyid-och-skickar-kunden-utan-namn-och-adress
 [beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 [beslut 110]: 00-beslutslogg.md#beslut-110-fakturor-till-kunder-med-adresskydd-publiceras-inte
+[beslut 111]: 00-beslutslogg.md#beslut-111-fakturanumret-är-fakturans-nyckel-och-r2-går-före-rk
 

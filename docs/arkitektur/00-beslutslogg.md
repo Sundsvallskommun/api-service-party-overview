@@ -1714,13 +1714,15 @@ som aldrig har publicerats få tombstones, och de skulle inte komma tillbaka nä
 
 Varje natt läser invoice-cache alla fakturor i Raindance med förfallodag de senaste 18 månaderna till en stagingtabell,
 och jämför varje fakturas hash med cachens ([§11.8]). Bara nya, ändrade och försvunna fakturor ger en ändring. Cachen
-töms aldrig. En spärr stoppar jämförelsen när körningen har läst för få fakturor.
+töms aldrig. En spärr stoppar jämförelsen när nattens läsning har för få fakturanummer jämfört med de fakturanummer i
+cachen som ligger inom fönstret.
 
 **Valdes bort:**
 
 - Att krympa fönstret till den senaste månaden efter en grundladdning.
 - Att tömma och läsa om cachen och publicera alla fakturor.
 - Att jämföra i chunk-writern medan Raindance läses.
+- En spärr som jämför med antalet rader i cachen.
 
 **Skäl:** Raindance har ingen uppgift om när en faktura ändrades. Betalningar, påminnelser, inkasso, avskrivningar och
 makuleringar kommer ofta månader efter förfallodagen och skulle aldrig upptäckas med ett mindre fönster. Fakturor som
@@ -1728,7 +1730,10 @@ försvinner, t.ex. när kunden får adresskydd, skulle inte heller upptäckas. D
 från Raindance, och den är inget problem. Att publicera alla fakturor ger cirka 250 000 meddelanden varje natt. I
 chunk-writern ändras cachen medan Raindance läses, och då kan spärren inte stoppa en ofullständig läsning innan något
 har skrivits. Utan spärr ger en läsning med för få rader, t.ex. medan Raindance laddar om sitt lager, tiotusentals
-`DELETE` och lika många `UPDATE` natten efter.
+`DELETE` och lika många `UPDATE` natten efter. En kund som bara har fakturor raderas då och förlorar sina etiketter
+([§3.6]). Antalet rader i cachen räknar med dubbletter från tiden före den första körningen och fakturor som har lämnat
+fönstret. En spärr som jämför med det kan stoppa den första körningen och behöver en så låg andel att den släpper
+igenom en läsning som saknar tiotusentals fakturor.
 
 ## Beslut 106: Fakturornas historik sparas i invoice-cache
 
@@ -1770,9 +1775,9 @@ aldrig har fått ger bara en tombstone ([beslut 74]). Raindance säger inte vem 
 
 ## Beslut 108: invoice-cache slår upp partyId och skickar kunden utan namn och adress
 
-Relayn slår upp kundens partyId i api-service-party innan den publicerar fakturan och sparar varje funnet partyId
-([§11.8]). Kunden skickas med partyId, partstyp och rollen `DEBTOR`, utan legalId, namn och adress. Det avviker från
-[beslut 57], där publicerarna skickar alla adresser som källan har.
+Relayn slår upp kundens partyId i api-service-party innan den publicerar fakturan och sparar varje funnet partyId med
+numret och partstypen som nyckel ([§11.8]). Kunden skickas med partyId, partstyp och rollen `DEBTOR`, utan legalId,
+namn och adress. Det avviker från [beslut 57], där publicerarna skickar alla adresser som källan har.
 
 - Personer slås upp i batchar med en konfigurerbar storlek och företag ett i taget, som i [beslut 82]. Ett nummer som
   saknas i batchsvaret finns inte, och 404 och 400 på uppslaget av ett företag betyder att numret inte finns. Kunden
@@ -1780,6 +1785,8 @@ Relayn slår upp kundens partyId i api-service-party innan den publicerar faktur
   körning.
 - Numret normaliseras enligt [§11.1] punkt 6. Ett nummer som ändå inte följer formatet i [§3.1], kontrollsiffran
   inräknad, slås inte upp, och kunden skickas utan id.
+- SQL:en filtrerar inte bort nummer med `00` eller `90` på femte och sjätte platsen eller med `00` sist, som
+  invoice-cache gör i dag.
 - Partstypen kommer från numret och kundtypen, `KUND_TAB_MOT` i RK och `KUNDTYP` i R2. Ett organisationsnummer ger
   `ENTERPRISE`. Ett personnummer ger `PRIVATE` med 860 i RK och `K2` i R2, och `ENTERPRISE`, som en enskild firma, med
   850 eller 870 i RK och `K1` eller `K3` i R2. Ett personnummer med en annan kundtyp, eller utan kundtyp, ger en part
@@ -1795,6 +1802,8 @@ Relayn slår upp kundens partyId i api-service-party innan den publicerar faktur
 - Att låta bli att slå upp tiosiffriga personnummer för privatpersoner, som byggr-integrator gör.
 - Att ge varje personnummer som inte har 860 eller `K2` partstypen `ENTERPRISE`.
 - Kundtyperna i konfigurationen.
+- Numret ensamt som nyckel för de funna partyId.
+- Att behålla filtren `____00%`, `____90%` och `%00` i SQL:en.
 
 **Skäl:** Med legalId skulle personnummer gå över kön och ligga kvar i dead letter-köerna ([beslut 82]). Slås partyId
 upp när fakturan sparas, får en kund som Party inte hittade ett id först när fakturan ändras. Vid publiceringen slås
@@ -1809,7 +1818,11 @@ organisationsnummer. R2 använder sin egen kundtyp och inte `TAB_MOT`, eftersom 
 sakna kund än hamna på fel kund. Gavs varje okänd kundtyp `ENTERPRISE`, skulle en privatpersons faktura hamna på
 personens enskilda firma, synlig för hela kommunen och förbi ett nej till `PRIVATE` ([beslut 104]). I produktion har
 personnummer med andra kundtyper omkring 4 400 fakturor för omkring 120 kunder inom fönstret, de flesta i RK. Listan
-är kort och ändras sällan, så den står i koden.
+är kort och ändras sällan, så den står i koden. Party slår upp ett personnummer med `PRIVATE` i Citizen och med
+`ENTERPRISE` i LegalEntity, och svaren är olika partyId ([beslut 54]). Med numret ensamt som nyckel skulle en privat
+faktura kunna hamna på personens enskilda firma, eller tvärtom. Filtren `____00%`, `____90%` och `%00` tog i
+produktion bort 552 nummer med giltig kontrollsiffra, med 7 231 fakturor inom fönstret, och bara 6 nummer med ogiltig.
+De ogiltiga stoppas ändå av formatkontrollen före uppslaget.
 
 ## Beslut 109: invoice-caches sourceModified är tidpunkten då ändringen upptäcks
 
@@ -1852,14 +1865,20 @@ namnfiltret tar bort. Ett filter på kunden skulle därför inte ta bort fler fa
 ## Beslut 111: Fakturanumret är fakturans nyckel, och R2 går före RK
 
 Fakturans nyckel i invoice-cache och dess `objectId` är fakturanumret `NR`, som är unikt inom varje kundreskontra. En
-faktura som finns i både RK och R2 läses bara från R2 ([§11.8]).
+faktura som finns i både RK och R2 läses bara från R2, men behåller RK:s filnamn ([§11.8]).
 
-**Valdes bort:** Reskontran och fakturanumret som nyckel, och RK:s rad när fakturan finns i båda.
+**Valdes bort:**
+
+- Reskontran och fakturanumret som nyckel.
+- RK:s rad när fakturan finns i båda.
+- R2:s filnamn när fakturan finns i båda.
 
 **Skäl:** I produktion fanns 26 098 fakturanummer inom fönstret i både RK och R2. Alla hade samma fakturadatum och
 nästan alla samma belopp men olika `KUNDID`, och R2:s äldsta faktura är från februari 2024. Det är alltså samma
 fakturor, som flyttades till R2 vid bytet. Med reskontran i nyckeln skulle varje sådan faktura synas två gånger. Efter
-bytet hanteras fakturan i R2.
+bytet hanteras fakturan i R2. Filnamnet är `Faktura_<NR>_to_<KUNDID>.pdf`, och PDF:erna för de flyttade fakturorna
+ligger på Samba med RK:s `KUNDID`. I december 2026 fanns ingen PDF med R2:s `KUNDID` i namnet. Med R2:s filnamn skulle
+PDF:erna för de flyttade fakturorna inte gå att hämta.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter

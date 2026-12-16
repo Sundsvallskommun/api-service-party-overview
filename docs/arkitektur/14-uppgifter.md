@@ -1822,8 +1822,8 @@ Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger t
 
 **Bygg:** i invoice-cache, enligt [§11.8], [beslut 105], [beslut 106], [beslut 109], [beslut 110] och [beslut 111]:
 
-- `KUND_TAB_MOT` för RK, `KUNDTYP` för R2 och R2:s tolvsiffriga personnummer i SQL:en, och R2:s rad för en faktura
-  som finns i båda reskontrorna.
+- `KUND_TAB_MOT` för RK, `KUNDTYP` för R2 och R2:s tolvsiffriga personnummer i SQL:en, och R2:s rad med RK:s filnamn
+  för en faktura som finns i båda reskontrorna.
 - En fast tid på natten i konfigurationen, i stället för varje timme med en spärr på 24 timmar.
 - `invoice_staging`, hashen och spärren, med andelen i konfigurationen.
 - Jämförelsen, som lägger till, uppdaterar och raderar fakturor i cachen, med version, tidpunkten för `sourceModified`
@@ -1834,11 +1834,13 @@ Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger t
   actuator-endpoints.
 - `municipalityId` i konfigurationen, i stället för den hårdkodade `2281` i `RaindanceToInvoiceMapper` och
   `RaindanceSambaIntegration`.
+- Filtren `____00%`, `____90%` och `%00` tas bort ur SQL:en ([beslut 108]).
 
 **Acceptans:**
 
 - En faktura som läses två gånger utan ändring får ingen ny version och ingen historikrad.
-- En faktura som finns i både RK och R2 blir en faktura i cachen, med R2:s uppgifter.
+- En faktura som finns i både RK och R2 blir en faktura i cachen, med R2:s uppgifter och RK:s filnamn. Dess PDF går att
+  hämta med invoice-caches API.
 - Jobbet startar på tiden i konfigurationen, oavsett när den förra körningen slutade.
 - En ändrad betalstatus, ett ändrat belopp, en ny kravnivå och en ändrad adress ger var för sig en ny hash, en ny
   version och en historikrad med det gamla tillståndet.
@@ -1850,19 +1852,23 @@ Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger t
 - Versionen är högre än den sparade också när klockan har gått bakåt.
 - Versionen är epoch-millisekunder när ändringen sparas. En faktura som har raderats och kommer tillbaka får en högre
   version än raderingens.
-- Har staging färre rader än andelen av cachen, också noll, ändras ingenting, och jobbets health är `RESTRICTED` till
-  nästa lyckade körning.
+- Har staging färre olika fakturanummer än andelen av cachens fakturanummer inom fönstret, också noll, ändras
+  ingenting, och jobbets health är `RESTRICTED` till nästa lyckade körning. Andelen är 98 % som förval.
+- Fakturor som har lämnat fönstret och dubbletter i cachen räknas inte i spärren.
 - Misslyckas läsningen från Raindance ändras ingenting i cachen.
 - Den första körningen efter driftsättningen ger varje faktura en hash och en version, utan historikrad. Fakturans
   tidpunkt för `sourceModified` är då fakturadatumet som midnatt Europe/Stockholm. En faktura som läggs till eller
   ändras senare får tidpunkten då ändringen sparades.
 - En faktura till en kund vars namn börjar med `Adresskydd`, och en faktura i R2 med kundreskontratypen `A6` eller
   `A7`, finns inte i cachen. Byter en kund namn till `Adresskydd`, raderas kundens fakturor ur cachen nästa natt.
-- Har cachen flera rader för samma fakturanummer före den första körningen, har den en rad per fakturanummer efter den.
+- Har cachen flera rader för samma fakturanummer före den första körningen, har den en rad per fakturanummer efter den,
+  och spärren stoppar inte körningen.
 - Varje körning loggar på INFO hur många fakturor som lades till, ändrades och raderades.
 - Jobbmetadatan hamnar i invoice-caches databas, och ingen bean utom läsaren använder Raindance-datasourcen.
 - `backupinvoice`, backupjobbet, återställningsjobbet och deras actuator-endpoints finns inte.
 - Fakturorna i cachen får `municipalityId` från konfigurationen.
+- Fakturor till organisationsnumren `5566001011`, `5567901011` och `5566010400`, som har giltig kontrollsiffra, finns i
+  cachen.
 
 ## T7 — Kön och exchangen för invoice-cache
 
@@ -1915,7 +1921,8 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
 - Outboxen `party_overview_outbox`, som jämförelsen från IC1 skriver i samma transaktion som cachen.
 - Uppslaget av partyId, med `POST /{municipalityId}/PRIVATE/partyIds` och
   `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId` i invoice-caches kopia av Party:s kontrakt, och tabellen med
-  funna partyId.
+  funna partyId, med numret och partstypen som nyckel. Jämförelsen från IC1 raderar de funna partyId som ingen faktura
+  längre har.
 - Listan med partstyper som publiceras, i konfigurationen ([beslut 104]).
 - Relayn, schemalagd med ShedLock, och health-indikatorn för den äldsta raden.
 - Meddelandeklasserna, som genereras från en kopia av `party-overview-messages.yaml` med inställningarna i
@@ -1948,6 +1955,9 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
   nummer.
 - Ett partyId som redan har hittats slås inte upp igen. En kund som inte hittades slås upp igen nästa gång fakturan
   publiceras.
+- Ett personnummer med en faktura med `K2` och en med `K1` slås upp både som `PRIVATE` och som `ENTERPRISE`, och
+  fakturorna får var sitt partyId.
+- När den sista fakturan med ett nummer och en partstyp raderas ur cachen, raderas också det sparade partyId:t.
 - Konfigurationen har `PRIVATE` och `ENTERPRISE` som förval. En ny eller ändrad faktura vars partstyp inte står där,
   varken före eller efter ändringen, ger ingen outbox-rad. En ändring som tar fakturans partstyp ut ur konfigurationen
   publiceras som `DELETE`. En radering ger alltid en rad ([§11.1]).

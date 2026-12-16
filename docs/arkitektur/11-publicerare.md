@@ -392,24 +392,30 @@ faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar d
   Raindance med förfallodag de senaste 18 månaderna ([beslut 105]).
   - SQL:en läser två kundreskontror, den gamla RK och den nya R2, med R2 översatt till RK:s format. Bara en del av
     fakturorna flyttades till R2 vid bytet, så båda läses i minst 18 månader efter bytet. En faktura som finns i båda
-    läses bara från R2 ([beslut 111]).
+    läses bara från R2, men behåller RK:s filnamn, eftersom dess PDF ligger på Samba med RK:s `KUNDID` i namnet
+    ([beslut 111]).
   - SQL:en hämtar också kundtypen, reskontran och R2:s tolvsiffriga nummer ([beslut 108]).
   - SQL:en filtrerar bort fakturor till kunder med adresskydd: kunder vars namn börjar med `Adresskydd`, och i R2
     fakturor med kundreskontratypen `A6` eller `A7` ([beslut 110]). Som i dag filtrerar den också bort dödsbon och
-    nummer som uppenbart inte är ett personnummer eller organisationsnummer. Formatet i [§3.1], kontrollsiffran
-    inräknad, kontrolleras först vid uppslaget av partyId ([beslut 108]).
+    nummer som är tomma, börjar med en bokstav, innehåller `TF`, inte har tio tecken eller har `00` på tredje och
+    fjärde platsen. Filtren `____00%`, `____90%` och `%00` tas bort, eftersom de också tar bort giltiga nummer, och
+    invoice-caches API lämnar då ut de fakturorna också. Formatet i [§3.1], kontrollsiffran inräknad, kontrolleras
+    först vid uppslaget av partyId ([beslut 108]).
 - **Cachen och jämförelsen:**
   - Steg 1 tömmer `invoice_staging` och skriver nattens fakturor dit, mappade som i cachen och med en SHA-256 över
     varje faktura. Hashen tas över alla fält som cachen sparar, utom id, hash, version och tidsstämplar.
-  - Steg 2 körs bara när steg 1 har lyckats och spärren håller. Spärren stoppar steg 2 när staging har färre rader än
-    en konfigurerbar andel av cachen, 90 % som förval. Jobbets health är då `RESTRICTED` till nästa lyckade körning,
-    och ingenting ändras.
+  - Steg 2 körs bara när steg 1 har lyckats och spärren håller. Spärren stoppar steg 2 när staging har färre olika
+    fakturanummer än en konfigurerbar andel av de olika fakturanumren i cachen vars förfallodag ligger inom fönstret,
+    98 % som förval. Dubbletter i cachen och fakturor som har lämnat fönstret räknas alltså inte ([beslut 105]).
+    Jobbets health är då `RESTRICTED` till nästa lyckade körning, och ingenting ändras.
   - Steg 2 jämför staging med cachen på fakturanumret ([beslut 111]). En ny faktura läggs till. En faktura
     med ändrad hash kopieras till `invoice_history` och uppdateras ([beslut 106]). En faktura som saknas i staging
     raderas med sin historik, också när den har blivit äldre än 18 månader eller när SQL:en har filtrerat bort kunden.
   - Cachen har en rad per fakturanummer.
   - Kunddimensionerna har en rad per kund. Joinen mot `RKZBEARB21` ger flera rader för en del fakturor, men cachen
     sparar inget av dess fält utom statusen "Gått till inkasso", som blir densamma. Raderna blir därför en.
+  - Joinen mot `RKZBEARB11` ger beloppet och OCR-numret för en KA-faktura. I produktion ger den aldrig olika värden
+    för samma faktura, så också de raderna blir en.
   - Den första körningen ger varje faktura i cachen en hash och en version, utan historik och utan outbox-rad. Den
     sparar fakturadatumet, som midnatt Europe/Stockholm, som fakturans `sourceModified` ([beslut 109]).
   - Cachen töms aldrig, så invoice-cache har ingen backuptabell och inget återställningsjobb.
@@ -429,8 +435,10 @@ faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar d
   ([beslut 104]). Vad `object` och aktiviteterna innehåller står i fråga 9 ([§13.1]).
 - **Parter:** Kunden är den enda parten, med partyId, partstyp och rollen `DEBTOR`, utan namn och adress
   ([beslut 108]).
-  - Relayn slår upp partyId i api-service-party innan den publicerar och sparar varje funnet partyId. Personer slås upp
-    med `POST /{municipalityId}/PRIVATE/partyIds`, i batchar med en konfigurerbar storlek, och företag med
+  - Relayn slår upp partyId i api-service-party innan den publicerar och sparar varje funnet partyId med numret och
+    partstypen som nyckel, eftersom ett personnummer ger olika partyId som privatperson och som enskild firma. Steg 2
+    raderar de sparade partyId som ingen faktura i cachen längre har. Personer slås upp med
+    `POST /{municipalityId}/PRIVATE/partyIds`, i batchar med en konfigurerbar storlek, och företag med
     `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId`, ett i taget.
   - Ett nummer som saknas i batchsvaret finns inte, och 404 och 400 på uppslaget av ett företag betyder att numret
     inte finns. Kunden skickas då utan id. Den kan inte bli kund, och fakturan får inget engagemang. Varje annat fel,
