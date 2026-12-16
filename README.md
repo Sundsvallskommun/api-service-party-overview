@@ -115,6 +115,7 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
   that are zero.
 - publish on the shared exchange `api-fabriken.crm-object`, with the routing key `<objectType>.<operation>` in lower
   case, e.g. `errand.update` or `contact_setting.delete`
+- stop a relay run at the first `NACKED` or `RETURNED`, and try again at the next run
 - publish the changes of an object in the order they were made. A message with an older version than the stored one
   changes nothing, and its activities are lost.
 - keep every text field within its `maxLength` and send at most 10 addresses per party. One value that is too long
@@ -144,8 +145,9 @@ The exchange is a topic exchange that every source publishes on, and no service 
 many-to-many: a new source is added as a producer, and a new consumer binds its own queue. The exchange, its producers
 and party-overview's queue are declared in the rabbitmq-topology repository, in `contracts/crm-object.yaml`, and each
 service's AMQP user comes from `services.yaml` there. A source's AMQP user can write to the exchange but not configure
-it, so the source's code declares nothing. The broker does not check `cloudEvents:source`, so a source must never send
-another source's name.
+it, so the source's code declares nothing. The contract has `kind: events`, so a message that no queue takes goes to the
+alternate exchange `api-fabriken.unroutable`, where it is kept for at most seven days. The publisher sees a successful
+publish. The broker does not check `cloudEvents:source`, so a source must never send another source's name.
 
 A message that breaks the contract is dead-lettered. `legalId` is the exception. The source removes hyphens, and a
 leading `16` on an organization number with 12 digits. A number that still breaks the format in the description is not
@@ -349,10 +351,22 @@ The activities in the messages that came before the role was classified are not 
 The roles of a new source are set after its row in `integration.sources` is deployed, since `PUT` gives 400 for it until
 then, but before the source starts to publish.
 
-Before a source is removed from `integration.sources`, stop its publishing and wait until its messages in the queue are
-applied. Once the source is removed, send an empty list with `PUT` in every municipality where the source has roles.
-`PUT` gives 400 for a source that is not configured, except with an empty list, so that an unclassified role it left
-behind does not keep the service `RESTRICTED`.
+To pause a source, stop its publisher's relay. Its changes wait in the publisher's outbox. Removing the source from
+`integration.sources` does not pause it, since its messages are then dead-lettered.
+
+To remove a source:
+
+1. Stop its publishing.
+2. Wait until the publisher's outbox is empty and party-overview's queue has been empty once after that. The queue
+   delivers in order, so the source's messages are then applied or dead-lettered.
+3. Move the source's dead letters back, or delete them, while the source is still in `integration.sources`. After that
+   they would be dead-lettered again.
+4. Remove the source from `integration.sources`, and the publisher from `contracts/crm-object.yaml` in
+   rabbitmq-topology, so that it can no longer write to the exchange. Remove the service from `services.yaml` too if no
+   other contract names it.
+5. Send an empty list with `PUT` in every municipality where the source has roles. `PUT` gives 400 for a source that is
+   not configured, except with an empty list, so that an unclassified role it left behind does not keep the service
+   `RESTRICTED`.
 
 ## Protection levels
 

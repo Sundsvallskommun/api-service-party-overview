@@ -217,6 +217,10 @@ resilience4j:
   en rättighet på kön, och från RabbitMQ 4.3.1 räcker read, så användaren har read på dem ([§3.2]).
 - Hur dead letters hanteras står i README: läs dem och åtgärda orsaken. Flytta sedan tillbaka meddelandena till kön,
   t.ex. med RabbitMQ Management ("Move messages") eller en shovel. Meddelanden som inte ska behandlas raderas.
+- Dead letter-kön har alla källors meddelanden, och "Move messages" flyttar alla ([beslut 112]). Ett meddelande som
+  fortfarande är fel dead-letteras igen, och versionsvakten hindrar att ett gammalt meddelande skriver över ett nyare
+  ([§3.4]). En källas meddelanden som inte ska behandlas läses ut och raderas med ett skript som filtrerar på
+  `cloudEvents:source`.
 
 ## 12.2 Larm för oklassade partsroller
 
@@ -230,9 +234,19 @@ resilience4j:
   `GET /{municipalityId}/party-roles/{source}`, och klassas med `PUT` på källans URI, som ersätter källans rader, också
   de med `UNCLASSIFIED` ([§6.1]). Objekten med rollen räknas om vid nästa ändring i källan eller vid en grundladdning,
   men aktiviteterna från tiden innan kommer inte tillbaka ([§13.3]). README beskriver det.
-- Innan en källa tas bort ur `integration.sources` stoppas dess publicering, och dess meddelanden i kön ska vara
-  tillämpade. När källan är borttagen töms rollerna med ett `PUT` med en tom lista, i varje kommun där källan har
-  roller. En tom lista godtas för en källa som inte finns i konfigurationen, eftersom den bara kan radera ([beslut 95]).
+- En källa pausas hos publiceraren, genom att dess relay stoppas. Ändringarna väntar då i outboxen. Att ta bort källan
+  ur `integration.sources` pausar den inte, eftersom dess meddelanden då dead-letteras ([§3.1]).
+- En källa tas bort i den här ordningen:
+  1. Publiceringen stoppas hos publiceraren.
+  2. Publicerarens outbox ska vara tom, och party-overviews kö ska ha varit tom minst en gång efter det. Kön levereras
+     i ordning, så då är källans meddelanden tillämpade eller dead-letterade.
+  3. Källans dead letters flyttas tillbaka eller raderas medan källan finns i `integration.sources`. Efteråt
+     dead-letteras de igen.
+  4. Källan tas bort ur `integration.sources`, och publiceraren ur `contracts/crm-object.yaml` i rabbitmq-topology, så
+     att den inte längre får skriva på exchangen. Finns tjänsten inte i något annat kontrakt tas den också bort ur
+     `services.yaml`.
+  5. Rollerna töms med ett `PUT` med en tom lista, i varje kommun där källan har roller. En tom lista godtas för en
+     källa som inte finns i konfigurationen, eftersom den bara kan radera ([beslut 95]).
 
 ## 12.3 Larm för den nattliga kontrollen
 
@@ -278,4 +292,6 @@ resilience4j:
 [beslut 95]: 00-beslutslogg.md#beslut-95-partsrollerna-läses-och-ersätts-som-hela-listor
 [§3.6]: 03-meddelanden.md#36-kundradering
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
+[§3.4]: 03-meddelanden.md#34-versionsmatrisen
+[beslut 112]: 00-beslutslogg.md#beslut-112-en-gemensam-exchange-för-alla-källor
 

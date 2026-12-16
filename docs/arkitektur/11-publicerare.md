@@ -49,6 +49,8 @@ avviker från punkt 2–6 enligt [beslut 107], [beslut 108] och [beslut 110], se
      då hamna i deadlock med en skrivare.
    - Raderna tas bort först när brokern har bekräftat meddelandet. En rad som misslyckas blockerar senare rader för
      samma objekt.
+   - Får relayn `NACKED` eller `RETURNED` avbryter den körningen och försöker igen vid nästa schemalagda körning
+     ([beslut 115]). Det gäller också byggr-integrator och invoice-cache.
    - En health-indikator blir `DOWN` när den äldsta väntande raden är äldre än en konfigurerbar gräns, som
      `ProcessEventRelay.findHealthFault` i SM. Annars märks det inte om publiceringen har stannat, t.ex. för att
      brokern returnerar meddelandena.
@@ -532,4 +534,5 @@ faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar d
 [beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 [beslut 110]: 00-beslutslogg.md#beslut-110-fakturor-till-kunder-med-adresskydd-publiceras-inte
 [beslut 111]: 00-beslutslogg.md#beslut-111-fakturanumret-är-fakturans-nyckel-och-r2-går-före-rk
+[beslut 115]: 00-beslutslogg.md#beslut-115-relayn-avbryter-körningen-vid-första-nack-eller-retur
 

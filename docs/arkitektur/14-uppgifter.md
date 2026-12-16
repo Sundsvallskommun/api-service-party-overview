@@ -959,11 +959,11 @@ att ta reda på står i [§13.1].
 
 **Bygg:**
 
-- Kontraktet `contracts/crm-object.yaml` i rabbitmq-topology-repot, med exchangen `api-fabriken.crm-object` av typen
-  `topic`, publicerarna i [§3.2] utom invoice-cache, som T7 lägger till, och party-overview som konsument. Det ger
-  party-overviews quorum-kö med `x-single-active-consumer: true` som argument, dess dead letter-kö, bindningen med `#`
-  och en policy för kön med `dead-letter-exchange`, `dead-letter-routing-key`, `delivery-limit: 5`,
-  `dead-letter-strategy: at-least-once`, `overflow: reject-publish`, `max-length: 1000000` och
+- Kontraktet `contracts/crm-object.yaml` i rabbitmq-topology-repot, med `kind: events` ([beslut 114]) och exchangen
+  `api-fabriken.crm-object` av typen `topic`, publicerarna i [§3.2] utom invoice-cache, som T7 lägger till, och
+  party-overview som konsument. Det ger party-overviews quorum-kö med `x-single-active-consumer: true` som argument,
+  dess dead letter-kö, bindningen med `#` och en policy för kön med `dead-letter-exchange`, `dead-letter-routing-key`,
+  `delivery-limit: 5`, `dead-letter-strategy: at-least-once`, `overflow: reject-publish`, `max-length: 1000000` och
   `max-length-bytes: 2147483648`.
 - `max-length: 1000000` och `max-length-bytes: 2147483648` i rabbitmq-topologys förval för alla köer, `queuePolicy` i
   `values.yaml` ([beslut 113]).
@@ -985,6 +985,8 @@ att ta reda på står i [§13.1].
 - Exchangen är av typen `topic`. Meddelanden från två olika publicerare, publicerade på exchangen i testmiljön, hamnar i
   party-overviews kö.
 - En AMQP-användare som inte är publicerare i kontraktet kan inte publicera på exchangen.
+- Exchangen har alternate exchange `api-fabriken.unroutable`. Det syns i `rabbitmqctl list_exchanges name policy` i
+  testmiljön.
 
 ## C11 — RabbitMQ-lyssnare och `MessageIT`
 
@@ -1077,7 +1079,7 @@ att ta reda på står i [§13.1].
 - SM genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
   party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning.
+  nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
 
 ## SM2 — SupportManagement: grundladdning
 
@@ -1129,7 +1131,7 @@ att ta reda på står i [§13.1].
   party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - `ProcessService.updateProcess` anropas i exakt samma fall som tidigare.
 - En ändring som rullas tillbaka, t.ex. en misslyckad processtart, publiceras inte. En publicering som misslyckas ligger
-  kvar i outboxen och skickas vid nästa körning.
+  kvar i outboxen och skickas vid nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
 
 ## CD2 — Casedata: grundladdning
 
@@ -1178,7 +1180,7 @@ att ta reda på står i [§13.1].
 - party-assets genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
   party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning.
+  nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
 
 ## PA2 — party-assets: grundladdning via outbox
 
@@ -1239,7 +1241,7 @@ att ta reda på står i [§13.1].
 - contract genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med inställningarna i
   party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning.
+  nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
 
 ## CT3 — contract: grundladdning
 
@@ -1434,7 +1436,7 @@ att ta reda på står i [§13.1].
 - ContactSettings genererar sina meddelandeklasser från en kopia av `party-overview-messages.yaml` med
   inställningarna i party-overviews README och exponerar inget eget AsyncAPI-dokument ([§11.1]).
 - En ändring som rullas tillbaka publiceras inte. En publicering som misslyckas ligger kvar i outboxen och skickas vid
-  nästa körning.
+  nästa körning. En nack eller ett `RETURNED` avbryter körningen ([§11.1]).
 
 ## CS2 — ContactSettings: grundladdning
 
@@ -1803,8 +1805,9 @@ att ta reda på står i [§13.1].
 - Ett ärende utan parter publiceras som `UPDATE` med tom lista.
 - Relayn låser ärendets rad som första sats, med READ COMMITTED, innan den läser raderna och tillståndet ([§11.1]).
 - Relayn körs varje minut och inte direkt efter commit.
-- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Health-indikatorn blir `DOWN` när
-  den äldsta väntande raden är äldre än gränsen i konfigurationen.
+- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. En nack eller ett `RETURNED`
+  avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än gränsen i
+  konfigurationen.
 - Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
 
 ## BY4 — ByggR: grundladdning och vitlistor
@@ -1980,8 +1983,9 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
 - Relayn körs bara schemalagt och inte direkt efter commit.
 - Ett anrop till vart och ett av uppslagen med invoice-caches klient ger 200 i testmiljön, också uppslaget med
   `ENTERPRISE` av en enskild firmas personnummer med tolv siffror.
-- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Health-indikatorn blir `DOWN` när
-  den äldsta väntande raden är äldre än gränsen i konfigurationen.
+- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. En nack eller ett `RETURNED`
+  avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än gränsen i
+  konfigurationen.
 - Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
 
 ## IC3 — invoice-cache: grundladdning
@@ -2095,4 +2099,5 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 [beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
 [beslut 113]: 00-beslutslogg.md#beslut-113-källornas-kö-rymmer-en-grundladdning
+[beslut 114]: 00-beslutslogg.md#beslut-114-crm-object-behåller-alternate-exchange
 

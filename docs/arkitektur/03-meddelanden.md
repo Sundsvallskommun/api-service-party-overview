@@ -204,8 +204,9 @@ får den. En kö har bara en policy åt gången, den med högst prioritet. Därf
 har högre prioritet än rabbitmq-topologys grundpolicy, som matchar alla api-fabrikens köer och ger dead letter-kön samma
 gränser men ingen dead-lettering.
 
-Kön binds till exchangen med `#` och tar emot alla objekttyper från alla källor. Ett meddelande som ingen kö tar emot
-hamnar i `api-fabriken.unroutable`, där det sparas i högst sju dagar.
+Kön binds till exchangen med `#` och tar emot alla objekttyper från alla källor. Kontraktet har `kind: events`, så
+exchangen har alternate exchange `api-fabriken.unroutable`. Ett meddelande som ingen kö tar emot hamnar där, och
+publiceraren får ett ack. Det sparas i högst sju dagar ([beslut 114]).
 
 Dead letter-kön har ingen TTL. Den kan innehålla personuppgifter, t.ex. ett legalId eller namn, och därför har bara
 drift och utvecklare åtkomst, utöver party-overviews AMQP-användare. Det larmas när den inte är tom ([§12.1]).
@@ -525,4 +526,5 @@ konsument i en egen virtuell tråd ([§9], [§12]), så ändringskön står inte
 [beslut 112]: 00-beslutslogg.md#beslut-112-en-gemensam-exchange-för-alla-källor
 [§3.1]: #31-krav-på-det-gemensamma-formatet
 [beslut 113]: 00-beslutslogg.md#beslut-113-källornas-kö-rymmer-en-grundladdning
+[beslut 114]: 00-beslutslogg.md#beslut-114-crm-object-behåller-alternate-exchange
 

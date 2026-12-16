@@ -1894,12 +1894,18 @@ många-till-många: varje publicerare av kontraktet publicerar på exchangen, oc
 kö till den. party-overview har en kö, `api-fabriken.party-overview.crm-object`. Topologin deklareras i
 rabbitmq-topology-repot, inte i tjänsternas egen driftkonfiguration ([§3.2]).
 
-**Valdes bort:** En exchange per publicerare och en kö per källa, deklarerade i varje tjänsts driftkonfiguration.
+**Valdes bort:**
+
+- En exchange per publicerare och en kö per källa, deklarerade i varje tjänsts driftkonfiguration.
+- En dead letter-kö per källa, med en headers-exchange som dead letter-exchange som routar på `cloudEvents:source`.
 
 **Skäl:** Exchangen delas av alla som publicerar och alla som lyssnar, så ingen enskild tjänst äger den. En ny
 publicerare blir en rad i kontraktet, och en ny konsument en egen kö på samma exchange. party-overview behöver ingen ny
 kö för en ny källa, bara källans namn i `integration.sources`. Priset är att alla källor står still när ett meddelande
-görs om, och att en grundladdning köar framför de andra källornas ändringar ([§13.3]).
+görs om, och att en grundladdning köar framför de andra källornas ändringar ([§13.3]). En källa kan inte heller pausas
+hos party-overview, bara hos publiceraren, och dead letter-kön har alla källors meddelanden ([§12.1], [§12.2]). En dead
+letter-kö per källa skulle kräva ändringar i rabbitmq-topologys chart och en kö och ett larm per källa. Versionsvakten
+gör att en flytt av alla källors dead letters tillbaka till kön nästan alltid är ofarlig ([§3.4]).
 
 ## Beslut 113: Källornas kö rymmer en grundladdning
 
@@ -1917,6 +1923,39 @@ nack. De andra källornas ändringar blir då liggande i deras outboxar tills gr
 2 KB per meddelande vid gränsen. Gränser per konsument skulle kräva en ny nyckel i chartet för en enda kö. Priset är att
 varje kö, också dead letter-köerna, kan ta upp 2 GiB på brokerns disk. Blir det ett problem läggs gränser per konsument
 till då.
+
+## Beslut 114: crm-object behåller alternate exchange
+
+Kontraktet `contracts/crm-object.yaml` har `kind: events`, som andra händelsekontrakt i rabbitmq-topology. Exchangen
+`api-fabriken.crm-object` har därför alternate exchange `api-fabriken.unroutable` ([§3.2]). Ett meddelande som ingen kö
+tar emot hamnar där, och publiceraren får ett ack. Relayn tar bort raden ur outboxen, och meddelandet finns bara kvar i
+`api-fabriken.unroutable`, i högst sju dagar och kortare när den kön är full ([§13.3]).
+
+**Valdes bort:**
+
+- `kind: commands`, utan alternate exchange, så att meddelandet returneras och ligger kvar i outboxen.
+- En nyckel i rabbitmq-topologys chart som styr alternate exchange separat från `kind`.
+
+**Skäl:** Meddelandena är händelser. De säger att något redan har hänt i källan. Ett kommando är en begäran till en
+bestämd mottagare, och med `commands` skulle kontraktet säga fel sak om meddelandena och få det som chartet senare
+lägger i `commands`. Ett meddelande hamnar i `api-fabriken.unroutable` bara när ingen kö alls är bunden till exchangen,
+och party-overview binder `#`. Det händer i praktiken bara när party-overviews kö saknas, och då behövs en republish
+ändå. Outboxen i [beslut 20] skyddar fram till att brokern har tagit emot meddelandet. En nyckel i chartet för det här
+fallet ger mer att underhålla än den sparar.
+
+## Beslut 115: Relayn avbryter körningen vid första nack eller retur
+
+En relay som får `NACKED` eller `RETURNED` från brokern avbryter körningen och försöker igen vid nästa schemalagda
+körning ([§11.1]). Det gäller alla publicerare, också byggr-integrator och invoice-cache.
+
+**Valdes bort:**
+
+- Att försöka med alla väntande objekt i varje körning.
+- Att party-overview är den enda konsumenten av `crm-object`.
+
+**Skäl:** En nack eller en retur betyder att brokern eller en kö har problem, inte meddelandet. Fler försök i samma
+körning ger bara fler nackar. När en av flera konsumenters köer är full har de andra köerna ändå fått meddelandet, och
+varje nytt försök ger dem en kopia ([§13.3]). Att begränsa `crm-object` till en konsument skulle gå emot [beslut 112].
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
