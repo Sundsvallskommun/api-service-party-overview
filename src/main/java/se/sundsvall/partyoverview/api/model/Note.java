@@ -33,8 +33,8 @@ public class Note {
 	@Size(max = 10_000)
 	private String body;
 
-	@ArraySchema(arraySchema = @Schema(description = """
-		The participants, sorted by type and then value. A participant that occurs more than once is saved once"""), maxItems = 50)
+	@ArraySchema(arraySchema = @Schema(description = "The participants, sorted by type and then value. A participant that occurs more than once is saved once"),
+		maxItems = 50)
 	@Size(max = 50)
 	private List<@NotNull @Valid Participant> participants;
 
