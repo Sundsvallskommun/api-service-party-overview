@@ -169,7 +169,8 @@ resilience4j:
   dead-letteras direkt ([§3.7]). Källans namn har bara versaler A till Z, siffror och understreck, börjar med en bokstav
   och har högst 64 tecken, som kolumnerna `source` ([§4.3]). En källa kan inte heta `LEGAL_ENTITY` eller `REST`,
   eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]), och samma källa kan inte stå
-  två gånger.
+  två gånger. Listan står i `application.yml`. Sätts den i driftkonfigurationen eller med miljövariabler ersätter den
+  hela listan, och måste då ha alla källor.
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
   `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås
   på. Rollen för `INVOICE_CACHE` sätts som för en ny källa, när dess rad är driftsatt och innan invoice-cache börjar
@@ -212,10 +213,10 @@ resilience4j:
   notifierar då till Slack, som för andra statusändringar.
 - En dead letter-kö som saknas ger också `DOWN`, eftersom det är ett fel i topologin.
 - Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
-- T1 och T3 verifierar att AMQP-användaren får göra en passiv deklaration av sina köer och dead letter-köer. Från
-  RabbitMQ 4.3.1 kräver det en rättighet på kön, så användaren har read på dem ([§3.2]).
-- Hur dead letters hanteras står i README: läs dem och åtgärda orsaken. Flytta sedan tillbaka meddelandena till
-  källkön, t.ex. med RabbitMQ Management ("Move messages") eller en shovel. Meddelanden som inte ska behandlas raderas.
+- T1 och T3 verifierar att AMQP-användaren får göra en passiv deklaration av sina köer och dead letter-köer. Det kräver
+  en rättighet på kön, och från RabbitMQ 4.3.1 räcker read, så användaren har read på dem ([§3.2]).
+- Hur dead letters hanteras står i README: läs dem och åtgärda orsaken. Flytta sedan tillbaka meddelandena till kön,
+  t.ex. med RabbitMQ Management ("Move messages") eller en shovel. Meddelanden som inte ska behandlas raderas.
 
 ## 12.2 Larm för oklassade partsroller
 

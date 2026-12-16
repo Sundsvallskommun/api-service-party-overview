@@ -130,20 +130,22 @@ no list holds `null`, or that a role is at most 64 characters. They only cover t
   - exactly one party, with `partyId`, for a `CONTACT_SETTING` `UPDATE`
   - `partyType` when a party has a `partyId` or a `legalId` that is not blank, except in `CONTACT_SETTING`
 
-|          Source          | `cloudEvents:source` |
-|--------------------------|----------------------|
-| SupportManagement        | `SUPPORT_MANAGEMENT` |
-| party-assets             | `PARTY_ASSETS`       |
-| contract                 | `CONTRACT`           |
-| Casedata                 | `CASE_DATA`          |
-| ContactSettings          | `CONTACT_SETTINGS`   |
-| byggr-integrator (ByggR) | `BYGGR`              |
+|          Source           | `cloudEvents:source` |
+|---------------------------|----------------------|
+| SupportManagement         | `SUPPORT_MANAGEMENT` |
+| party-assets              | `PARTY_ASSETS`       |
+| contract                  | `CONTRACT`           |
+| Casedata                  | `CASE_DATA`          |
+| ContactSettings           | `CONTACT_SETTINGS`   |
+| byggr-integrator (ByggR)  | `BYGGR`              |
+| invoice-cache (Raindance) | `INVOICE_CACHE`      |
 
 The exchange is a topic exchange that every source publishes on, and no service owns it. Producers and consumers are
-many-to-many: a new source is added as a producer, and a new consumer binds its own queue. The exchange,
-party-overview's queue and every AMQP user are declared in the rabbitmq-topology repository, in
-`contracts/crm-object.yaml`. A source's AMQP user can write to the exchange but not configure it, so the source's code
-declares nothing. The broker does not check `cloudEvents:source`, so a source must never send another source's name.
+many-to-many: a new source is added as a producer, and a new consumer binds its own queue. The exchange, its producers
+and party-overview's queue are declared in the rabbitmq-topology repository, in `contracts/crm-object.yaml`, and each
+service's AMQP user comes from `services.yaml` there. A source's AMQP user can write to the exchange but not configure
+it, so the source's code declares nothing. The broker does not check `cloudEvents:source`, so a source must never send
+another source's name.
 
 A message that breaks the contract is dead-lettered. `legalId` is the exception. The source removes hyphens, and a
 leading `16` on an organization number with 12 digits. A number that still breaks the format in the description is not
@@ -195,8 +197,7 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 |                                 Property                                 |                                       Description                                       |
 |--------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker |
-| `integration.queue`                                                      | The queue that every source's messages arrive on                                        |
-| `integration.sources`                                                    | The sources, as in `cloudEvents:source`. See below                                      |
+| `integration.sources.<SOURCE>`                                           | The queue of each source. See below                                                     |
 | `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                  |
 | `spring.datasource.*`                                                    | The database                                                                            |
 | `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                         |
@@ -217,11 +218,11 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                    |
 | `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                    |
 
-`integration.queue` is the queue that every source's messages arrive on, and `integration.sources` lists the sources, as
-in `cloudEvents:source`. A message from a source that is not in the list is dead-lettered. A source name has only upper
-case letters A to Z, digits and underscores, starts with a letter and has at most 64 characters. The service does not
-start if `integration.queue` is missing, if the list is empty or names a source twice, if a name breaks the rule, or if
-a source is named `LEGAL_ENTITY` or `REST`, since those names are used for contact rows.
+`integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
+underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
+source has no queue or breaks the name rule, or if a source is named `LEGAL_ENTITY` or `REST`, since those names are
+used for contact rows. Nor does it start if two sources have the same queue in any letter case. Set it in YAML. Spring
+Boot lower-cases map keys that come from environment variables, so a source set that way stops startup.
 
 The other settings, and the reason for each value, are in [section 12][drift].
 

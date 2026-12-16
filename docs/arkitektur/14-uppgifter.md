@@ -50,7 +50,7 @@ att ta reda på står i [§13.1].
 | 22   | CT1 | contract: tidsstämplar                                | —                        |
 | 23   | CT2 | contract: outbox, relay och publicering               | CT1, T1, F1              |
 | 24   | CT3 | contract: grundladdning                               | CT2                      |
-| 25   | T3  | Ändringskön i driftkonfigurationen                    | F2                       |
+| 25   | T3  | Ändringskön i rabbitmq-topology                       | F2, T1                   |
 | 26   | C14 | Företagsprofilen från ändringskön                     | C3, C5, C7, C11, T3, F2  |
 | 27   | C15 | Skyddskontroll från ändringskön                       | C7, C10, C14, F2         |
 | 28   | C16 | Kontaktpersoner via REST                              | C6, C7, C8, C9, C10, C13 |
@@ -67,8 +67,8 @@ att ta reda på står i [§13.1].
 | 39   | BY3 | ByggR: outbox, relay och publicering                  | BY2, T1, F1              |
 | 40   | BY4 | ByggR: grundladdning och vitlistor                    | BY2, BY3, T5             |
 | 41   | IC1 | invoice-cache: jämförelse, spärr och historik         | —                        |
-| 42   | T7  | invoice-cache som publicerare i rabbitmq-topology     | —                        |
-| 43   | C21 | Fakturor i meddelandeformatet och party-overview      | C5, C11, F1, T7          |
+| 42   | T7  | invoice-cache som publicerare i rabbitmq-topology     | T1                       |
+| 43   | C21 | Fakturor i meddelandeformatet och party-overview      | C5, C11, F1              |
 | 44   | IC2 | invoice-cache: partyId, outbox, relay och publicering | IC1, T7, C21             |
 | 45   | IC3 | invoice-cache: grundladdning                          | IC1, IC2, C11, C21       |
 
@@ -960,10 +960,13 @@ att ta reda på står i [§13.1].
 **Bygg:**
 
 - Kontraktet `contracts/crm-object.yaml` i rabbitmq-topology-repot, med exchangen `api-fabriken.crm-object` av typen
-  `topic`, publicerarna och party-overview som konsument, enligt [§3.2]. Det ger party-overviews quorum-kö med
-  `x-single-active-consumer: true` som argument, dess dead letter-kö, bindningen med `#` och en policy för kön med
-  `dead-letter-exchange`, `dead-letter-routing-key`, `delivery-limit: 5`, `dead-letter-strategy: at-least-once` och
-  `overflow: reject-publish`.
+  `topic`, publicerarna i [§3.2] utom invoice-cache, som T7 lägger till, och party-overview som konsument. Det ger
+  party-overviews quorum-kö med `x-single-active-consumer: true` som argument, dess dead letter-kö, bindningen med `#`
+  och en policy för kön med `dead-letter-exchange`, `dead-letter-routing-key`, `delivery-limit: 5`,
+  `dead-letter-strategy: at-least-once`, `overflow: reject-publish`, `max-length: 1000000` och
+  `max-length-bytes: 2147483648`.
+- `max-length: 1000000` och `max-length-bytes: 2147483648` i rabbitmq-topologys förval för alla köer, `queuePolicy` i
+  `values.yaml` ([beslut 113]).
 - Publicerarna och party-overview i `services.yaml` med sina namespace, och en Argo CD-applikation per kluster som
   driftsätter repot.
 - AMQP-användare: publicerarna får write på exchangen, och party-overview får read på sin kö och sin dead letter-kö.
@@ -972,8 +975,8 @@ att ta reda på står i [§13.1].
 **Acceptans:**
 
 - Kön skapas med `x-queue-type: quorum` och `x-single-active-consumer: true` och har inga andra argument.
-- Kön har sin policy som effektiv policy, och dead letter-kön har den inte. Det syns i
-  `rabbitmqctl list_queues name policy effective_policy_definition` i testmiljön.
+- Kön har sin policy som effektiv policy, med `max-length: 1000000` och `max-length-bytes: 2147483648`, och dead
+  letter-kön har den inte. Det syns i `rabbitmqctl list_queues name policy effective_policy_definition` i testmiljön.
 - En ändrad `delivery-limit` i policyn gäller för den befintliga kön utan att den skapas om. Det provas en gång i
   testmiljön.
 - Dead letter-kön har ingen TTL. Utöver party-overviews AMQP-användare har bara drift och utvecklare åtkomst
@@ -990,10 +993,9 @@ att ta reda på står i [§13.1].
 - `MessageListener` med en direct-container för kön i `integration.queue` ([beslut 68]), registrerad med
   `RabbitListenerConfigurer`, och källan från `cloudEvents:source` ([beslut 17], [§9]).
 - `SourceProperties` enligt [§12]: `integration.queue` är källornas kö, och `integration.sources` blir en lista med
-  källornas namn. `PartyRoleService` slår upp källan i listan.
-- AsyncAPI-dokumentets kanaler beskriver exchangen `api-fabriken.crm-object` och kön
-  `api-fabriken.party-overview.crm-object` ([§3.2]).
-- En strikt `MessageConverter` per endpoint, utan typomvandling och med egna deserialiserare för `OffsetDateTime` och
+  källornas namn. `PartyRoleService` slår upp källan i listan. C1:s regler om källornas köer och om miljövariabler tas
+  bort, med sina tester i `SourcePropertiesTest`.
+- En strikt `MessageConverter` för endpointen, utan typomvandling och med egna deserialiserare för `OffsetDateTime` och
   `UUID` ([§9]).
 - `DeadLetterHealthIndicator` enligt [§12.1].
 - `spring.rabbitmq.listener` (`type: direct`, `direct.missing-queues-fatal: false` och `direct.consumers-per-queue: 1`)
@@ -1031,8 +1033,12 @@ att ta reda på står i [§13.1].
   sak gäller när AMQP-användaren saknas ([§12]).
 - Med `dept44.rabbitmq.enabled=false` finns ingen `DeadLetterHealthIndicator`, och tjänsten startar.
 - Tjänsten startar inte om `integration.queue` saknas, om `integration.sources` är tom eller om samma källa står två
-  gånger. Namnreglerna och de reserverade namnen från C1 gäller listan ([§12]).
+  gånger. Den startar inte heller om en källas namn har annat än versaler A till Z, siffror och understreck, inte börjar
+  med en bokstav eller har mer än 64 tecken, eller om en källa heter `LEGAL_ENTITY` eller `REST` ([§12]).
+- En källa som sätts med en miljövariabel godtas.
 - README beskriver hur dead letters hanteras, och att partsrollerna sätts innan lyssnarna slås på ([§12]).
+- README:s konfigurationsavsnitt beskriver `integration.queue` och listan `integration.sources` med reglerna ovan, och
+  att en lista i driftkonfigurationen eller i miljövariabler ersätter hela listan ([§12]).
 
 ## SM1 — SupportManagement: outbox, relay och publicering
 
@@ -1247,7 +1253,7 @@ att ta reda på står i [§13.1].
 - Alla kontrakt i kommunen publiceras utan aktiviteter.
 - Inga bilagor läses.
 
-## T3 — Ändringskön i driftkonfigurationen
+## T3 — Ändringskön i rabbitmq-topology
 
 **Bygg:**
 
@@ -1287,6 +1293,8 @@ att ta reda på står i [§13.1].
 - När LegalEntity inte svarar, svarar 429 eller 408, eller har öppen circuit breaker, är det ett avbrott: meddelandet
   läggs tillbaka i kön och hamnar efter `delivery-limit` i dead letter-kön. 429 och 408 görs om till ett avbrott, som
   när partyId slås upp. 5xx görs om i lyssnaren och dead-letteras sedan direkt ([§3.7]).
+- Ett meddelande som ligger i omförsök på källornas kö hindrar inte att ett meddelande på ändringskön tillämpas
+  ([§3.7]).
 - Ett meddelande om en person ger inget anrop till LegalEntity (C15 kontrollerar personen).
 - Ett meddelande utan partyId eller partens typ, eller vars id inte är ett UUID, dead-letteras direkt ([§5.5]).
 - En profil med samma `content_hash` som den sparade flyttar bara fram `fetched`, utan loggrad och utan omindexering.
@@ -1881,7 +1889,7 @@ Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger t
 
 ## T7 — invoice-cache som publicerare i rabbitmq-topology
 
-**Bygg:** som T1, enligt [§3.2]:
+**Bygg:** enligt [§3.2]:
 
 - invoice-cache som publicerare i `contracts/crm-object.yaml` och med sitt namespace i `services.yaml`, i
   rabbitmq-topology-repot.
@@ -1890,7 +1898,7 @@ Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger t
 **Acceptans:**
 
 - invoice-caches AMQP-användare kan publicera på exchangen men inte configure den.
-- Ett meddelande som invoice-cache publicerar på exchangen i testmiljön hamnar i
+- Ett meddelande som publiceras på exchangen med invoice-caches AMQP-användare i testmiljön hamnar i
   `api-fabriken.party-overview.crm-object`.
 
 ## C21 — Fakturor i meddelandeformatet och party-overview
@@ -2086,4 +2094,5 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [beslut 111]: 00-beslutslogg.md#beslut-111-fakturanumret-är-fakturans-nyckel-och-r2-går-före-rk
 [beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 [beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
+[beslut 113]: 00-beslutslogg.md#beslut-113-källornas-kö-rymmer-en-grundladdning
 

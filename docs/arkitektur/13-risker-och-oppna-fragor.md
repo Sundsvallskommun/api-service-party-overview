@@ -25,7 +25,7 @@ Del av [arkitekturen för party-overview](README.md).
 | OAuth2-klienter och prenumerationer i WSO2 för Citizen och LegalEntity, med URL och sealed secrets per miljö ([§12], T4).                                                                                                                                                                | Allt som anropar Citizen eller LegalEntity (C3 och de uppgifter som bygger på den)                                                                                |
 | En egen OpenSearch-container per miljö (T2).                                                                                                                                                                                                                                             | Sökningen (C12, C13)                                                                                                                                              |
 | Exchangen och kön i rabbitmq-topology (T1).                                                                                                                                                                                                                                              | Meddelandeflödet (C11)                                                                                                                                            |
-| Ändringskön i driftkonfigurationen (T3).                                                                                                                                                                                                                                                 | Ändringskön (C14, C15)                                                                                                                                            |
+| Ändringskön i rabbitmq-topology (T3).                                                                                                                                                                                                                                                    | Ändringskön (C14, C15)                                                                                                                                            |
 | Partsrollerna är satta via REST innan lyssnarna slås på ([§12]). SM:s roller och Casedatas övriga roller i `SBK_MEX` klassas utifrån produktionens data, tillsammans med verksamheterna. ByggR:s roller på byggr-integrators vitlista klassas tillsammans med bygglovsverksamheten (T5). | Meddelandeflödet (C11). Utan rollerna blir ingen part kund.                                                                                                       |
 | Dataskyddsombudet har svarat om ByggR:s ärendetyper och rollen `ANM` ([§13.1], fråga 8).                                                                                                                                                                                                 | Publiceringen av ByggR i produktion (BY3, BY4)                                                                                                                    |
 | OAuth2-klient och prenumeration i WSO2 för api-service-party i byggr-integrator, med URL och sealed secrets per miljö. Party slår upp en enskild firmas personnummer med tolv siffror (T6).                                                                                              | Uppslaget av partyId i byggr-integrator (BY2)                                                                                                                     |
@@ -132,7 +132,7 @@ Del av [arkitekturen för party-overview](README.md).
   ([beslut 68]).
 
   **Hantering:** `DeadLetterHealthIndicator` är `DOWN` med köns namn, och Spring Boot Admin larmar ([§12.1]). Kön
-  driftsätts med rabbitmq-topology före party-overviews lyssnare ([§12]).
+  driftsätts med rabbitmq-topology innan party-overview driftsätts ([§3.2]).
 
 - En publicerare kan sätta en annan källas namn i `cloudEvents:source`, av misstag eller med avsikt. Alla publicerare
   har write på samma exchange, och brokern kontrollerar inte headern ([beslut 17]). Meddelandet tillämpas då som den
@@ -142,7 +142,9 @@ Del av [arkitekturen för party-overview](README.md).
   ändring där granskas i rabbitmq-topology-repot ([§3.2]).
 
 - Alla källors meddelanden kommer på samma kö, med single-active-consumer. Ett meddelande som görs om stoppar alla
-  källor i upp till cirka 8 minuter, och en grundladdning från en källa köar framför de andra källornas ändringar
+  källor, i cirka 8 minuter vid 5xx. Vid ett avbrott läggs meddelandet tillbaka i kön tills `delivery-limit` är nådd, så
+  kön kan stå still i cirka 50 minuter per meddelande ([§3.7]). Under ett avbrott hos Citizen, LegalEntity eller
+  databasen står alla källor still. En grundladdning från en källa köar framför de andra källornas ändringar
   ([beslut 112]).
 
   **Hantering:** Fel som inte blir bättre av ett nytt försök görs inte om ([§3.7]). En grundladdning planeras till en

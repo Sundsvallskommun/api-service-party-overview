@@ -94,7 +94,7 @@ se.sundsvall.partyoverview
   `MessageConverter`-böna. Ändringskön har ett annat format och en egen klass, `RegistryChangeListener`, med en egen
   container ([§5.5]). Den finns bara när `integration.registry-changes.queue` har ett värde, så att tjänsten startar
   innan kön finns.
-- **Läsningen av kroppen:** varje endpoint i `MessageListener` är en `MethodRabbitListenerEndpoint` med en egen
+- **Läsningen av kroppen:** endpointen i `MessageListener` är en `MethodRabbitListenerEndpoint` med en egen
   `MessageConverter`, satt med `setMessageConverter`. En `SimpleRabbitListenerEndpoint` använder inte sin konverterare.
   Konverteraren bygger på tjänstens `JsonMapper` med `rebuild()`, så att datum och null hanteras som i REST-API:t, men
   stänger av typomvandlingen, så att ett värde av fel typ dead-letteras ([§3.7]). Jackson 3 läser ett tal eller en

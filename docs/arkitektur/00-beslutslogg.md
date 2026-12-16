@@ -921,8 +921,9 @@ funktionärernas.
 
 ## Beslut 66: Köernas inställningar sätts med policyer
 
-Dead-lettering, `delivery-limit`, `dead-letter-strategy` och `overflow` sätts med en policy per kö i
-rabbitmq-topology-repot ([beslut 112]). Bara kötypen och `x-single-active-consumer` är kö-argument ([§3.2]).
+Dead-lettering, `delivery-limit`, `dead-letter-strategy`, `overflow`, `max-length` och `max-length-bytes` sätts med en
+policy per kö i rabbitmq-topology-repot ([beslut 112]). Bara kötypen och `x-single-active-consumer` är kö-argument
+([§3.2]).
 
 **Valdes bort:** Att sätta alla inställningar som kö-argument när kön skapas.
 
@@ -1198,7 +1199,7 @@ routing key ([§3.1]). Publiceraren skickar ändå routing key enligt [§3.1].
 - Att också kontrollera att routing key stämmer med kroppen.
 - Att läsa den ursprungliga routing key ur headern `x-death`.
 
-**Skäl:** Ett meddelande i en dead letter-kö flyttas tillbaka till källkön med RabbitMQ Management eller en shovel
+**Skäl:** Ett meddelande i en dead letter-kö flyttas tillbaka till kön med RabbitMQ Management eller en shovel
 ([§12.1]). Det publiceras då på default exchange med könamnet som routing key, och en kontroll av routing key skulle
 dead-lettera det igen. `cloudEvents:type` följer med meddelandet och kontrollerar publiceraren lika bra, så `x-death`
 vore en kontroll till av samma sak.
@@ -1887,18 +1888,35 @@ PDF:erna för de flyttade fakturorna inte gå att hämta.
 
 ## Beslut 112: En gemensam exchange för alla källor
 
-Alla källor publicerar på samma exchange, `api-fabriken.crm-object`. Exchangen är meddelandekontraktet ([§3.1]) och ägs
-inte av någon tjänst. Publicerare och konsumenter är många-till-många: varje publicerare av kontraktet publicerar på
-exchangen, och varje tjänst som lyssnar binder en egen kö till den. party-overview har en kö,
-`api-fabriken.party-overview.crm-object`. Topologin deklareras i rabbitmq-topology-repot, inte i tjänsternas egen
-driftkonfiguration ([§3.2]).
+Alla källor publicerar på samma exchange, `api-fabriken.crm-object`. Exchangen bär meddelandekontraktet i [§3.1], som
+party-overview äger ([beslut 76]), men exchangen själv ägs inte av någon tjänst. Publicerare och konsumenter är
+många-till-många: varje publicerare av kontraktet publicerar på exchangen, och varje tjänst som lyssnar binder en egen
+kö till den. party-overview har en kö, `api-fabriken.party-overview.crm-object`. Topologin deklareras i
+rabbitmq-topology-repot, inte i tjänsternas egen driftkonfiguration ([§3.2]).
 
 **Valdes bort:** En exchange per publicerare och en kö per källa, deklarerade i varje tjänsts driftkonfiguration.
 
-**Skäl:** En exchange är ett kontrakt mellan alla som publicerar och alla som lyssnar, så ingen enskild tjänst äger den.
-En ny publicerare blir en rad i kontraktet, och en ny konsument en egen kö på samma exchange. party-overview behöver
-ingen ny kö för en ny källa, bara källans namn i `integration.sources`. Priset är att alla källor står still när ett
-meddelande görs om, och att en grundladdning köar framför de andra källornas ändringar ([§13.3]).
+**Skäl:** Exchangen delas av alla som publicerar och alla som lyssnar, så ingen enskild tjänst äger den. En ny
+publicerare blir en rad i kontraktet, och en ny konsument en egen kö på samma exchange. party-overview behöver ingen ny
+kö för en ny källa, bara källans namn i `integration.sources`. Priset är att alla källor står still när ett meddelande
+görs om, och att en grundladdning köar framför de andra källornas ändringar ([§13.3]).
+
+## Beslut 113: Källornas kö rymmer en grundladdning
+
+rabbitmq-topologys förval för alla köers policy (`queuePolicy` i `values.yaml`) är `max-length: 1000000` och
+`max-length-bytes: 2147483648` (2 GiB), och party-overviews kö får gränserna därifrån ([§3.2]).
+
+**Valdes bort:**
+
+- Förvalet 100 000 meddelanden och 256 MiB.
+- Gränser per konsument i rabbitmq-topology, så att bara källornas kö får de högre gränserna.
+
+**Skäl:** Alla källors grundladdningar går genom samma kö. SupportManagements är cirka 800 000 meddelanden och
+fakturornas cirka 250 000 ([§13.3]). Med 100 000 blir kön full, och sedan får varje publicering från alla källor en
+nack. De andra källornas ändringar blir då liggande i deras outboxar tills grundladdningen är tillämpad. 2 GiB ger cirka
+2 KB per meddelande vid gränsen. Gränser per konsument skulle kräva en ny nyckel i chartet för en enda kö. Priset är att
+varje kö, också dead letter-köerna, kan ta upp 2 GiB på brokerns disk. Blir det ett problem läggs gränser per konsument
+till då.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
@@ -1997,4 +2015,5 @@ meddelande görs om, och att en grundladdning köar framför de andra källornas
 [beslut 109]: #beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 [beslut 104]: #beslut-104-invoice-cache-publicerar-raindances-kundfakturor
 [beslut 112]: #beslut-112-en-gemensam-exchange-för-alla-källor
+[beslut 76]: #beslut-76-meddelandeformatet-definieras-i-ett-asyncapi-dokument
 

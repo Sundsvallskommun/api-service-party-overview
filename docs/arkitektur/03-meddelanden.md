@@ -161,11 +161,11 @@ finns i schemat. De regler som de genererade klasserna saknar, som att kommunkod
 
 ## 3.2 Topologi
 
-Alla källor publicerar på samma exchange, `api-fabriken.crm-object`, av typen `topic` ([beslut 112]). Exchangen är
-meddelandekontraktet: den bär bara meddelanden enligt [§3.1] och ägs inte av någon tjänst. Publicerare och konsumenter
-är många-till-många. Varje publicerare av kontraktet publicerar på exchangen, och varje tjänst som lyssnar binder en
-egen kö till den. party-overviews kö är `api-fabriken.party-overview.crm-object` ([beslut 1]), och den tar emot alla
-källors meddelanden.
+Alla källor publicerar på samma exchange, `api-fabriken.crm-object`, av typen `topic` ([beslut 112]). Exchangen bär bara
+meddelanden enligt kontraktet i [§3.1], som party-overview äger ([beslut 76]). Exchangen själv ägs inte av någon tjänst.
+Publicerare och konsumenter är många-till-många. Varje publicerare av kontraktet publicerar på exchangen, och varje
+tjänst som lyssnar binder en egen kö till den. party-overviews kö är `api-fabriken.party-overview.crm-object`
+([beslut 1]), och den tar emot alla källors meddelanden.
 
 |        Publicerare        |   Källa (`source`)   |
 |---------------------------|----------------------|
@@ -196,8 +196,8 @@ Resten sätts med en policy för kön:
 - `delivery-limit: 5`
 - `dead-letter-strategy: at-least-once` och `overflow: reject-publish`. Utan dem är dead-letteringen i en quorum-kö
   at-most-once, och ett meddelande kan försvinna på vägen till dead letter-kön.
-- `max-length: 100000` och `max-length-bytes: 268435456` (256 MiB). En full kö tar inte emot fler meddelanden, och
-  publiceraren får en nack.
+- `max-length: 1000000` och `max-length-bytes: 2147483648` (2 GiB), så att en grundladdning ryms ([beslut 113]). En full
+  kö tar inte emot fler meddelanden, och publiceraren får en nack. Gränserna är rabbitmq-topologys förval för alla köer.
 
 Policyns mönster matchar bara köns eget namn, `^api-fabriken\.party-overview\.crm-object$`, så att dead letter-kön inte
 får den. En kö har bara en policy åt gången, den med högst prioritet. Därför står alla värden i samma policy, och den
@@ -211,8 +211,8 @@ Dead letter-kön har ingen TTL. Den kan innehålla personuppgifter, t.ex. ett le
 drift och utvecklare åtkomst, utöver party-overviews AMQP-användare. Det larmas när den inte är tom ([§12.1]).
 
 rabbitmq-topology skapar en AMQP-användare per tjänst, med lösenordet i en secret i tjänstens namespace. Varje
-publicerare får write på exchangen. party-overview får read på sin kö och sin dead letter-kö, eftersom en passiv
-deklaration från RabbitMQ 4.3.1 kräver en rättighet på kön ([§12.1]). Ingen får configure, och party-overview deklarerar
+publicerare får write på exchangen. party-overview får read på sin kö, för att konsumera den, och på sin dead letter-kö,
+eftersom en passiv deklaration kräver en rättighet på kön ([§12.1]). Ingen får configure, och party-overview deklarerar
 ingen topologi själv.
 
 Ändringskön för företag och personer ([§5.5]) deklareras också i rabbitmq-topology, med en egen policy men utan
@@ -524,4 +524,5 @@ konsument i en egen virtuell tråd ([§9], [§12]), så ändringskön står inte
 [beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
 [beslut 112]: 00-beslutslogg.md#beslut-112-en-gemensam-exchange-för-alla-källor
 [§3.1]: #31-krav-på-det-gemensamma-formatet
+[beslut 113]: 00-beslutslogg.md#beslut-113-källornas-kö-rymmer-en-grundladdning
 
