@@ -1,0 +1,42 @@
+{
+	"content": [
+		{
+			"occurred": "2026-11-02T17:00:00+09:00",
+			"performedBy": {
+				"type": "AD_ACCOUNT",
+				"value": "ann02doe"
+			},
+			"type": "UPDATED"
+		},
+		{
+			"occurred": "2026-11-01T19:00:00+09:00",
+			"performedBy": {
+				"type": "CUSTOM",
+				"value": "the-chat-bot"
+			},
+			"type": "UPDATED"
+		},
+		{
+			"occurred": "2026-11-01T18:00:00+09:00",
+			"performedBy": {
+				"type": "AD_ACCOUNT",
+				"value": "joe01doe"
+			},
+			"type": "UPDATED"
+		},
+		{
+			"occurred": "2026-11-01T17:00:00+09:00",
+			"performedBy": {
+				"type": "AD_ACCOUNT",
+				"value": "joe01doe"
+			},
+			"type": "CREATED"
+		}
+	],
+	"page": {
+		"number": 0,
+		"size": 20,
+		"totalElements": 4,
+		"totalPages": 1
+	}
+}

@@ -1,0 +1,33 @@
+{
+	"request": {
+		"method": "GET",
+		"urlPath": "/citizen/2281/9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e70",
+		"queryParameters": {
+			"ShowClassified": {
+				"equalTo": "true"
+			}
+		}
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "application/json"
+		},
+		"status": 200,
+		"jsonBody": {
+			"personId": "9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e70",
+			"givenname": "Sven",
+			"lastname": "Svensson",
+			"classified": "J",
+			"protectedNR": "N",
+			"addresses": [
+				{
+					"addressType": "POPULATION_REGISTRATION_ADDRESS",
+					"address": "Storgatan 1",
+					"postalCode": "85230",
+					"city": "SUNDSVALL"
+				}
+			]
+		}
+	},
+	"name": "citizen"
+}

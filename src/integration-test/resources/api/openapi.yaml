@@ -21,6 +21,8 @@ tags:
 - name: Customers
   description: "The municipality's customers, with their own details and nothing from\
     \ their engagements"
+- name: Notes
+  description: "Notes on customers, with their participants and history"
 paths:
   /{municipalityId}/party-roles/{source}:
     get:
@@ -137,6 +139,182 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/{partyId}/notes:
+    get:
+      tags:
+      - Notes
+      summary: Get a customer's notes
+      description: "Returns the customer's notes. Without a namespace filter the notes\
+        \ in all namespaces are returned, and with it the notes without a namespace\
+        \ too. Sorted by created,desc by default, and only created and modified can\
+        \ be sorted by. At most 100 per page."
+      operationId: getNotes
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: namespace
+        in: query
+        description: "Only the notes in these namespaces, and those without a namespace.\
+          \ At most 10 values."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          maxItems: 10
+          minItems: 0
+        example: CONTACTCENTER
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "created,DESC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedModelNote"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    post:
+      tags:
+      - Notes
+      summary: Create a note
+      description: "Creates a note on the customer, and the customer when party-overview\
+        \ does not know it yet. The party type, name, address and protection of a\
+        \ new customer are taken from Citizen, or from LegalEntity when Citizen does\
+        \ not know the partyId. Without a namespace the note is global. createdBy\
+        \ is the value in X-Sent-By."
+      operationId: createNote
+      parameters:
+      - name: X-Sent-By
+        in: header
+        description: "The caller, saved as createdBy"
+        required: true
+        schema:
+          type: string
+        example: joe01doe; type=adAccount
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Note"
+        required: true
+      responses:
+        "201":
+          description: Created
+          headers:
+            ETag:
+              description: The note's version as a strong ETag
+              style: simple
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "502":
+          description: "Citizen or LegalEntity refused the call that decides the party\
+            \ type, such as for a missing permission"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: "Citizen or LegalEntity did not answer, so the party type could\
+            \ not be decided"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /{municipalityId}/customers/lookup:
     post:
       tags:
@@ -191,6 +369,258 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "503":
           description: Citizen or LegalEntity did not answer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/{partyId}/notes/{noteId}:
+    get:
+      tags:
+      - Notes
+      summary: Get a note
+      description: "Returns the note, with its version as ETag. A note of another\
+        \ customer gives 404."
+      operationId: getNote
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: noteId
+        in: path
+        description: The note's id
+        required: true
+        schema:
+          type: string
+        example: 3c1d6a0e-5b8f-4f0a-9d2e-6f7a8b9c0d1e
+      responses:
+        "200":
+          description: Successful operation
+          headers:
+            ETag:
+              description: The note's version as a strong ETag
+              style: simple
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    delete:
+      tags:
+      - Notes
+      summary: Delete a note
+      description: "Deletes the note with its participants, attachments and history.\
+        \ A customer that has nothing else left is deleted too (no engagements, notes,\
+        \ contact persons from REST or CUSTOMER data). If-Match must have the note's\
+        \ ETag."
+      operationId: deleteNote
+      parameters:
+      - name: X-Sent-By
+        in: header
+        description: "The caller, saved in the technical log"
+        required: true
+        schema:
+          type: string
+        example: joe01doe; type=adAccount
+      - name: If-Match
+        in: header
+        description: "The note's ETag from the latest read. Several ETags can be given,\
+          \ and a weak ETag is compared as a strong one"
+        required: false
+        schema:
+          type: string
+        example: "3"
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: noteId
+        in: path
+        description: The note's id
+        required: true
+        schema:
+          type: string
+        example: 3c1d6a0e-5b8f-4f0a-9d2e-6f7a8b9c0d1e
+      responses:
+        "204":
+          description: Successful operation
+        "412":
+          description: "The note has been changed since it was read, or If-Match has\
+            \ no ETag"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "428":
+          description: "If-Match is missing, or is *"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    patch:
+      tags:
+      - Notes
+      summary: Change a note
+      description: "Changes subject, body or participants with a JSON Merge Patch\
+        \ (RFC 7396). A missing member is left as it is, and null clears it. body\
+        \ cannot be cleared, and participants is replaced as a whole list. Other members,\
+        \ such as namespace, are ignored. The patched note is validated as a new note.\
+        \ modifiedBy is the value in X-Sent-By. If-Match must have the note's ETag,\
+        \ and the response has the new one."
+      operationId: updateNote
+      parameters:
+      - name: X-Sent-By
+        in: header
+        description: "The caller, saved as modifiedBy"
+        required: true
+        schema:
+          type: string
+        example: joe01doe; type=adAccount
+      - name: If-Match
+        in: header
+        description: "The note's ETag from the latest read. Several ETags can be given,\
+          \ and a weak ETag is compared as a strong one"
+        required: false
+        schema:
+          type: string
+        example: "3"
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: noteId
+        in: path
+        description: The note's id
+        required: true
+        schema:
+          type: string
+        example: 3c1d6a0e-5b8f-4f0a-9d2e-6f7a8b9c0d1e
+      requestBody:
+        description: The members to change
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/NotePatch"
+        required: true
+      responses:
+        "200":
+          description: Successful operation
+          headers:
+            ETag:
+              description: The note's new version as a strong ETag
+              style: simple
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "412":
+          description: "The note has been changed since it was read, or If-Match has\
+            \ no ETag"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "415":
+          description: The body is not application/merge-patch+json
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "428":
+          description: "If-Match is missing, or is *"
           content:
             application/problem+json:
               schema:
@@ -388,6 +818,90 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/{partyId}/notes/{noteId}/history:
+    get:
+      tags:
+      - Notes
+      summary: Get a note's history
+      description: "Returns the note's history, sorted by occurred,desc by default.\
+        \ Only occurred can be sorted by."
+      operationId: getHistory
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: noteId
+        in: path
+        description: The note's id
+        required: true
+        schema:
+          type: string
+        example: 3c1d6a0e-5b8f-4f0a-9d2e-6f7a8b9c0d1e
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "occurred,DESC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedModelHistoryEntry"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /{municipalityId}/customers/{partyId}/engagements:
     get:
       tags:
@@ -558,7 +1072,7 @@ paths:
       summary: Get an engagement's history
       description: "Returns the engagement's history, sorted by occurred,desc by default.\
         \ Only occurred can be sorted by."
-      operationId: getHistory
+      operationId: getHistory_1
       parameters:
       - name: municipalityId
         in: path
@@ -698,9 +1212,9 @@ components:
         type:
           type: string
           format: uri
-        detail:
-          type: string
         title:
+          type: string
+        detail:
           type: string
         status:
           type: integer
@@ -732,6 +1246,102 @@ components:
           type: string
         message:
           type: string
+    Note:
+      type: object
+      description: A note on a customer
+      properties:
+        id:
+          type: string
+          description: The note's id
+          examples:
+          - 3c1d6a0e-5b8f-4f0a-9d2e-6f7a8b9c0d1e
+          readOnly: true
+        namespace:
+          type: string
+          description: The namespace of the note. Missing for a global note. Cannot
+            be changed
+          examples:
+          - CONTACTCENTER
+        subject:
+          type: string
+          description: The subject
+          examples:
+          - Samtal om bygglov
+          maxLength: 255
+          minLength: 0
+        body:
+          type: string
+          description: The text
+          examples:
+          - Kunden ringde och frågade om sin ansökan.
+          maxLength: 10000
+          minLength: 0
+        participants:
+          type: array
+          description: "The participants, sorted by type and then value. A participant\
+            \ that occurs more than once is saved once"
+          items:
+            $ref: "#/components/schemas/Participant"
+          maxItems: 50
+          minItems: 0
+        version:
+          type: integer
+          format: int64
+          description: "The note's version, which is also its ETag"
+          examples:
+          - 3
+          readOnly: true
+        created:
+          type: string
+          format: date-time
+          description: When the note was created
+          examples:
+          - 2026-11-02T10:15:30+01:00
+          readOnly: true
+        createdBy:
+          type: string
+          description: "Who created the note, the value in X-Sent-By"
+          examples:
+          - joe01doe
+          readOnly: true
+        modified:
+          type: string
+          format: date-time
+          description: When the note was last changed
+          examples:
+          - 2026-11-03T08:00:00+01:00
+          readOnly: true
+        modifiedBy:
+          type: string
+          description: "Who last changed the note, the value in X-Sent-By"
+          examples:
+          - joe01doe
+          readOnly: true
+      required:
+      - body
+    Participant:
+      type: object
+      description: "A participant in a note, given by a type and a value like the\
+        \ caller in X-Sent-By. No name is stored"
+      properties:
+        type:
+          type: string
+          description: "The type of identifier, with exactly this case"
+          enum:
+          - adAccount
+          - partyId
+          - custom
+          examples:
+          - adAccount
+        value:
+          type: string
+          description: "The identifier. It is trimmed, and must then have 1-255 characters.\
+            \ A partyId must be a UUID, and is returned in lower case"
+          examples:
+          - joe01doe
+      required:
+      - type
+      - value
     CustomerLookup:
       type: object
       description: "The number to look a customer up with. It is mapped to a partyId\
@@ -1112,6 +1722,33 @@ components:
           description: The name of the code
           examples:
           - Verksamheter som utövas av huvudkontor
+    NotePatch:
+      type: object
+      description: "A JSON Merge Patch of a note (RFC 7396). A member that is missing\
+        \ is left as it is. Other members, such as namespace, are ignored"
+      properties:
+        subject:
+          type:
+          - string
+          - "null"
+          description: The subject. null clears it
+          examples:
+          - Samtal om bygglov
+          maxLength: 255
+        body:
+          type: string
+          description: "The text. It cannot be cleared, so null or an empty text gives\
+            \ 400"
+          examples:
+          - Kunden ringde och frågade om sin ansökan.
+          maxLength: 10000
+        participants:
+          type: array
+          description: "The participants, which replace all of the note's. An empty\
+            \ list, or null, removes them all"
+          items:
+            $ref: "#/components/schemas/Participant"
+          maxItems: 50
     SourcePartyRoles:
       type: object
       description: The party roles of a source
@@ -1226,6 +1863,67 @@ components:
           description: "The workplace's SNI codes, in LegalEntity's order"
           items:
             $ref: "#/components/schemas/SniCode"
+    PagedModelNote:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/Note"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
+    HistoryEntry:
+      type: object
+      description: An activity in the history
+      properties:
+        type:
+          type: string
+          description: The type of activity
+          examples:
+          - STATUS_CHANGED
+        description:
+          type: string
+          description: The description of the activity
+          examples:
+          - Ärendet har avslutats
+        performedBy:
+          $ref: "#/components/schemas/PerformedBy"
+          description: Who performed the activity
+        occurred:
+          type: string
+          format: date-time
+          description: When the activity occurred
+          examples:
+          - 2026-11-03T08:00:00+01:00
+    PagedModelHistoryEntry:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryEntry"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
+    PerformedBy:
+      type: object
+      description: "Who performed an activity, as the source gave it"
+      properties:
+        type:
+          type: string
+          description: The type of identifier
+          examples:
+          - AD_ACCOUNT
+        value:
+          type: string
+          description: The identifier
+          examples:
+          - joe01doe
     Engagement:
       type: object
       description: "An object in a source, an errand, an asset or a contract, seen\
@@ -1363,53 +2061,4 @@ components:
       required:
       - content
       - page
-    HistoryEntry:
-      type: object
-      description: An activity in the history
-      properties:
-        type:
-          type: string
-          description: The type of activity
-          examples:
-          - STATUS_CHANGED
-        description:
-          type: string
-          description: The description of the activity
-          examples:
-          - Ärendet har avslutats
-        performedBy:
-          $ref: "#/components/schemas/PerformedBy"
-          description: Who performed the activity
-        occurred:
-          type: string
-          format: date-time
-          description: When the activity occurred
-          examples:
-          - 2026-11-03T08:00:00+01:00
-    PagedModelHistoryEntry:
-      type: object
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/HistoryEntry"
-        page:
-          $ref: "#/components/schemas/PageMetadata"
-      required:
-      - content
-      - page
-    PerformedBy:
-      type: object
-      description: "Who performed an activity, as the source gave it"
-      properties:
-        type:
-          type: string
-          description: The type of identifier
-          examples:
-          - AD_ACCOUNT
-        value:
-          type: string
-          description: The identifier
-          examples:
-          - joe01doe
   securitySchemes: {}

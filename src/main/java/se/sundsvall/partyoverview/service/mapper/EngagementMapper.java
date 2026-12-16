@@ -2,9 +2,6 @@ package se.sundsvall.partyoverview.service.mapper;
 
 import java.util.List;
 import se.sundsvall.partyoverview.api.model.Engagement;
-import se.sundsvall.partyoverview.api.model.HistoryEntry;
-import se.sundsvall.partyoverview.api.model.PerformedBy;
-import se.sundsvall.partyoverview.integration.db.model.AbstractHistoryEntity;
 import se.sundsvall.partyoverview.integration.db.model.EngagementEntity;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.service.model.Contacts;
@@ -39,21 +36,5 @@ public final class EngagementMapper {
 			.withProtectionLevel(protectionLevel.name())
 			.withContactChannels(contacts.contactChannels())
 			.withContactPersons(contacts.contactPersons());
-	}
-
-	/**
-	 * @param  entry an activity in a history
-	 * @return       the activity
-	 */
-	public static HistoryEntry toHistoryEntry(final AbstractHistoryEntity<?> entry) {
-		return HistoryEntry.create()
-			.withType(entry.getType())
-			.withDescription(entry.getDescription())
-			.withPerformedBy(entry.getPerformedByType() == null && entry.getPerformedBy() == null
-				? null
-				: PerformedBy.create()
-					.withType(entry.getPerformedByType())
-					.withValue(entry.getPerformedBy()))
-			.withOccurred(entry.getOccurred());
 	}
 }

@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.stubbing.Answer;
@@ -18,7 +20,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.sundsvall.dept44.requestid.RequestId;
 import se.sundsvall.partyoverview.Application;
 import se.sundsvall.partyoverview.integration.citizen.CitizenIntegration;
@@ -28,7 +32,10 @@ import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration
 import se.sundsvall.partyoverview.integration.legalentity.model.LegalEntity;
 import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
 
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -46,6 +53,9 @@ import static se.sundsvall.partyoverview.service.message.MessageTestData.TEST_PA
 abstract class AbstractMessageFlowTest {
 
 	static final String REQUEST_ID = "the-request-id";
+	/** The process list's text of a statement that waits for a customer's lock, as a LIKE pattern */
+	static final String WAITS_FOR_A_CUSTOMER = "%from customer %for update%";
+	static final String LOCK_CUSTOMER = "select id from customer where id = ? for update";
 
 	@MockitoBean
 	CitizenIntegration citizenIntegration;
@@ -58,6 +68,9 @@ abstract class AbstractMessageFlowTest {
 
 	@Autowired
 	JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	PlatformTransactionManager transactionManager;
 
 	/** Citizen's level per person. A person that is missing has no record. */
 	final Map<String, ProtectionLevel> citizenLevels = new HashMap<>();
@@ -244,6 +257,25 @@ abstract class AbstractMessageFlowTest {
 		return rows.isEmpty() ? null : rows.getFirst();
 	}
 
+	Map<String, Object> profile(final String partyId) {
+		final var rows = jdbcTemplate.queryForList("select p.* from enterprise_profile p join customer c on c.id = p.customer_id where c.municipality_id = ? and c.party_id = ?",
+			MUNICIPALITY_ID, partyId);
+		return rows.isEmpty() ? null : rows.getFirst();
+	}
+
+	/**
+	 * @return the officers' rows by name, with an empty string for a missing value
+	 */
+	List<Map<String, Object>> officerRows(final String partyId) {
+		return jdbcTemplate.queryForList("""
+			select c.name, c.role, coalesce(c.party_id, '') party_id, coalesce(c.registry_party_id, '') registry_party_id,
+			coalesce(c.fallback_protection, '') fallback_protection
+			from contact c join customer cu on cu.id = c.customer_id
+			where cu.municipality_id = ? and cu.party_id = ? and c.source = 'LEGAL_ENTITY' and c.engagement_id is null and c.contact_type = 'CONTACT_PERSON'
+			order by c.name
+			""", MUNICIPALITY_ID, partyId);
+	}
+
 	Map<String, Object> sourceObject(final String source, final String objectId) {
 		final var rows = jdbcTemplate.queryForList("select * from source_object where municipality_id = ? and source = ? and object_id = ?", MUNICIPALITY_ID, source,
 			objectId);
@@ -292,5 +324,34 @@ abstract class AbstractMessageFlowTest {
 					.isZero();
 			}
 		}
+	}
+
+	/**
+	 * Locks a row in a transaction of its own, and keeps the lock until it is released.
+	 *
+	 * @param  lockSql      the statement that locks the row by its id
+	 * @param  beforeCommit run in the transaction when the lock is released
+	 * @return              the transaction, which completes when it is committed
+	 */
+	CompletableFuture<Void> holdLock(final String lockSql, final String id, final CountDownLatch release, final Runnable beforeCommit) throws InterruptedException {
+		final var locked = new CountDownLatch(1);
+		final var holder = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+			jdbcTemplate.queryForList(lockSql, id);
+			locked.countDown();
+			try {
+				assertThat(release.await(30, SECONDS)).isTrue();
+			} catch (final InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new IllegalStateException(e);
+			}
+			beforeCommit.run();
+		}));
+		assertThat(locked.await(30, SECONDS)).isTrue();
+		return holder;
+	}
+
+	void awaitWaiting(final String statement, final int count) {
+		await().atMost(30, SECONDS).pollInterval(20, MILLISECONDS).until(() -> jdbcTemplate.queryForObject(
+			"select count(*) from information_schema.processlist where id <> connection_id() and info like ?", Integer.class, statement) >= count);
 	}
 }

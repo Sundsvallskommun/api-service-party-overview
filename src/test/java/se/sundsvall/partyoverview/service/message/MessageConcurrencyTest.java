@@ -15,15 +15,11 @@ import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
 
-import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
@@ -49,12 +45,7 @@ import static se.sundsvall.partyoverview.service.message.MessageTestData.update;
 @ExtendWith(OutputCaptureExtension.class)
 class MessageConcurrencyTest extends AbstractMessageFlowTest {
 
-	private static final String WAITS_FOR_A_CUSTOMER = "%from customer %for update%";
 	private static final String WAITS_FOR_A_CONTACT_ROW = "%delete%from contact%";
-	private static final String LOCK_CUSTOMER = "select id from customer where id = ? for update";
-
-	@Autowired
-	private PlatformTransactionManager transactionManager;
 
 	@Autowired
 	private CustomerRepository customerRepository;
@@ -268,34 +259,5 @@ class MessageConcurrencyTest extends AbstractMessageFlowTest {
 		assertThat(sourceObject(SOURCE, P1)).containsEntry("version", 2L).containsEntry("deleted", true);
 		assertThat(sourceObject(OTHER_SOURCE, P1)).containsEntry("version", 1L).containsEntry("deleted", true);
 		assertThat(outcomes(P1, messageId)).containsExactly("CUSTOMER_DELETED");
-	}
-
-	/**
-	 * Locks a row in a transaction of its own, and keeps the lock until it is released.
-	 *
-	 * @param  lockSql      the statement that locks the row by its id
-	 * @param  beforeCommit run in the transaction when the lock is released
-	 * @return              the transaction, which completes when it is committed
-	 */
-	private CompletableFuture<Void> holdLock(final String lockSql, final String id, final CountDownLatch release, final Runnable beforeCommit) throws InterruptedException {
-		final var locked = new CountDownLatch(1);
-		final var holder = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
-			jdbcTemplate.queryForList(lockSql, id);
-			locked.countDown();
-			try {
-				assertThat(release.await(30, SECONDS)).isTrue();
-			} catch (final InterruptedException e) {
-				Thread.currentThread().interrupt();
-				throw new IllegalStateException(e);
-			}
-			beforeCommit.run();
-		}));
-		assertThat(locked.await(30, SECONDS)).isTrue();
-		return holder;
-	}
-
-	private void awaitWaiting(final String statement, final int count) {
-		await().atMost(30, SECONDS).pollInterval(20, MILLISECONDS).until(() -> jdbcTemplate.queryForObject(
-			"select count(*) from information_schema.processlist where id <> connection_id() and info like ?", Integer.class, statement) >= count);
 	}
 }

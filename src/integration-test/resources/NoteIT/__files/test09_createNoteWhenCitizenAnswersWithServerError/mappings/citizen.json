@@ -1,0 +1,22 @@
+{
+	"request": {
+		"method": "GET",
+		"urlPath": "/citizen/2281/9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e72",
+		"queryParameters": {
+			"ShowClassified": {
+				"equalTo": "true"
+			}
+		}
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "application/json"
+		},
+		"status": 503,
+		"jsonBody": {
+			"title": "Service Unavailable",
+			"status": 503
+		}
+	},
+	"name": "citizen"
+}

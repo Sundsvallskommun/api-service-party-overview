@@ -3,6 +3,7 @@ package se.sundsvall.partyoverview.service.util;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CodingErrorAction;
+import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.commons.lang3.StringUtils.stripToNull;
@@ -57,5 +58,19 @@ public final class ColumnValueUtil {
 		// The encoder stops before a character that does not fit whole
 		encoder.encode(characters, bytes, true);
 		return trimmed.substring(0, characters.position());
+	}
+
+	/**
+	 * @param  address the address
+	 * @return         a copy of the address, with each field fitted to its column as {@link #fit} does
+	 */
+	public static AddressEmbeddable fitAddress(final AddressEmbeddable address) {
+		return AddressEmbeddable.create()
+			.withAddressType(address.getAddressType())
+			.withCareOf(fit(address.getCareOf(), 255))
+			.withStreet(fit(address.getStreet(), 255))
+			.withPostalCode(fit(address.getPostalCode(), 16))
+			.withCity(fit(address.getCity(), 255))
+			.withCountry(fit(address.getCountry(), 255));
 	}
 }

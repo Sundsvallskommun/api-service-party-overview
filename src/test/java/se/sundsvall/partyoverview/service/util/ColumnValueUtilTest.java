@@ -1,6 +1,8 @@
 package se.sundsvall.partyoverview.service.util;
 
 import org.junit.jupiter.api.Test;
+import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
+import se.sundsvall.partyoverview.integration.db.model.AddressType;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,5 +35,26 @@ class ColumnValueUtilTest {
 		assertThat(ColumnValueUtil.fitBytes("åäö", 5)).isEqualTo("åä");
 		assertThat(ColumnValueUtil.fitBytes("a" + SMILE, 4)).isEqualTo("a");
 		assertThat(ColumnValueUtil.fitBytes("a".repeat(70_000), 65_535).getBytes(UTF_8)).hasSize(65_535);
+	}
+
+	@Test
+	void fitAddressFitsEachField() {
+		final var address = AddressEmbeddable.create()
+			.withAddressType(AddressType.POSTAL_ADDRESS)
+			.withCareOf(" c/o " + "c".repeat(300))
+			.withStreet("s".repeat(300))
+			.withPostalCode(" 851 85 " + "9".repeat(20))
+			.withCity("  ")
+			.withCountry(" Sverige ");
+
+		final var fitted = ColumnValueUtil.fitAddress(address);
+
+		assertThat(fitted.getAddressType()).isEqualTo(AddressType.POSTAL_ADDRESS);
+		assertThat(fitted.getCareOf()).hasSize(255).startsWith("c/o ");
+		assertThat(fitted.getStreet()).hasSize(255);
+		assertThat(fitted.getPostalCode()).isEqualTo("851 85 999999999");
+		assertThat(fitted.getCity()).isNull();
+		assertThat(fitted.getCountry()).isEqualTo("Sverige");
+		assertThat(address.getStreet()).hasSize(300);
 	}
 }

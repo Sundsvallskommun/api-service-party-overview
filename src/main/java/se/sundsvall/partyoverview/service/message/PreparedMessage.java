@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import se.sundsvall.partyoverview.service.model.ContactProtection;
-import se.sundsvall.partyoverview.service.model.FetchedProfile;
+import se.sundsvall.partyoverview.service.model.NewCustomer;
 import se.sundsvall.partyoverview.service.model.ObjectChange;
 import se.sundsvall.partyoverview.service.model.PartyChange;
 import se.sundsvall.partyoverview.service.model.RegistryAnswer;
@@ -55,17 +55,6 @@ record PreparedMessage(ObjectChange change, List<CustomerParty> customers, List<
 	 * @param newCustomer how the customer is created, or null when it existed when the message was prepared
 	 */
 	record CustomerParty(PartyChange party, NewCustomer newCustomer) {
-	}
-
-	/**
-	 * How a customer that did not exist when the message was prepared is created.
-	 *
-	 * @param registryPartyId      the person whose protection is fetched from the population register: the customer
-	 *                             itself for a person, the owner for a sole trader, and null for another company
-	 * @param registryPartyUnknown true if it could not be told whether a company is a sole trader, or who owns it
-	 * @param profile              the company's profile, or null for a person and when LegalEntity did not answer
-	 */
-	record NewCustomer(String registryPartyId, boolean registryPartyUnknown, FetchedProfile profile) {
 	}
 
 	/**

@@ -35,7 +35,9 @@ import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.db.model.RoleClassification;
 import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration;
 import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
+import se.sundsvall.partyoverview.service.PartyLookup;
 import se.sundsvall.partyoverview.service.model.ContactProtection;
+import se.sundsvall.partyoverview.service.model.NewCustomer;
 import se.sundsvall.partyoverview.service.model.OfficerContact;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -110,8 +112,8 @@ class MessageServiceTest {
 
 	@BeforeEach
 	void setup() {
-		service = new MessageService(partyRoleRepository, customerRepository, registryPersonRepository, citizenIntegration, legalEntityIntegration, deadlockRetry,
-			messageWriter);
+		service = new MessageService(partyRoleRepository, customerRepository, citizenIntegration, legalEntityIntegration,
+			new PartyLookup(citizenIntegration, legalEntityIntegration, registryPersonRepository), deadlockRetry, messageWriter);
 		when(deadlockRetry.execute(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
 		when(partyRoleRepository.findByMunicipalityIdAndSource(MUNICIPALITY_ID, SOURCE)).thenReturn(List.of(
 			role("APPLICANT", RoleClassification.CUSTOMER),
@@ -429,7 +431,7 @@ class MessageServiceTest {
 		final var prepared = prepared();
 		assertThat(prepared.customers()).singleElement().satisfies(customer -> {
 			assertThat(customer.party().partyId()).isEqualTo(P1);
-			assertThat(customer.newCustomer()).isEqualTo(new PreparedMessage.NewCustomer(P1, false, null));
+			assertThat(customer.newCustomer()).isEqualTo(new NewCustomer(P1, false, null));
 		});
 		assertThat(prepared.contactPersons()).isEmpty();
 		assertThat(prepared.retainablePartyIds()).isEmpty();
