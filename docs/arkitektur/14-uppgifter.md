@@ -4,10 +4,11 @@ Del av [arkitekturen för party-overview](README.md).
 
 Varje uppgift går att slå ihop för sig. Acceptanskriterierna kan klistras in i en Jira-subtask. **C** är party-overview,
 **T** är infrastrukturen (RabbitMQ, OpenSearch och driftsättningens förutsättningar) och **SM**, **PA**, **CT**, **CD**,
-**CS** och **BY** är publicerarna. **BY** är ByggR, som byggr-integrator publicerar. Formatet (**F1**) ägs av
-beställaren, definieras i ett AsyncAPI-dokument i party-overview ([§3.1]) och byggs som uppgiften F1. Ändringskön för
-företag och personer (**F2**) ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys
-förvaltare. Det som återstår att ta reda på står i [§13.1].
+**CS**, **BY** och **IC** är publicerarna. **BY** är ByggR, som byggr-integrator publicerar, och **IC** är
+invoice-cache, som publicerar Raindances fakturor. Formatet (**F1**) ägs av beställaren, definieras i ett
+AsyncAPI-dokument i party-overview ([§3.1]) och byggs som uppgiften F1. Ändringskön för företag och personer (**F2**)
+ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. Det som återstår
+att ta reda på står i [§13.1].
 
 **Gäller alla uppgifter (Definition of Done):**
 
@@ -21,50 +22,55 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - Varje endpoint i party-overview som ändrar något deklarerar `X-Sent-By` som obligatorisk header, så att den står i
   `openapi.yaml` ([§6]).
 
-| Steg | Id  |                       Uppgift                        |         Beror på         |
-|------|-----|------------------------------------------------------|--------------------------|
-| 1    | C1  | Projektgrund                                         | —                        |
-| 1    | T4  | Behörighet och klienter för Citizen och LegalEntity  | —                        |
-| 1    | F1  | Meddelandeformatet och AsyncAPI-dokumentet           | —                        |
-| 2    | C2  | Datamodell, Flyway och schemaverifiering             | C1                       |
-| 3    | C3  | Integrationer mot Citizen och LegalEntity            | C1, C2, T4               |
-| 4    | C4  | Partsroller via REST                                 | C2                       |
-| 5    | C5  | Meddelandekärnan                                     | C2, C3, C4, F1           |
-| 6    | C6  | Kundmeddelanden (`CUSTOMER`)                         | C5                       |
-| 7    | C7  | Läs-API för kund, kontakter, engagemang och historik | C2, C3, C4               |
-| 8    | C8  | Noteringar                                           | C3, C5                   |
-| 9    | C9  | Kundradering via REST och API för teknisk logg       | C5, C6                   |
-| 10   | C10 | Skyddad identitet: nattlig kontroll                  | C3, C5, C7, C9           |
-| 11   | T2  | Egen OpenSearch-container per miljö                  | —                        |
-| 12   | C12 | Sökindex: Hibernate Search, kö och relay             | C2, C3, C5, T2           |
-| 13   | C13 | Sök-endpoint                                         | C5, C7, C12              |
-| 14   | T1  | Köer och exchanges i driftkonfigurationen            | —                        |
-| 15   | C11 | RabbitMQ-lyssnare och `MessageIT`                    | C5, C6, C7, T1           |
-| 16   | SM1 | SupportManagement: outbox, relay och publicering     | T1, F1                   |
-| 17   | SM2 | SupportManagement: grundladdning                     | SM1                      |
-| 18   | CD1 | Casedata: outbox, relay och publicering              | T1, F1                   |
-| 19   | CD2 | Casedata: grundladdning                              | CD1                      |
-| 20   | PA1 | party-assets: outbox, relay och publicering          | T1, F1                   |
-| 21   | PA2 | party-assets: grundladdning via outbox               | PA1                      |
-| 22   | CT1 | contract: tidsstämplar                               | —                        |
-| 23   | CT2 | contract: outbox, relay och publicering              | CT1, T1, F1              |
-| 24   | CT3 | contract: grundladdning                              | CT2                      |
-| 25   | T3  | Ändringskön i driftkonfigurationen                   | F2                       |
-| 26   | C14 | Företagsprofilen från ändringskön                    | C3, C5, C7, C11, T3, F2  |
-| 27   | C15 | Skyddskontroll från ändringskön                      | C7, C10, C14, F2         |
-| 28   | C16 | Kontaktpersoner via REST                             | C6, C7, C8, C9, C10, C13 |
-| 29   | CS1 | ContactSettings: outbox, relay och publicering       | T1, F1                   |
-| 30   | CS2 | ContactSettings: grundladdning                       | CS1                      |
-| 31   | C17 | Kontaktinställningar från ContactSettings            | C5, C6, C7, C9, C11, C12 |
-| 32   | C18 | SNI-kodernas sökväg                                  | C2, C3, C5, C7, F3       |
-| 33   | C19 | Etiketter                                            | C2, C5, C7, C9, C12, C13 |
-| 34   | T5  | Klassning av partsrollerna                           | —                        |
-| 35   | C20 | Bilagor på noteringar                                | C2, C8                   |
-| 36   | BY1 | ByggR: verifiering i testmiljön                      | —                        |
-| 37   | T6  | Behörighet och klient för Party i byggr-integrator   | —                        |
-| 38   | BY2 | ByggR: hämtning, mappning och kopia                  | BY1, C3, T6              |
-| 39   | BY3 | ByggR: outbox, relay och publicering                 | BY2, T1, F1              |
-| 40   | BY4 | ByggR: grundladdning och vitlistor                   | BY2, BY3, T5             |
+| Steg | Id  |                        Uppgift                        |         Beror på         |
+|------|-----|-------------------------------------------------------|--------------------------|
+| 1    | C1  | Projektgrund                                          | —                        |
+| 1    | T4  | Behörighet och klienter för Citizen och LegalEntity   | —                        |
+| 1    | F1  | Meddelandeformatet och AsyncAPI-dokumentet            | —                        |
+| 2    | C2  | Datamodell, Flyway och schemaverifiering              | C1                       |
+| 3    | C3  | Integrationer mot Citizen och LegalEntity             | C1, C2, T4               |
+| 4    | C4  | Partsroller via REST                                  | C2                       |
+| 5    | C5  | Meddelandekärnan                                      | C2, C3, C4, F1           |
+| 6    | C6  | Kundmeddelanden (`CUSTOMER`)                          | C5                       |
+| 7    | C7  | Läs-API för kund, kontakter, engagemang och historik  | C2, C3, C4               |
+| 8    | C8  | Noteringar                                            | C3, C5                   |
+| 9    | C9  | Kundradering via REST och API för teknisk logg        | C5, C6                   |
+| 10   | C10 | Skyddad identitet: nattlig kontroll                   | C3, C5, C7, C9           |
+| 11   | T2  | Egen OpenSearch-container per miljö                   | —                        |
+| 12   | C12 | Sökindex: Hibernate Search, kö och relay              | C2, C3, C5, T2           |
+| 13   | C13 | Sök-endpoint                                          | C5, C7, C12              |
+| 14   | T1  | Köer och exchanges i driftkonfigurationen             | —                        |
+| 15   | C11 | RabbitMQ-lyssnare och `MessageIT`                     | C5, C6, C7, T1           |
+| 16   | SM1 | SupportManagement: outbox, relay och publicering      | T1, F1                   |
+| 17   | SM2 | SupportManagement: grundladdning                      | SM1                      |
+| 18   | CD1 | Casedata: outbox, relay och publicering               | T1, F1                   |
+| 19   | CD2 | Casedata: grundladdning                               | CD1                      |
+| 20   | PA1 | party-assets: outbox, relay och publicering           | T1, F1                   |
+| 21   | PA2 | party-assets: grundladdning via outbox                | PA1                      |
+| 22   | CT1 | contract: tidsstämplar                                | —                        |
+| 23   | CT2 | contract: outbox, relay och publicering               | CT1, T1, F1              |
+| 24   | CT3 | contract: grundladdning                               | CT2                      |
+| 25   | T3  | Ändringskön i driftkonfigurationen                    | F2                       |
+| 26   | C14 | Företagsprofilen från ändringskön                     | C3, C5, C7, C11, T3, F2  |
+| 27   | C15 | Skyddskontroll från ändringskön                       | C7, C10, C14, F2         |
+| 28   | C16 | Kontaktpersoner via REST                              | C6, C7, C8, C9, C10, C13 |
+| 29   | CS1 | ContactSettings: outbox, relay och publicering        | T1, F1                   |
+| 30   | CS2 | ContactSettings: grundladdning                        | CS1                      |
+| 31   | C17 | Kontaktinställningar från ContactSettings             | C5, C6, C7, C9, C11, C12 |
+| 32   | C18 | SNI-kodernas sökväg                                   | C2, C3, C5, C7, F3       |
+| 33   | C19 | Etiketter                                             | C2, C5, C7, C9, C12, C13 |
+| 34   | T5  | Klassning av partsrollerna                            | —                        |
+| 35   | C20 | Bilagor på noteringar                                 | C2, C8                   |
+| 36   | BY1 | ByggR: verifiering i testmiljön                       | —                        |
+| 37   | T6  | Behörighet och klient för Party i byggr-integrator    | —                        |
+| 38   | BY2 | ByggR: hämtning, mappning och kopia                   | BY1, C3, T6              |
+| 39   | BY3 | ByggR: outbox, relay och publicering                  | BY2, T1, F1              |
+| 40   | BY4 | ByggR: grundladdning och vitlistor                    | BY2, BY3, T5             |
+| 41   | IC1 | invoice-cache: jämförelse, spärr och historik         | —                        |
+| 42   | T7  | Kön och exchangen för invoice-cache                   | —                        |
+| 43   | C21 | Fakturor i meddelandeformatet och party-overview      | C5, C11, F1, T7          |
+| 44   | IC2 | invoice-cache: partyId, outbox, relay och publicering | IC1, T7, C21             |
+| 45   | IC3 | invoice-cache: grundladdning                          | IC1, IC2, C11, C21       |
 
 ## C1 — Projektgrund
 
@@ -75,8 +81,9 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - I `pom.xml`: byt `spring-boot-starter-amqp` mot `dept44-starter-rabbitmq`, och lägg till `dept44-starter-feign` och
   `dept44-starter-scheduler`. `dept44-service-parent` 8.2.0 och `dept44-common-validators` finns redan.
 - Lägg in de inställningar i [§12] som gäller hela tjänsten i `application.yml`: `dept44.rabbitmq.enabled`,
-  PII-maskningen, `integration.sources` utom källan `CONTACT_SETTINGS`, som C17 lägger till, och storleken på
-  trådpoolen för schemalagda jobb och på databaspoolen. Övriga inställningar läggs in av den uppgift som använder dem.
+  PII-maskningen, `integration.sources` utom källorna `CONTACT_SETTINGS` och `INVOICE_CACHE`, som C17 och C21 lägger
+  till, och storleken på trådpoolen för schemalagda jobb och på databaspoolen. Övriga inställningar läggs in av den
+  uppgift som använder dem.
 - `SourceProperties` (`integration.sources`, `@Validated`), som C4 och C11 använder.
 - `SentBy`, som hämtar anroparen ur dept44:s `Identifier` och ger 400 enligt [§6] när `X-Sent-By` saknas, inte går att
   tolka eller har ett värde över 255 tecken. C4, C8, C9, C12, C16, C19 och C20 använder den.
@@ -985,12 +992,13 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - `DeadLetterHealthIndicator` enligt [§12.1].
 - `spring.rabbitmq.listener` (`type: direct`, `direct.missing-queues-fatal: false` och `direct.consumers-per-queue: 1`)
   och `integration.dead-letter-suffix` i `application.yml`, enligt [§12].
-- `MessageIT` enligt [§10], utom fallen med ändringskön och ContactSettings, som C14 och C17 lägger till.
+- `MessageIT` enligt [§10], utom fallen med ändringskön, ContactSettings och fakturorna, som C14, C17 och C21 lägger
+  till.
 
 **Acceptans:**
 
-- Ett meddelande per väg (alla objekttyper och operationer utom `CONTACT_SETTING`, som C17 bygger) går hela vägen från
-  kön, och resultatet syns i läs-API:t från C7 ([§10]).
+- Ett meddelande per väg (alla objekttyper och operationer utom `CONTACT_SETTING` och `INVOICE`, som C17 och C21
+  bygger) går hela vägen från kön, och resultatet syns i läs-API:t från C7 ([§10]).
 - Ett meddelande som ligger i omförsök på en kö hindrar inte att ett meddelande på en annan kö tillämpas.
 - Ett ogiltigt meddelande hamnar i sin dead letter-kö, och likaså ett meddelande utan `message-id` ([§3.1]).
 - Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
@@ -1809,6 +1817,183 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 - En grundladdning med hela historiken är gjord i testmiljön. Antalet ärenden per typ i kopian, utom tombstones, stämmer
   med antalet i ByggR:s testmiljö för samma period, utom gallrade och makulerade ärenden och de som har loggats på WARN.
 
+## IC1 — invoice-cache: jämförelse, spärr och historik
+
+Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger till.
+
+**Bygg:** i invoice-cache, enligt [§11.8], [beslut 105], [beslut 106], [beslut 109], [beslut 110] och [beslut 111]:
+
+- `KUND_TAB_MOT` för RK, `KUNDTYP` för R2 och R2:s tolvsiffriga personnummer i SQL:en, och R2:s rad med RK:s filnamn
+  för en faktura som finns i båda reskontrorna.
+- En fast tid på natten i konfigurationen, i stället för varje timme med en spärr på 24 timmar.
+- `invoice_staging`, hashen och spärren, med andelen i konfigurationen.
+- Jämförelsen, som lägger till, uppdaterar och raderar fakturor i cachen, med version, tidpunkten för `sourceModified`
+  och `invoice_history`.
+- Spring Batch jobbmetadata i invoice-caches egen databas, konfigurerat på ett ställe. `raindanceJdbcTemplate` tas
+  bort.
+- Backupen och återställningen tas bort: `backupinvoice`, backupjobbet, återställningsjobbet och deras
+  actuator-endpoints.
+- `municipalityId` i konfigurationen, i stället för den hårdkodade `2281` i `RaindanceToInvoiceMapper` och
+  `RaindanceSambaIntegration`.
+- Filtren `____00%`, `____90%` och `%00` tas bort ur SQL:en ([beslut 108]).
+
+**Acceptans:**
+
+- En faktura som läses två gånger utan ändring får ingen ny version och ingen historikrad.
+- En faktura som finns i både RK och R2 blir en faktura i cachen, med R2:s uppgifter och RK:s filnamn. Dess PDF går att
+  hämta med invoice-caches API.
+- Jobbet startar på tiden i konfigurationen, oavsett när den förra körningen slutade.
+- En ändrad betalstatus, ett ändrat belopp, en ny kravnivå och en ändrad adress ger var för sig en ny hash, en ny
+  version och en historikrad med det gamla tillståndet.
+- En ny faktura läggs till med en version. En faktura som saknas i nattens resultat raderas med sin historik, också när
+  den har passerat 18 månader.
+- Två helt identiska rader i resultatet blir en faktura i cachen. invoice-caches befintliga API-tester går igenom
+  oförändrade, utom att `InvoiceCacheBackupIT` tas bort och `test1_findByOrganizationNumber` svarar med faktura 504013
+  en gång.
+- Versionen är högre än den sparade också när klockan har gått bakåt.
+- Versionen är epoch-millisekunder när ändringen sparas. En faktura som har raderats och kommer tillbaka får en högre
+  version än raderingens.
+- Har staging färre olika fakturanummer än andelen av cachens fakturanummer inom fönstret, också noll, ändras
+  ingenting, och jobbets health är `RESTRICTED` till nästa lyckade körning. Andelen är 98 % som förval.
+- Fakturor som har lämnat fönstret och dubbletter i cachen räknas inte i spärren.
+- Misslyckas läsningen från Raindance ändras ingenting i cachen.
+- Den första körningen efter driftsättningen ger varje faktura en hash och en version, utan historikrad. Fakturans
+  tidpunkt för `sourceModified` är då fakturadatumet som midnatt Europe/Stockholm. En faktura som läggs till eller
+  ändras senare får tidpunkten då ändringen sparades.
+- En faktura till en kund vars namn börjar med `Adresskydd`, och en faktura i R2 med kundreskontratypen `A6` eller
+  `A7`, finns inte i cachen. Byter en kund namn till `Adresskydd`, raderas kundens fakturor ur cachen nästa natt.
+- Har cachen flera rader för samma fakturanummer före den första körningen, har den en rad per fakturanummer efter den,
+  och spärren stoppar inte körningen.
+- Varje körning loggar på INFO hur många fakturor som lades till, ändrades och raderades.
+- Jobbmetadatan hamnar i invoice-caches databas, och ingen bean utom läsaren använder Raindance-datasourcen.
+- `backupinvoice`, backupjobbet, återställningsjobbet och deras actuator-endpoints finns inte.
+- Fakturorna i cachen får `municipalityId` från konfigurationen.
+- Fakturor till organisationsnumren `5566001011`, `5567901011` och `5566010400`, som har giltig kontrollsiffra, finns i
+  cachen.
+
+## T7 — Kön och exchangen för invoice-cache
+
+**Bygg:** som T1, enligt [§3.2]:
+
+- Exchangen `api-fabriken.invoice-cache`, av typen `topic`, i invoice-caches driftkonfiguration.
+- Kön `api-fabriken.party-overview.invoice-cache`, dess dead letter-kö och policy och bindningen med `#` i
+  party-overviews driftkonfiguration.
+- AMQP-användare: invoice-cache får write på exchangen, och party-overview får read på kön. Ingen får configure.
+
+**Acceptans:**
+
+- Kön skapas med `x-queue-type: quorum` och `x-single-active-consumer: true` och har inga andra argument.
+- Kön har sin policy som effektiv policy, och dess dead letter-kö har den inte. Det syns i
+  `rabbitmqctl list_queues name policy effective_policy_definition` i testmiljön.
+- Dead letter-kön har ingen TTL. Bara drift och utvecklare har åtkomst ([beslut 31]).
+- party-overviews AMQP-användare kan göra en passiv deklaration av kön och dess dead letter-kö ([§12.1]).
+- Ett meddelande som publiceras på `api-fabriken.invoice-cache` i testmiljön hamnar i
+  `api-fabriken.party-overview.invoice-cache`.
+
+## C21 — Fakturor i meddelandeformatet och party-overview
+
+Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehållet läggs då till i Bygg och Acceptans.
+
+**Bygg:**
+
+- `INVOICE` i `objectType` i AsyncAPI-dokumentet, med kanalerna `invoice.update` och `invoice.delete` och deras
+  mottagande operationer ([§3.1]).
+- `INVOICE_CACHE` under `integration.sources` ([§12]).
+- party-overview tillämpar `INVOICE` som `ERRAND`, `ASSET` och `CONTRACT` ([§3.5]).
+- `INVOICE` bland objekttyperna i REST-API:t, i filtret `objectType` och i `Engagement.objectType` ([§6]).
+
+**Acceptans:**
+
+- Ett `UPDATE` för `INVOICE` ger kunden ett engagemang i fakturan när rollen `DEBTOR` är klassad som `CUSTOMER` för
+  `INVOICE_CACHE`.
+- Ett `DELETE` för `INVOICE` tar bort engagemanget och sparar en tombstone, som för `ERRAND` ([§3.4]).
+- AsyncAPI-dokumentet har kanalerna `invoice.update` och `invoice.delete`, var och en med en mottagande operation, och
+  dess `info.version` är höjd.
+- `MessageIT` ([§10]) får fallen `INVOICE UPDATE` och `DELETE`.
+- `?objectType=INVOICE` ger kundens fakturor, och `openapi.yaml` har `INVOICE` bland objekttyperna.
+
+## IC2 — invoice-cache: partyId, outbox, relay och publicering
+
+Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehållet läggs då till i Bygg och Acceptans.
+
+**Bygg:** enligt [§11.1] och [§11.8], med avvikelserna i [beslut 107], [beslut 108] och [beslut 110]:
+
+- `dept44-starter-rabbitmq` och exchangen `api-fabriken.invoice-cache`.
+- Outboxen `party_overview_outbox`, som jämförelsen från IC1 skriver i samma transaktion som cachen.
+- Uppslaget av partyId, med `POST /{municipalityId}/PRIVATE/partyIds` och
+  `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId` i invoice-caches kopia av Party:s kontrakt, och tabellen med
+  funna partyId, med numret och partstypen som nyckel. Jämförelsen från IC1 raderar de funna partyId som ingen faktura
+  längre har.
+- Listan med partstyper som publiceras, i konfigurationen ([beslut 104]).
+- Relayn, schemalagd med ShedLock, och health-indikatorn för den äldsta raden.
+- Meddelandeklasserna, som genereras från en kopia av `party-overview-messages.yaml` med inställningarna i
+  party-overviews README ([§11.1]).
+
+**Acceptans:**
+
+- En sparad ändring ger en outbox-rad i samma transaktion. En ändring som rullas tillbaka ger ingen rad.
+- Med `dept44.rabbitmq.enabled` avslaget ger en ny eller ändrad faktura ingen outbox-rad, men en radering ger en rad
+  med version ([beslut 107]). Relayn och dess health-indikator finns inte, och raderingarna publiceras när
+  publiceringen slås på.
+- Relayn publicerar `UPDATE` med cachens aktuella tillstånd och routing key `invoice.update`. En raderad faktura
+  publiceras som `DELETE` med outbox-radens version och routing key `invoice.delete`.
+- Meddelandet har `objectType` `INVOICE`, fakturanumret som `objectId`, inget namespace och `cloudEvents:source`
+  `INVOICE_CACHE`. `sourceModified` är fakturans tidpunkt från IC1, och `performedBy` saknas. Headrarna följer
+  [§3.1].
+- Kunden är den enda parten, med partyId, partstyp och rollen `DEBTOR`, utan legalId, namn och adress.
+- Ett tiosiffrigt personnummer från RK slås upp med det århundrade som gör personen yngre än 100 år. Ett tolvsiffrigt
+  personnummer från R2 slås upp som det är, och ett tolvsiffrigt organisationsnummer slås upp utan `16` först.
+- Ett nummer som inte följer formatet i [§3.1], t.ex. med fel kontrollsiffra, slås inte upp, och kunden skickas utan
+  id.
+- Personerna slås upp i batchar med storleken i konfigurationen. Ett nummer som saknas i batchsvaret ger en part utan
+  id, och varje felsvar på batchanropet, också 400, stoppar relayn ([beslut 82]).
+- 404 och 400 på uppslaget av ett företag ger en part utan id. 401 och 5xx stoppar relayn, och raderna ligger kvar
+  till nästa körning.
+- Ett organisationsnummer ger `ENTERPRISE`, oavsett kundtyp. Ett personnummer ger `PRIVATE` med `KUND_TAB_MOT` 860 i
+  RK och `KUNDTYP` `K2` i R2, och `ENTERPRISE` med 850 eller 870 i RK och `K1` eller `K3` i R2.
+- Ett personnummer med en annan kundtyp, t.ex. 823 eller `K5`, eller utan kundtyp, ger en part utan id, också när
+  `PRIVATE` inte står i konfigurationen. Relayn skriver en rad på INFO per körning med kundtyperna och antalen, utan
+  nummer.
+- Ett partyId som redan har hittats slås inte upp igen. En kund som inte hittades slås upp igen nästa gång fakturan
+  publiceras.
+- Ett personnummer med en faktura med `K2` och en med `K1` slås upp både som `PRIVATE` och som `ENTERPRISE`, och
+  fakturorna får var sitt partyId.
+- När den sista fakturan med ett nummer och en partstyp raderas ur cachen, raderas också det sparade partyId:t.
+- Konfigurationen har `PRIVATE` och `ENTERPRISE` som förval. En ny eller ändrad faktura vars partstyp inte står där,
+  varken före eller efter ändringen, ger ingen outbox-rad. En ändring som tar fakturans partstyp ut ur konfigurationen
+  publiceras som `DELETE`. En radering ger alltid en rad ([§11.1]).
+- Anropen till Party finns inte i payload-loggen. En timeout på uppslaget av ett företag, och en 400, 404 eller 5xx
+  från Party med numret i svarets detail, också på batchanropet, lämnar numret varken i en loggrad eller i en
+  stacktrace. Ingen loggrad innehåller ett nummer eller ett partyId, och PII-maskningen är påslagen.
+- Relayn låser fakturans rad som första sats, med READ COMMITTED, innan den läser raderna och tillståndet ([§11.1]).
+- Relayn körs bara schemalagt och inte direkt efter commit.
+- Ett anrop till vart och ett av uppslagen med invoice-caches klient ger 200 i testmiljön, också uppslaget med
+  `ENTERPRISE` av en enskild firmas personnummer med tolv siffror.
+- En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Health-indikatorn blir `DOWN` när
+  den äldsta väntande raden är äldre än gränsen i konfigurationen.
+- Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.invoice-cache`.
+
+## IC3 — invoice-cache: grundladdning
+
+Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
+
+**Bygg:** `POST /{municipalityId}/invoice-events/republish` med en valfri partstyp som parameter, `partyType`, enligt
+[§11.8], med en ny minor-version av invoice-caches API och uppdaterad OpenAPI-baslinje.
+
+**Acceptans:**
+
+- Republish svarar 202 och skriver en outbox-rad utan aktiviteter för varje faktura i cachen, utom de vars partstyp
+  inte står i konfigurationen, utan att läsa Raindance.
+- Republish med en partstyp som inte står i konfigurationen publicerar typens fakturor som `DELETE`. En typ som aldrig
+  har publicerats kommer in direkt när den läggs till och republish körs ([§11.1]).
+- Republish medan den nattliga körningen eller en annan republish håller låset ger 409. Den nattliga körningen håller
+  låset tills den är klar, också när den startas med actuator-endpointen `fetchinvoices`.
+- En republish som pågår längre än låsets `lock-at-most-for` behåller låset, och den nattliga körningen startar inte
+  förrän republish är klar.
+- Republish svarar 404 för ett annat `municipalityId` än det i konfigurationen, och 503 med RabbitMQ avslaget.
+- En grundladdning är gjord i testmiljön. Antalet rader för `INVOICE` i `source_object` som inte är raderade stämmer
+  med antalet fakturor i cachen, och tiden den tog står i uppgiften ([§13.3]).
+
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.2]: 03-meddelanden.md#32-topologi
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
@@ -1888,4 +2073,13 @@ förvaltare. Det som återstår att ta reda på står i [§13.1].
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
 [beslut 103]: 00-beslutslogg.md#beslut-103-engagemang-och-arbetsställen-har-kundens-skyddsnivå
+[§11.8]: 11-publicerare.md#118-invoice-cache-invoice
+[beslut 104]: 00-beslutslogg.md#beslut-104-invoice-cache-publicerar-raindances-kundfakturor
+[beslut 105]: 00-beslutslogg.md#beslut-105-invoice-cache-hittar-ändringarna-med-en-hash-över-hela-fönstret
+[beslut 106]: 00-beslutslogg.md#beslut-106-fakturornas-historik-sparas-i-invoice-cache
+[beslut 107]: 00-beslutslogg.md#beslut-107-invoice-caches-outbox-avviker-från-111
+[beslut 108]: 00-beslutslogg.md#beslut-108-invoice-cache-slår-upp-partyid-och-skickar-kunden-utan-namn-och-adress
+[beslut 110]: 00-beslutslogg.md#beslut-110-fakturor-till-kunder-med-adresskydd-publiceras-inte
+[beslut 111]: 00-beslutslogg.md#beslut-111-fakturanumret-är-fakturans-nyckel-och-r2-går-före-rk
+[beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 

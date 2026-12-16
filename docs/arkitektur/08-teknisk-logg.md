@@ -56,10 +56,10 @@ kommun genom API:et för den tekniska loggen ([beslut 90]).
 `message_id` eller `request_id` och kontaktradens källa, men inte objekttyp, objekt-id, operation, version och
 `performed_by`, av samma skäl.
 
-Vid `UPDATE` skrivs `STALE_MESSAGE_IGNORED` för meddelandets kundparter. En `DELETE` för `ERRAND`, `ASSET` och
-`CONTRACT` saknar parter, så där skrivs det för de kunder som har engagemang i objektet. Ett `CUSTOMER DELETE` har
-kunden som enda part. Ett inaktuellt `CONTACT_SETTING`-meddelande ger `STALE_MESSAGE_IGNORED` för kunden, om personen är
-kund ([§5.6]).
+Vid `UPDATE` skrivs `STALE_MESSAGE_IGNORED` för meddelandets kundparter. En `DELETE` för `ERRAND`, `ASSET`,
+`CONTRACT` och `INVOICE` saknar parter, så där skrivs det för de kunder som har engagemang i objektet. Ett
+`CUSTOMER DELETE` har kunden som enda part. Ett inaktuellt `CONTACT_SETTING`-meddelande ger `STALE_MESSAGE_IGNORED`
+för kunden, om personen är kund ([§5.6]).
 
 Rader från ändringskön har kanalen `MESSAGE` och meddelandets id, men ingen källa, objekttyp, operation eller version.
 Rader från den nattliga kontrollen har kanalen `SCHEDULER` och inget av dem ([§5.5]).
