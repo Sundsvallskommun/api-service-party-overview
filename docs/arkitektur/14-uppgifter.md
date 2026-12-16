@@ -39,7 +39,7 @@ att ta reda på står i [§13.1].
 | 11   | T2  | Egen OpenSearch-container per miljö                   | —                        |
 | 12   | C12 | Sökindex: Hibernate Search, kö och relay              | C2, C3, C5, T2           |
 | 13   | C13 | Sök-endpoint                                          | C5, C7, C12              |
-| 14   | T1  | Köer och exchanges i driftkonfigurationen             | —                        |
+| 14   | T1  | Exchangen och kön i rabbitmq-topology                 | —                        |
 | 15   | C11 | RabbitMQ-lyssnare och `MessageIT`                     | C5, C6, C7, T1           |
 | 16   | SM1 | SupportManagement: outbox, relay och publicering      | T1, F1                   |
 | 17   | SM2 | SupportManagement: grundladdning                      | SM1                      |
@@ -67,7 +67,7 @@ att ta reda på står i [§13.1].
 | 39   | BY3 | ByggR: outbox, relay och publicering                  | BY2, T1, F1              |
 | 40   | BY4 | ByggR: grundladdning och vitlistor                    | BY2, BY3, T5             |
 | 41   | IC1 | invoice-cache: jämförelse, spärr och historik         | —                        |
-| 42   | T7  | Kön och exchangen för invoice-cache                   | —                        |
+| 42   | T7  | invoice-cache som publicerare i rabbitmq-topology     | —                        |
 | 43   | C21 | Fakturor i meddelandeformatet och party-overview      | C5, C11, F1, T7          |
 | 44   | IC2 | invoice-cache: partyId, outbox, relay och publicering | IC1, T7, C21             |
 | 45   | IC3 | invoice-cache: grundladdning                          | IC1, IC2, C11, C21       |
@@ -955,7 +955,7 @@ att ta reda på står i [§13.1].
 - Containern kör OpenSearch 3.6, samma version som `backend.version` i [§12].
 - `GET _cluster/settings?include_defaults=true` visar `indices.query.bool.max_clause_count` 4096.
 
-## T1 — Köer och exchanges i driftkonfigurationen
+## T1 — Exchangen och kön i rabbitmq-topology
 
 **Bygg:**
 
@@ -1879,7 +1879,7 @@ Uppgiften bygger på läsningen av R2 i invoice-cache, som HYDRAN-3415 lägger t
 - Fakturor till organisationsnumren `5566001011`, `5567901011` och `5566010400`, som har giltig kontrollsiffra, finns i
   cachen.
 
-## T7 — Kön och exchangen för invoice-cache
+## T7 — invoice-cache som publicerare i rabbitmq-topology
 
 **Bygg:** som T1, enligt [§3.2]:
 
