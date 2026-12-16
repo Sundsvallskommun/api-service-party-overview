@@ -17,6 +17,7 @@ integration:
     CASE_DATA: api-fabriken.party-overview.case-data
     CONTACT_SETTINGS: api-fabriken.party-overview.contact-settings
     BYGGR: api-fabriken.party-overview.byggr
+    INVOICE_CACHE: api-fabriken.party-overview.invoice-cache
   registry-changes:
     queue:                       # ändringskön (§5.5). Utan värde finns varken lyssnaren eller dess larm.
   dead-letter-suffix: .dlq       # DLQ = kö + suffix, används av health-indikatorn
@@ -87,7 +88,7 @@ spring:
         consumers-per-queue: 1
   datasource:
     hikari:
-      maximum-pool-size: 20      # sju lyssnare, de schemalagda jobben och REST samtidigt (§3.7)
+      maximum-pool-size: 20      # åtta lyssnare, de schemalagda jobben och REST samtidigt (§3.7)
       connection-init-sql: SET SESSION innodb_lock_wait_timeout = 10  # låsväntan i sekunder (§3.6)
   data:
     web:
@@ -136,8 +137,8 @@ resilience4j:
   tills de finns. Då markerar dept44-startern inte liveness som `BROKEN`, podden startas inte om, och REST-API:t
   fungerar. `missing-queues-fatal` sätts till `false` uttryckligen, så att ett annat förval i driftkonfigurationen inte
   gäller. En kö som saknas larmar i stället via `DeadLetterHealthIndicator` ([§12.1]).
-- Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Sex källor och
-  ändringskön ger sju lyssnare som kan hålla en databasanslutning var, så poolen är 20 i stället för dept44:s tio.
+- Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Sju källor och
+  ändringskön ger åtta lyssnare som kan hålla en databasanslutning var, så poolen är 20 i stället för dept44:s tio.
 - Varje anslutning väntar högst 10 s på ett lås, i stället för MariaDB:s förval på 50 s. En transaktion som väntar på
   en annan, t.ex. på en stor företagsprofil, ger då lock timeout tidigare, och `DeadlockRetry` gör om den ([§3.6]).
   Samma källas kö står inte still lika länge.
@@ -162,14 +163,18 @@ resilience4j:
   publicerar objekt med parter, partsroller via REST. Kön ska finnas innan raden driftsätts. Annars försöker lyssnaren
   igen tills kön finns, och `DeadLetterHealthIndicator` larmar under tiden. Rollerna sätts när raden är driftsatt men
   innan källan börjar publicera. Före driftsättningen ger `PUT` 400 för källan, och efter den tillämpar lyssnaren
-  meddelandena direkt. Källans namn har bara versaler A till Z, siffror och understreck, börjar med en bokstav och har
-  högst 64 tecken, som kolumnerna `source` ([§4.3]). Raden sätts i YAML. Spring Boot gör om nycklarna i en map till
-  gemener när de kommer från miljövariabler, så en källa som sätts med en miljövariabel stoppar starten. En källa kan
-  inte heta `LEGAL_ENTITY` eller `REST`, eftersom de namnen används för funktionärerna och kontaktpersonerna från REST
-  ([§4.3]). Två källor får inte heller ha samma kö, eftersom källan slås upp från kön. Köer som bara skiljer sig i
-  skiftläge är olika köer i RabbitMQ, men de stoppas också, eftersom sådana namn bara förvirrar.
+  meddelandena direkt. Källan börjar publicera i en miljö först när raden, och en ny objekttyp i AsyncAPI-dokumentet, är
+  driftsatta där. Ett meddelande med en objekttyp som party-overview inte känner dead-letteras direkt ([§3.7]). Källans
+  namn har bara versaler A till Z, siffror och understreck, börjar med en bokstav och har högst 64 tecken, som
+  kolumnerna `source` ([§4.3]). Raden sätts i YAML. Spring Boot gör om nycklarna i en map till gemener när de kommer
+  från miljövariabler, så en källa som sätts med en miljövariabel stoppar starten. En källa kan inte heta `LEGAL_ENTITY`
+  eller `REST`, eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]). Två källor får
+  inte heller ha samma kö, eftersom källan slås upp från kön. Köer som bara skiljer sig i skiftläge är olika köer i
+  RabbitMQ, men de stoppas också, eftersom sådana namn bara förvirrar.
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
-  `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås på.
+  `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås
+  på. Rollen för `INVOICE_CACHE` sätts som för en ny källa, när dess rad är driftsatt och innan invoice-cache börjar
+  publicera.
   `CONTACT_SETTINGS` behöver inga partsroller ([§5.6]). Ett meddelande som tillämpas utan roller ger ingen kund. Varje
   roll loggas på WARN med källan och rollkoden, utan partyId, och sparas som `UNCLASSIFIED`, så att
   `UnclassifiedRoleHealthIndicator` larmar ([§12.2]).
@@ -208,7 +213,7 @@ resilience4j:
   notifierar då till Slack, som för andra statusändringar.
 - En dead letter-kö som saknas ger också `DOWN`, eftersom det är ett fel i topologin.
 - Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
-- T1 och T3 verifierar att AMQP-användaren får göra en passiv deklaration av sina köer och dead letter-köer.
+- T1, T3 och T7 verifierar att AMQP-användaren får göra en passiv deklaration av sina köer och dead letter-köer.
 - Hur dead letters hanteras står i README: läs dem och åtgärda orsaken. Flytta sedan tillbaka meddelandena till
   källkön, t.ex. med RabbitMQ Management ("Move messages") eller en shovel. Meddelanden som inte ska behandlas raderas.
 

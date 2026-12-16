@@ -4,7 +4,8 @@ Del av [arkitekturen för party-overview](README.md).
 
 ## 11.1 Gemensamt för alla publicerare
 
-byggr-integrator avviker från punkt 2–7 enligt [beslut 82], [beslut 87] och [beslut 89], se [§11.7].
+byggr-integrator avviker från punkt 2–7 enligt [beslut 82], [beslut 87] och [beslut 89], se [§11.7]. invoice-cache
+avviker från punkt 2–6 enligt [beslut 107], [beslut 108] och [beslut 110], se [§11.8].
 
 1. **Beroende:** `dept44-starter-rabbitmq` och `Dept44RabbitPublisher`, som finns från dept44 8.2.0.
 2. **Outbox ([beslut 20]):**
@@ -60,8 +61,8 @@ byggr-integrator avviker från punkt 2–7 enligt [beslut 82], [beslut 87] och [
 6. **Parter:** Varje part skickas med sina roller i källan, och party-overview avgör efter dem vem som blir kund och
    vem som blir kontaktperson ([§5.3]). partyId när publiceraren har det. legalId bara när partyId saknas, och alltid
    med `partyType`. När publiceraren vet att en part har skyddade personuppgifter sätts `protection`, och partens
-   uppgifter skickas ändå ([§5.4]). Ingen av publicerarna har i dag någon sådan uppgift, så fältet finns för
-   kommande publicerare.
+   uppgifter skickas ändå ([§5.4]). Ingen av publicerarna skickar i dag `protection`, så fältet finns för kommande
+   publicerare. invoice-cache vet vilka kunder som har adresskydd, men publicerar inte deras fakturor ([beslut 110]).
    - legalId normaliseras till formatet i [§3.1]: bindestreck tas bort, och ett inledande `16` på ett tolvsiffrigt
      organisationsnummer tas bort. Ett värde som ändå inte följer formatet, kontrollsiffran inräknad, skickas inte, och
      parten skickas utan id. Ett `CUSTOMER`-meddelande med en sådan part ignoreras av party-overview ([§3.5]).
@@ -377,6 +378,110 @@ ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur 
 - **Dataskydd:** Inget publiceras i produktion innan dataskyddsombudet har svarat om ärendetyperna och rollen `ANM`
   ([§13.2]).
 
+## 11.8 invoice-cache (`INVOICE`)
+
+Raindance är kommunens ekonomisystem, och kundfakturorna finns i dess kundreskontror. invoice-cache läser dem varje
+natt till en egen cache, som dess REST-API och api-service-invoices läser. Raindance har ingen uppgift om när en
+faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar dem ur cachen på exchangen
+`api-fabriken.invoice-cache` ([beslut 104], [§3.2]). Den följer [§11.1] med avvikelserna i [beslut 107],
+[beslut 108] och [beslut 110].
+
+- **Kommun:** invoice-cache publicerar för ett `municipalityId` i sin konfiguration. Meddelandena använder det, och
+  republish svarar 404 för ett annat.
+- **Hämtning:** Ett schemalagt jobb med ShedLock läser varje natt, på en fast tid i konfigurationen, alla fakturor i
+  Raindance med förfallodag de senaste 18 månaderna ([beslut 105]).
+  - SQL:en läser två kundreskontror, den gamla RK och den nya R2, med R2 översatt till RK:s format. Bara en del av
+    fakturorna flyttades till R2 vid bytet, så båda läses i minst 18 månader efter bytet. En faktura som finns i båda
+    läses bara från R2, men behåller RK:s filnamn, eftersom dess PDF ligger på Samba med RK:s `KUNDID` i namnet
+    ([beslut 111]).
+  - SQL:en hämtar också kundtypen, reskontran och R2:s tolvsiffriga nummer ([beslut 108]).
+  - SQL:en filtrerar bort fakturor till kunder med adresskydd: kunder vars namn börjar med `Adresskydd`, och i R2
+    fakturor med kundreskontratypen `A6` eller `A7` ([beslut 110]). Som i dag filtrerar den också bort dödsbon och
+    nummer som är tomma, börjar med en bokstav, innehåller `TF`, inte har tio tecken eller har `00` på tredje och
+    fjärde platsen. Filtren `____00%`, `____90%` och `%00` tas bort, eftersom de också tar bort giltiga nummer, och
+    invoice-caches API lämnar då ut de fakturorna också. Formatet i [§3.1], kontrollsiffran inräknad, kontrolleras
+    först vid uppslaget av partyId ([beslut 108]).
+- **Cachen och jämförelsen:**
+  - Steg 1 tömmer `invoice_staging` och skriver nattens fakturor dit, mappade som i cachen och med en SHA-256 över
+    varje faktura. Hashen tas över alla fält som cachen sparar, utom id, hash, version och tidsstämplar.
+  - Steg 2 körs bara när steg 1 har lyckats och spärren håller. Spärren stoppar steg 2 när staging har färre olika
+    fakturanummer än en konfigurerbar andel av de olika fakturanumren i cachen vars förfallodag ligger inom fönstret,
+    98 % som förval. Dubbletter i cachen och fakturor som har lämnat fönstret räknas alltså inte ([beslut 105]).
+    Jobbets health är då `RESTRICTED` till nästa lyckade körning, och ingenting ändras.
+  - Steg 2 jämför staging med cachen på fakturanumret ([beslut 111]). En ny faktura läggs till. En faktura
+    med ändrad hash kopieras till `invoice_history` och uppdateras ([beslut 106]). En faktura som saknas i staging
+    raderas med sin historik, också när den har blivit äldre än 18 månader eller när SQL:en har filtrerat bort kunden.
+  - Cachen har en rad per fakturanummer.
+  - Kunddimensionerna har en rad per kund. Joinen mot `RKZBEARB21` ger flera rader för en del fakturor, men cachen
+    sparar inget av dess fält utom statusen "Gått till inkasso", som blir densamma. Raderna blir därför en.
+  - Joinen mot `RKZBEARB11` ger beloppet och OCR-numret för en KA-faktura. I produktion ger den aldrig olika värden
+    för samma faktura, så också de raderna blir en.
+  - Den första körningen ger varje faktura i cachen en hash och en version, utan historik och utan outbox-rad. Den
+    sparar fakturadatumet, som midnatt Europe/Stockholm, som fakturans `sourceModified` ([beslut 109]).
+  - Cachen töms aldrig, så invoice-cache har ingen backuptabell och inget återställningsjobb.
+- **Skrivskydd mot Raindance:** Raindance-kontot har bara läsrättigheter i databasen, och det är det som stoppar en
+  skrivning. `read-only` på datasourcen gör det inte, eftersom MSSQL-drivrutinens `setReadOnly` inte gör något. Spring
+  Batch jobbmetadata ligger i invoice-caches egen databas, och Raindance-datasourcen används bara av läsaren.
+- **Version och outbox:** `version` är epoch-millisekunder när ändringen sparas, `max(nu, sparad version + 1)`.
+  Steg 2 skriver fakturan och outbox-raden i samma transaktion. Varje ändrad hash ger en rad, också när ändringen inte
+  syns i meddelandet, utom för partstyper som inte publiceras (se Parter) ([beslut 107]).
+  - Outbox-rader för nya och ändrade fakturor skrivs bara när `dept44.rabbitmq.enabled` är på. En radering skriver
+    alltid en rad, med sin version.
+  - Relayn och dess health-indikator finns bara när `dept44.rabbitmq.enabled` är på. Raderingarna från tiden innan
+    publiceras när den slås på.
+  - Relayn körs bara schemalagt, inte direkt efter commit. Meddelandet har ingen `performedBy`.
+- **Envelope:** `objectId` är fakturanumret ([beslut 111]). `sourceModified` är tidpunkten då ändringen sparades,
+  och fakturadatumet för fakturorna från den första körningen ([beslut 109]). Meddelandet har inget namespace
+  ([beslut 104]). Vad `object` och aktiviteterna innehåller står i fråga 9 ([§13.1]).
+- **Parter:** Kunden är den enda parten, med partyId, partstyp och rollen `DEBTOR`, utan namn och adress
+  ([beslut 108]).
+  - Relayn slår upp partyId i api-service-party innan den publicerar och sparar varje funnet partyId med numret och
+    partstypen som nyckel, eftersom ett personnummer ger olika partyId som privatperson och som enskild firma. Steg 2
+    raderar de sparade partyId som ingen faktura i cachen längre har. Personer slås upp med
+    `POST /{municipalityId}/PRIVATE/partyIds`, i batchar med en konfigurerbar storlek, och företag med
+    `GET /{municipalityId}/ENTERPRISE/{legalId}/partyId`, ett i taget.
+  - Ett nummer som saknas i batchsvaret finns inte, och 404 och 400 på uppslaget av ett företag betyder att numret
+    inte finns. Kunden skickas då utan id. Den kan inte bli kund, och fakturan får inget engagemang. Varje annat fel,
+    också 400 på batchanropet, stoppar relayn, och raderna ligger kvar till nästa körning ([beslut 82]).
+  - Numret normaliseras enligt [§11.1] punkt 6. Ett nummer som ändå inte följer formatet i [§3.1], kontrollsiffran
+    inräknad, slås inte upp, och kunden skickas utan id.
+  - R2:s nummer har oftast tolv siffror: ett personnummer med sekel, eller ett organisationsnummer med `16` först, som
+    normaliseringen tar bort. RK:s nummer har tio siffror, och ett personnummer där får det århundrade som gör
+    personen yngre än 100 år ([beslut 54]).
+  - Kundtypen är `KUND_TAB_MOT` i RK och `KUNDTYP` i R2. Ett organisationsnummer ger `ENTERPRISE`. Ett personnummer
+    ger `PRIVATE` med 860 i RK och `K2` i R2, och `ENTERPRISE`, som en enskild firma, med 850 eller 870 i RK och `K1`
+    eller `K3` i R2. Ett personnummer med en annan kundtyp, eller utan kundtyp, ger en part utan id. Fakturan har då
+    ingen partstyp och publiceras oavsett konfigurationen. Relayn skriver en rad på INFO per körning med de kundtyper
+    som har gett en part utan id och hur många gånger, utan nummer ([beslut 108]).
+  - Partstyperna som publiceras står i konfigurationen, med `PRIVATE` och `ENTERPRISE` som förval ([beslut 104]). De
+    följer [§11.1] punkt 7, som asset-typerna hos party-assets. Jämförelsen skriver en outbox-rad för en ny eller
+    ändrad faktura bara när kundens partstyp står i konfigurationen före eller efter ändringen, och relayn publicerar
+    `DELETE` för en faktura vars partstyp inte står där. En radering skriver alltid en rad.
+  - Tas en typ bort körs republish för typen, och dess fakturor publiceras som `DELETE`. Läggs en typ till körs
+    republish, och dess fakturor publiceras som `UPDATE`. En typ som tidigare har tagits bort kommer tillbaka per
+    faktura först när versionen har ökat ([§3.4]).
+  - Anropen till Party undantas från dept44:s payload-logg, eftersom numren står i kroppen och i URL:en. Ett IO-fel
+    kastas om utan URL, med felet som orsak. Ett felsvar från Party kastas om med bara statusen, utan svarets title
+    och detail och utan det ursprungliga undantaget, eftersom Party kan ha numret i detail. Inget nummer hamnar i en
+    loggrad eller ett undantag, och ingen loggrad innehåller ett partyId ([§2]). PII-maskningen är påslagen med alla
+    kategorier.
+- **Radering:** En faktura som försvinner ur Raindance raderas ur cachen och publiceras som `DELETE` med outbox-radens
+  version. Det gäller också en faktura vars kund har fått adresskydd ([beslut 110]) eller har blivit ett dödsbo.
+- **Grundladdning:** `POST /{municipalityId}/invoice-events/republish` skriver outbox-rader utan aktiviteter för
+  fakturorna i cachen, asynkront med 202. Den läser cachen, inte Raindance.
+  - Utan parameter tar den med alla fakturor utom de vars partstyp inte står i konfigurationen. Med en partstyp som
+    parameter, `partyType`, tar den bara med fakturorna med den typen, också när typen inte står i konfigurationen, och
+    relayn publicerar dem då som `DELETE`.
+  - Republish och den nattliga körningen delar ett ShedLock-lås, som förlängs med `KeepAliveLockProvider` så länge
+    republish pågår. Republish medan låset hålls ger 409, och med RabbitMQ avslaget svarar den 503.
+  - Driftsättningen sker i två steg. Först körs jämförelsen med publiceringen avslagen, så att antalet ändringar per
+    natt kan mätas. Sedan slås publiceringen på, och republish körs en gång.
+- **Detaljer:** PDF:erna skickas aldrig och finns kvar i invoice-cache. invoice-cache lämnar ut en enskild faktura med
+  `GET /{municipalityId}/invoices?invoiceNumbers={objectId}`, med belopp, datum, status och OCR-nummer, och frontend
+  hämtar detaljerna där.
+- **Dataskydd:** Inget publiceras i produktion innan dataskyddsombudet har svarat om fakturor till privatpersoner och
+  enskilda firmor ([§13.1] fråga 10, [§13.2]).
+
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.4]: 03-meddelanden.md#34-versionsmatrisen
 [§3.7]: 03-meddelanden.md#37-felhantering
@@ -417,4 +522,14 @@ ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur 
 [§7.1]: 07-integrationer.md#71-uppslag-av-partyid
 [beslut 89]: 00-beslutslogg.md#beslut-89-byggr-integrators-sync-tar-fram-aktiviteter-som-det-schemalagda-jobbet
 [§6.2]: 06-rest-api.md#62-kundsökning-opensearch
+[§11.8]: #118-invoice-cache-invoice
+[beslut 54]: 00-beslutslogg.md#beslut-54-enskilda-firmor-kontrolleras-mot-folkbokföringen
+[beslut 104]: 00-beslutslogg.md#beslut-104-invoice-cache-publicerar-raindances-kundfakturor
+[beslut 105]: 00-beslutslogg.md#beslut-105-invoice-cache-hittar-ändringarna-med-en-hash-över-hela-fönstret
+[beslut 106]: 00-beslutslogg.md#beslut-106-fakturornas-historik-sparas-i-invoice-cache
+[beslut 107]: 00-beslutslogg.md#beslut-107-invoice-caches-outbox-avviker-från-111
+[beslut 108]: 00-beslutslogg.md#beslut-108-invoice-cache-slår-upp-partyid-och-skickar-kunden-utan-namn-och-adress
+[beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
+[beslut 110]: 00-beslutslogg.md#beslut-110-fakturor-till-kunder-med-adresskydd-publiceras-inte
+[beslut 111]: 00-beslutslogg.md#beslut-111-fakturanumret-är-fakturans-nyckel-och-r2-går-före-rk
 
