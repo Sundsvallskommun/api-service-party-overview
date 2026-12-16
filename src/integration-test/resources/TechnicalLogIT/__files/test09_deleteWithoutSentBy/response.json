@@ -1,0 +1,5 @@
+{
+	"detail": "Required header 'X-Sent-By' is not present.",
+	"status": 400,
+	"title": "Bad Request"
+}

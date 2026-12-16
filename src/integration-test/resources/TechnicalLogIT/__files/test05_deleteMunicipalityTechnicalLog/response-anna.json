@@ -1,0 +1,17 @@
+{
+	"content": [
+		{
+			"channel": "SCHEDULER",
+			"created": "2026-06-01T11:00:00+09:00",
+			"outcome": "PROTECTION_CHANGED",
+			"protectionLevel": "NONE",
+			"requestId": "request-4"
+		}
+	],
+	"page": {
+		"number": 0,
+		"size": 20,
+		"totalElements": 1,
+		"totalPages": 1
+	}
+}

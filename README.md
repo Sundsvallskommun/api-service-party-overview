@@ -189,29 +189,32 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 
 ## Configuration
 
-|                                 Property                                 |                                       Description                                       |
-|--------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker |
-| `integration.sources.<SOURCE>`                                           | The queue of each source. See below                                                     |
-| `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                  |
-| `spring.datasource.*`                                                    | The database                                                                            |
-| `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                         |
-| `spring.jpa.properties.hibernate.jdbc.time_zone`                         | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends       |
-| `spring.jpa.properties.hibernate.timezone.default_storage`               | `NORMALIZE`, as the entities, so that native statements store timestamps the same way   |
-| `spring.jpa.properties.hibernate.jdbc.batch_size`                        | `50`, so that a company profile with thousands of workplaces is written in batches      |
-| `spring.jpa.properties.hibernate.order_inserts`                          | `true`, so that the inserts are grouped per table and the batches are not broken up     |
-| `dept44.logback.pii-masking.enabled`                                     | On, with every category, as in [section 2][principer]                                   |
-| `spring.task.scheduling.pool.size`                                       | At least one thread per scheduled job                                                   |
-| `spring.datasource.hikari.maximum-pool-size`                             | Enough connections for every listener, the scheduled jobs and REST at the same time     |
-| `integration.citizen.url`                                                | Citizen v3 in the API gateway, written as described below                               |
-| `integration.legalentity.url`                                            | LegalEntity v2 in the API gateway, written as described below                           |
-| `integration.{citizen,legalentity}.connect-timeout`                      | `PT5S`                                                                                  |
-| `integration.{citizen,legalentity}.read-timeout`                         | `PT30S`                                                                                 |
-| `spring.security.oauth2.client.registration.{citizen,legalentity}.*`     | The OAuth2 clients: `client-id` and `client-secret`                                     |
-| `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                        |
-| `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below          |
-| `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                    |
-| `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                    |
+|                                 Property                                 |                                              Description                                              |
+|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
+| `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker               |
+| `integration.sources.<SOURCE>`                                           | The queue of each source. See below                                                                   |
+| `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                                |
+| `spring.datasource.*`                                                    | The database                                                                                          |
+| `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                                       |
+| `spring.jpa.properties.hibernate.jdbc.time_zone`                         | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends                     |
+| `spring.jpa.properties.hibernate.timezone.default_storage`               | `NORMALIZE`, as the entities, so that native statements store timestamps the same way                 |
+| `spring.jpa.properties.hibernate.jdbc.batch_size`                        | `50`, so that a company profile with thousands of workplaces is written in batches                    |
+| `spring.jpa.properties.hibernate.order_inserts`                          | `true`, so that the inserts are grouped per table and the batches are not broken up                   |
+| `dept44.logback.pii-masking.enabled`                                     | On, with every category, as in [section 2][principer]                                                 |
+| `spring.task.scheduling.pool.size`                                       | At least one thread per scheduled job                                                                 |
+| `spring.datasource.hikari.maximum-pool-size`                             | Enough connections for every listener, the scheduled jobs and REST at the same time                   |
+| `integration.citizen.url`                                                | Citizen v3 in the API gateway, written as described below                                             |
+| `integration.legalentity.url`                                            | LegalEntity v2 in the API gateway, written as described below                                         |
+| `integration.{citizen,legalentity}.connect-timeout`                      | `PT5S`                                                                                                |
+| `integration.{citizen,legalentity}.read-timeout`                         | `PT30S`                                                                                               |
+| `spring.security.oauth2.client.registration.{citizen,legalentity}.*`     | The OAuth2 clients: `client-id` and `client-secret`                                                   |
+| `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                                      |
+| `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below                        |
+| `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                                  |
+| `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                                  |
+| `technical-log.retention`                                                | `P5Y`. The nightly purge deletes older rows in the technical log. A positive `Period`                 |
+| `technical-log.delete-batch-size`                                        | `1000`. Rows per transaction when the technical log is deleted                                        |
+| `scheduler.technical-log-retention.*`                                    | The purge's `cron` (`0 0 3 * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT1H`) |
 
 `integration.sources` maps each source to its queue. A source name has only upper case letters A to Z, digits and
 underscores, starts with a letter and has at most 64 characters. The service does not start if the map is empty, if a
@@ -295,6 +298,57 @@ database is tested in JUnit tests, as above.
 `namespace` is an optional query parameter that may be repeated. With it, only the details in those namespaces and the
 global ones are returned. Lists are pages of at most 100 items, with the items in `content` and `size`, `number`,
 `totalElements` and `totalPages` in `page`. The rules are in [section 6][rest-api].
+
+## Deleting customers
+
+- `DELETE /{municipalityId}/customers/{partyId}` deletes the customer with everything it owns. It also deletes the
+  person's contact rows at other customers in the municipality, from every source, also when the person is only a
+  contact person. The answer is 404 only when the person is neither a customer nor a contact person in the
+  municipality. The customer's rows for `CUSTOMER` in `source_object` become tombstones, so that an older
+  `CUSTOMER UPDATE` does not create the customer again ([section 3.6][kundradering]).
+- The sole traders that the person owns are customers of their own and are not deleted with the person. When a request
+  under the GDPR covers them, look each one up with `POST /{municipalityId}/customers/lookup`, the owner's personal
+  identity number and `ENTERPRISE`, and delete it with its own partyId.
+- The technical log is kept, and is deleted separately, as described below.
+
+### Deleting a customer directly in the database
+
+Delete over REST when the service runs, since that also writes the technical log and marks the customers that lost
+contact rows for the search index. Without the service, delete by the municipality and the person's partyId, in lower
+case, in one transaction. The foreign keys delete what the customer owns, and the other statements delete the rows that
+have no foreign key to the customer:
+
+```sql
+start transaction;
+delete from customer where municipality_id = :municipalityId and party_id = :partyId;
+delete from technical_log where municipality_id = :municipalityId and party_id = :partyId;
+delete from source_object where municipality_id = :municipalityId and object_type = 'CUSTOMER' and object_id = :partyId;
+delete from contact where party_id = :partyId and customer_id in (select id from customer where municipality_id = :municipalityId);
+commit;
+```
+
+## The technical log
+
+- `GET /{municipalityId}/customers/{partyId}/technical-log` returns what has happened to the customer, newest first,
+  also after the customer was deleted. Only `created` can be sorted by.
+- `DELETE /{municipalityId}/customers/{partyId}/technical-log` deletes the party's rows, and with `createdBefore` only
+  the older ones. `DELETE /{municipalityId}/technical-log?createdBefore=` deletes the municipality's rows that are
+  older than `createdBefore`, which is required there.
+- `createdBefore` is a point in time with a zone in ISO 8601, such as `2021-01-01T00:00:00Z`. A `+` in the offset is
+  written as `%2B` in the URL. A value without a zone, an empty value or one in the future gives 400. Both deletions
+  require `X-Sent-By`.
+- Each deletion over REST is written to the application log on INFO with the caller, `createdBefore`, whether it
+  concerned one party and the number of rows deleted, but never with the partyId:
+
+  ```
+  The technical log was deleted over REST by joe01doe; type=adAccount: municipality 2281, createdBefore 2021-01-01T00:00Z, one party: true, rows deleted: 12
+  ```
+- `TechnicalLogRetentionScheduler` deletes the rows in every municipality that are older than
+  `technical-log.retention`, every night at 03:00, and logs the number of rows on INFO. ShedLock lets one pod at a time
+  run it.
+- The rows are deleted in batches of `technical-log.delete-batch-size`, each in a transaction of its own. A deletion
+  that fails part of the way leaves the earlier batches deleted, and can be run again. The rules are in
+  [section 8.2][teknisk-logg].
 
 ## Party roles
 
@@ -418,6 +472,8 @@ Copyright (c) 2026 Sundsvalls kommun
 [datamodell]: docs/arkitektur/04-datamodell.md#43-tabellerna
 [drift]: docs/arkitektur/12-drift.md
 [topologi]: docs/arkitektur/03-meddelanden.md#32-topologi
+[kundradering]: docs/arkitektur/03-meddelanden.md#36-kundradering
+[teknisk-logg]: docs/arkitektur/08-teknisk-logg.md#82-radering-av-den-tekniska-loggen
 [partsroller]: docs/arkitektur/05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [skydd]: docs/arkitektur/05-synlighet-och-kunddata.md#54-skyddad-identitet
 [rest-api]: docs/arkitektur/06-rest-api.md

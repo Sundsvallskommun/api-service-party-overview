@@ -12,7 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
+import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.CustomerLookup;
 import se.sundsvall.partyoverview.service.CustomerLookupService;
 import se.sundsvall.partyoverview.service.CustomerService;
@@ -134,6 +136,56 @@ class CustomerResourceFailureTest {
 		assertThat(problem).isNotNull();
 		assertThat(problem.getViolations()).extracting(violation -> violation.message())
 			.containsExactlyInAnyOrder("not a valid municipality ID", INVALID_NAMESPACE_MESSAGE);
+	}
+
+	@Test
+	void deleteCustomerWithoutSentBy() {
+		webTestClient.delete()
+			.uri("/{municipalityId}/customers/{partyId}", MUNICIPALITY_ID, PARTY_ID)
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody(Problem.class)
+			.value(problem -> assertThat(problem.getDetail()).contains(Identifier.HEADER_NAME));
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidSentBy")
+	void deleteCustomerWithInvalidSentBy(final String sentBy, final String expectedDetail) {
+		webTestClient.delete()
+			.uri("/{municipalityId}/customers/{partyId}", MUNICIPALITY_ID, PARTY_ID)
+			.header(Identifier.HEADER_NAME, sentBy)
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody(Problem.class)
+			.value(problem -> assertThat(problem.getDetail()).startsWith(expectedDetail));
+	}
+
+	private static Stream<Arguments> invalidSentBy() {
+		return Stream.of(
+			arguments("joe01doe", "X-Sent-By is missing or cannot be parsed"),
+			arguments("a".repeat(256) + "; type=adAccount", "X-Sent-By is longer than 255 characters"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidDeletePaths")
+	void deleteCustomerWithInvalidPath(final String municipalityId, final String partyId, final String expectedField, final String expectedMessage) {
+		final var problem = webTestClient.delete()
+			.uri("/{municipalityId}/customers/{partyId}", municipalityId, partyId)
+			.header(Identifier.HEADER_NAME, "joe01doe; type=adAccount")
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectHeader().contentType(APPLICATION_PROBLEM_JSON)
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		assertSingleViolation(problem, expectedField, expectedMessage);
+	}
+
+	private static Stream<Arguments> invalidDeletePaths() {
+		return Stream.of(
+			arguments("bad-municipality-id", PARTY_ID, "municipalityId", "not a valid municipality ID"),
+			arguments(MUNICIPALITY_ID, "not-a-uuid", "partyId", "not a valid UUID"));
 	}
 
 	private ConstraintViolationProblem getCustomer(final String municipalityId, final String partyId, final String uri) {

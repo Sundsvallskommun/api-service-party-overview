@@ -1,0 +1,17 @@
+{
+	"content": [
+		{
+			"channel": "REST",
+			"created": "${json-unit.any-string}",
+			"outcome": "CONTACT_REMOVED",
+			"requestId": "${json-unit.any-string}",
+			"source": "REST"
+		}
+	],
+	"page": {
+		"number": 0,
+		"size": 20,
+		"totalElements": 1,
+		"totalPages": 1
+	}
+}

@@ -73,22 +73,24 @@ Den tekniska loggen gallras efter en lagringstid ([beslut 60]). Den raderas inte
 
 - `TechnicalLogRetentionScheduler` (`@Dept44Scheduled` med ShedLock) körs varje natt och raderar rader vars `created`
   är äldre än `technical-log.retention` via `idx_technical_log_created`. Lagringstiden binds som `java.time.Period`
-  (förval `P5Y`), och gränsen räknas som `OffsetDateTime.now(clock).minus(retention)`, eftersom ett `Period` med år
-  inte går att dra från ett `Instant`.
+  (förval `P5Y`), och gränsen räknas i klockans zon som `ZonedDateTime.now(clock).minus(retention)`, eftersom ett
+  `Period` med år inte går att dra från ett `Instant`. Gränsen får zonens förskjutning den dag den hamnar på.
 - Rader kan också raderas via REST ([§6.1]):
   - `DELETE /{municipalityId}/customers/{partyId}/technical-log` raderar partens rader, och med `createdBefore` bara de
     som är äldre. Det används t.ex. för en enskild persons begäran enligt GDPR ([beslut 29]), också när kunden redan är
     raderad.
   - `DELETE /{municipalityId}/technical-log?createdBefore=` raderar kommunens rader som är äldre än `createdBefore`,
     som krävs. Kommunens logg har ingen `GET`, eftersom loggen läses per kund ([beslut 99]).
-  - `createdBefore` är en tidpunkt med zon enligt ISO 8601 och får inte ligga i framtiden, annars blir svaret 400.
+  - `createdBefore` är en tidpunkt med zon enligt ISO 8601 och får inte ligga i framtiden, annars blir svaret 400. Ett
+    tomt `createdBefore` ger också 400, så att det inte raderar alla partens rader som ett utelämnat gör.
 - Varje radering via REST loggas på INFO i applikationsloggen med anroparen från `X-Sent-By`, `createdBefore`, om den
   gällde en part och antalet raderade rader. partyId:t loggas aldrig, så raderingen går att spåra utan att den raderade
   personen pekas ut.
 - Båda raderar i batchar om `technical-log.delete-batch-size` (förval 1 000) med `LIMIT` och en transaktion per batch,
-  så att låsen hålls korta.
+  så att låsen hålls korta. Varje batch körs med `DeadlockRetry` ([§3.3]). En batch som misslyckas stoppar raderingen,
+  och de tidigare batcharna förblir raderade.
 
-Inget annat gallras efter en lagringstid:
+Inget annat gallras efter en lagringstid, utom tombstones för `CUSTOMER`:
 
 - Historik och kontakter följer sina engagemang och sin kund. Undantaget är en kontaktpersons rader från källornas
   objekt, som också raderas när parten raderas, även automatiskt. Funktionärernas rader och kontaktpersonerna från
@@ -98,9 +100,11 @@ Inget annat gallras efter en lagringstid:
   pekar på den ([§5.4]).
 - En persons rad i `contact_setting` följer ContactSettings och raderas när inställningen tas bort där, eller när
   personen raderas med `CUSTOMER DELETE` eller via REST ([§5.6]).
-- Tombstones i `source_object` sparas för alltid ([beslut 12]). Rader för `CUSTOMER`, som innehåller partyId, blir
-  aldrig tombstones och raderas med kunden ([§3.6]).
+- Tombstones i `source_object` sparas för alltid ([beslut 12]). Undantaget är tombstones för `CUSTOMER`, som innehåller
+  partyId. De uppstår när kunden raderas med `CUSTOMER DELETE` eller via REST, och den nattliga kontrollen gallrar dem
+  efter 30 dagar ([§3.6], [beslut 101]).
 
+[§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
 [§3.6]: 03-meddelanden.md#36-kundradering
 [§3.7]: 03-meddelanden.md#37-felhantering
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
@@ -116,4 +120,5 @@ Inget annat gallras efter en lagringstid:
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 99]: 00-beslutslogg.md#beslut-99-api-designen-följer-rest-på-nivå-2
+[beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
 

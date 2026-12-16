@@ -1,11 +1,13 @@
 package se.sundsvall.partyoverview.service;
 
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.PessimisticLockingFailureException;
 import se.sundsvall.partyoverview.integration.db.ContactRepository;
 import se.sundsvall.partyoverview.integration.db.ContactRepository.ContactRow;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
@@ -14,11 +16,15 @@ import se.sundsvall.partyoverview.integration.db.NoteRepository;
 import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
+import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
 import se.sundsvall.partyoverview.service.model.LogContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -131,6 +137,69 @@ class CustomerDeletionTest {
 		customerDeletion.delete(CONTEXT, List.of());
 
 		verifyNoInteractions(technicalLogService, customerRepository);
+	}
+
+	/**
+	 * The customer is locked after the source rows, which the caller locked, and deleted last, after the contact rows.
+	 */
+	@Test
+	void deletePersonRemovesTheContactRowsMakesTheSourceRowsTombstonesAndDeletesTheCustomerLast() {
+		final var customer = customer();
+		final var sourceObjects = List.of(SourceObjectEntity.create(), SourceObjectEntity.create());
+		final var rows = List.of(row("row-1", "c-2", "p-2", "CASE_DATA"));
+		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.of(customer));
+		when(sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId("2281", ObjectType.CUSTOMER, "party-id")).thenReturn(2L);
+		when(contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNot("party-id", "2281", "party-id")).thenReturn(rows);
+
+		assertThat(customerDeletion.deletePerson(CONTEXT, "2281", "party-id", sourceObjects)).isTrue();
+
+		assertThat(sourceObjects).allSatisfy(row -> assertThat(row.isDeleted()).isTrue());
+		final var order = inOrder(customerRepository, sourceObjectRepository, contactRepository, technicalLogService);
+		order.verify(customerRepository).findForUpdateByMunicipalityIdAndPartyId("2281", "party-id");
+		order.verify(sourceObjectRepository).countByMunicipalityIdAndObjectTypeAndObjectId("2281", ObjectType.CUSTOMER, "party-id");
+		order.verify(contactRepository).deleteAllByIdIn(List.of("row-1"));
+		order.verify(technicalLogService).log(CONTEXT, customer, CUSTOMER_DELETED);
+		order.verify(customerRepository).deleteAllByIdIn(List.of("customer-id"));
+	}
+
+	@Test
+	void deletePersonOfAPersonWhoIsOnlyAContactPerson() {
+		final var rows = List.of(row("row-1", "c-2", "p-2", "CASE_DATA"));
+		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.empty());
+		when(sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId("2281", ObjectType.CUSTOMER, "party-id")).thenReturn(0L);
+		when(contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNot("party-id", "2281", "party-id")).thenReturn(rows);
+
+		assertThat(customerDeletion.deletePerson(CONTEXT, "2281", "party-id", List.of())).isTrue();
+
+		verify(contactRepository).deleteAllByIdIn(List.of("row-1"));
+		verify(customerRepository, never()).deleteAllByIdIn(any());
+	}
+
+	@Test
+	void deletePersonOfAPersonWhoIsNeitherACustomerNorAContactPerson() {
+		final var tombstone = SourceObjectEntity.create();
+		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.empty());
+		when(sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId("2281", ObjectType.CUSTOMER, "party-id")).thenReturn(1L);
+		when(contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNot("party-id", "2281", "party-id")).thenReturn(List.of());
+
+		assertThat(customerDeletion.deletePerson(CONTEXT, "2281", "party-id", List.of(tombstone))).isFalse();
+
+		verify(customerRepository, never()).deleteAllByIdIn(any());
+		verifyNoInteractions(technicalLogService);
+	}
+
+	@Test
+	void deletePersonFailsWhenAnotherSourcesRowWasCommittedAfterTheLock() {
+		final var sourceObjects = List.of(SourceObjectEntity.create());
+		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.of(customer()));
+		when(sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId("2281", ObjectType.CUSTOMER, "party-id")).thenReturn(2L);
+
+		assertThatThrownBy(() -> customerDeletion.deletePerson(CONTEXT, "2281", "party-id", sourceObjects))
+			.isInstanceOf(PessimisticLockingFailureException.class);
+
+		assertThat(sourceObjects.getFirst().isDeleted()).isFalse();
+		verifyNoInteractions(contactRepository, technicalLogService);
+		verify(customerRepository, never()).deleteAllByIdIn(any());
 	}
 
 	private static CustomerEntity customer() {
