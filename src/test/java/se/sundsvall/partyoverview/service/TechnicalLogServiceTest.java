@@ -217,6 +217,23 @@ class TechnicalLogServiceTest {
 			"The technical log was deleted over REST by joe01doe; type=adAccount: municipality 2281, createdBefore 2025-01-01T00:00Z, one party: false, rows deleted: 1");
 	}
 
+	/**
+	 * A forged line would follow a line break in a value from the request. Each line break is logged as a space.
+	 */
+	@Test
+	void theCallerAndTheMunicipalityAreLoggedWithoutLineBreaks(final CapturedOutput output) {
+		final var createdBefore = OffsetDateTime.parse("2025-01-01T00:00:00Z");
+		final var municipalityId = "2281\r\nforged";
+		final var caller = Identifier.create().withType(Identifier.Type.AD_ACCOUNT).withValue("joe01doe\nforged").withTypeString("adAccount");
+		runTheWork();
+		when(technicalLogRepository.findIdsByMunicipalityIdAndCreatedBefore(municipalityId, createdBefore, LIMIT)).thenReturn(ids());
+
+		service.deleteMunicipalityLog(municipalityId, createdBefore, caller);
+
+		assertThat(output).contains(
+			"The technical log was deleted over REST by joe01doe forged; type=adAccount: municipality 2281  forged, createdBefore 2025-01-01T00:00Z, one party: false, rows deleted: 0");
+	}
+
 	@Test
 	void aPointInTimeThatIsNowIsAccepted() {
 		final var now = OffsetDateTime.ofInstant(NOW, ZoneOffset.ofHours(-5));

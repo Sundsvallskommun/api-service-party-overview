@@ -31,6 +31,7 @@ import se.sundsvall.partyoverview.service.search.SearchIndexMarker;
 
 import static org.apache.commons.lang3.StringUtils.truncate;
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;
+import static se.sundsvall.dept44.util.LogUtils.sanitizeForLogging;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CONTACT_REMOVED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_DELETED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.PROTECTION_CHANGED;
@@ -80,7 +81,7 @@ public class TechnicalLogService {
 	@Transactional(propagation = MANDATORY)
 	public void log(final LogContext context, final CustomerEntity customer, final Outcome outcome) {
 		final var protectionLevel = outcome == PROTECTION_CHANGED ? customer.getProtectionLevel() : null;
-		log(context, customer.getId(), customer.getMunicipalityId(), customer.getPartyId(), outcome, protectionLevel);
+		writeRow(context, customer.getId(), customer.getMunicipalityId(), customer.getPartyId(), outcome, protectionLevel);
 	}
 
 	/**
@@ -96,6 +97,11 @@ public class TechnicalLogService {
 	 */
 	@Transactional(propagation = MANDATORY)
 	public void log(final LogContext context, final String customerId, final String municipalityId, final String partyId, final Outcome outcome,
+		final ProtectionLevel protectionLevel) {
+		writeRow(context, customerId, municipalityId, partyId, outcome, protectionLevel);
+	}
+
+	private void writeRow(final LogContext context, final String customerId, final String municipalityId, final String partyId, final Outcome outcome,
 		final ProtectionLevel protectionLevel) {
 		technicalLogRepository.save(TechnicalLogEntity.create()
 			.withMunicipalityId(municipalityId)
@@ -208,12 +214,13 @@ public class TechnicalLogService {
 
 	/**
 	 * Logs who deleted rows over REST, and which, without the partyId, so that the deletion can be traced without
-	 * pointing out the deleted person.
+	 * pointing out the deleted person. The caller and the municipality come from the request, and are logged with each
+	 * line break as a space and without other characters outside printable ASCII.
 	 */
 	private static void logDeletion(final Identifier caller, final String municipalityId, final OffsetDateTime createdBefore, final boolean forParty,
 		final long deleted) {
-		LOG.info("The technical log was deleted over REST by {}: municipality {}, createdBefore {}, one party: {}, rows deleted: {}", caller.toHeaderValue(),
-			municipalityId, createdBefore, forParty, deleted);
+		LOG.info("The technical log was deleted over REST by {}: municipality {}, createdBefore {}, one party: {}, rows deleted: {}",
+			sanitizeForLogging(caller.toHeaderValue()), sanitizeForLogging(municipalityId), createdBefore, forParty, deleted);
 	}
 
 	/**
