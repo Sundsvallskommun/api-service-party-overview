@@ -2,6 +2,7 @@ package se.sundsvall.partyoverview.service;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,11 +13,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import se.sundsvall.dept44.problem.ThrowableProblem;
+import se.sundsvall.dept44.requestid.RequestId;
+import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.ContactChannel;
 import se.sundsvall.partyoverview.api.model.EnterpriseProfile;
 import se.sundsvall.partyoverview.api.model.Workplace;
 import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
+import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
@@ -24,10 +28,14 @@ import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileReader;
 import se.sundsvall.partyoverview.service.model.Contacts;
+import se.sundsvall.partyoverview.service.model.LogContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -62,12 +70,20 @@ class CustomerServiceTest {
 	@Mock
 	private EnterpriseProfileReader enterpriseProfileReaderMock;
 
+	@Mock
+	private CustomerDeletion customerDeletionMock;
+
+	@Mock
+	private DeadlockRetry deadlockRetryMock;
+
 	@InjectMocks
 	private CustomerService customerService;
 
 	@AfterEach
 	void verifyNoOtherCalls() {
-		verifyNoMoreInteractions(customerRepositoryMock, customerAddressRepositoryMock, registryPersonRepositoryMock, contactReaderMock, enterpriseProfileReaderMock);
+		RequestId.reset();
+		verifyNoMoreInteractions(customerRepositoryMock, customerAddressRepositoryMock, registryPersonRepositoryMock, contactReaderMock, enterpriseProfileReaderMock,
+			customerDeletionMock, deadlockRetryMock);
 	}
 
 	@Test
@@ -162,5 +178,40 @@ class CustomerServiceTest {
 		final var pageable = PageRequest.of(0, 20);
 		assertThatThrownBy(() -> customerService.getWorkplaces(MUNICIPALITY_ID, PARTY_ID, pageable))
 			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> assertThat(problem.getStatus()).isEqualTo(NOT_FOUND));
+	}
+
+	@Test
+	void deleteCustomerDeletesThePersonWithTheLowerCasePartyIdInOneRetriedTransaction() {
+		RequestId.init("request-id");
+		runTheWork();
+		when(customerDeletionMock.deletePerson(any(), eq(MUNICIPALITY_ID), eq(PARTY_ID))).thenReturn(true);
+
+		customerService.deleteCustomer(MUNICIPALITY_ID, PARTY_ID.toUpperCase(), caller());
+
+		verify(deadlockRetryMock).execute(any());
+		verify(customerDeletionMock).deletePerson(LogContext.rest("request-id", "joe01doe"), MUNICIPALITY_ID, PARTY_ID);
+	}
+
+	@Test
+	void deleteCustomerGives404WhenThePersonIsNeitherACustomerNorAContactPerson() {
+		runTheWork();
+		when(customerDeletionMock.deletePerson(any(), eq(MUNICIPALITY_ID), eq(PARTY_ID))).thenReturn(false);
+
+		assertThatThrownBy(() -> customerService.deleteCustomer(MUNICIPALITY_ID, PARTY_ID, caller()))
+			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> {
+				assertThat(problem.getStatus()).isEqualTo(NOT_FOUND);
+				assertThat(problem.getDetail()).isEqualTo("The party is neither a customer nor a contact person at a customer in the municipality");
+			});
+
+		verify(deadlockRetryMock).execute(any());
+		verify(customerDeletionMock).deletePerson(any(), eq(MUNICIPALITY_ID), eq(PARTY_ID));
+	}
+
+	private void runTheWork() {
+		when(deadlockRetryMock.execute(any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
+	}
+
+	private static Identifier caller() {
+		return Identifier.create().withType(Identifier.Type.AD_ACCOUNT).withValue("joe01doe").withTypeString("adAccount");
 	}
 }

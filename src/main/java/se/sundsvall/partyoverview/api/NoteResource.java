@@ -57,7 +57,6 @@ import static org.springframework.web.util.UriComponentsBuilder.fromPath;
 @ApiResponse(responseCode = "400", description = "Bad request", content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(oneOf = {
 	Problem.class, ConstraintViolationProblem.class
 })))
-@ApiResponse(responseCode = "404", description = "Not found", content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class)))
 @ApiResponse(responseCode = "500", description = "Internal server error", content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class)))
 class NoteResource {
 
@@ -69,6 +68,8 @@ class NoteResource {
 	private static final String PARTY_ID_EXAMPLE = "81471222-5798-11e9-ae24-57fa13b361e1";
 	private static final String NOTE_ID_EXAMPLE = "3c1d6a0e-5b8f-4f0a-9d2e-6f7a8b9c0d1e";
 	private static final String IF_MATCH_DESCRIPTION = "The note's ETag from the latest read. Several ETags can be given, and a weak ETag is compared as a strong one";
+	private static final String CUSTOMER_NOT_FOUND = "The municipality has no customer with the partyId";
+	private static final String NOTE_NOT_FOUND = "The municipality has no customer with the partyId, or the customer has no note with the noteId";
 
 	private final NoteService noteService;
 
@@ -81,7 +82,12 @@ class NoteResource {
 		description = """
 			Returns the customer's notes. Without a namespace filter the notes in all namespaces are returned, and with it the notes \
 			without a namespace too. Sorted by created,desc by default, and only created and modified can be sorted by. At most 100 per page.""",
-		responses = @ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true))
+		responses = {
+			@ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true),
+			@ApiResponse(responseCode = "404",
+				description = CUSTOMER_NOT_FOUND,
+				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class)))
+		})
 	ResponseEntity<Page<Note>> getNotes(
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,
 		@Parameter(name = "partyId", description = "The customer's partyId", example = PARTY_ID_EXAMPLE) @ValidUuid @PathVariable final String partyId,
@@ -131,10 +137,15 @@ class NoteResource {
 	@GetMapping(path = "/{noteId}", produces = APPLICATION_JSON_VALUE)
 	@Operation(summary = "Get a note",
 		description = "Returns the note, with its version as ETag. A note of another customer gives 404.",
-		responses = @ApiResponse(responseCode = "200",
-			description = "Successful operation",
-			useReturnTypeSchema = true,
-			headers = @Header(name = ETAG, description = "The note's version as a strong ETag", schema = @Schema(type = "string"))))
+		responses = {
+			@ApiResponse(responseCode = "200",
+				description = "Successful operation",
+				useReturnTypeSchema = true,
+				headers = @Header(name = ETAG, description = "The note's version as a strong ETag", schema = @Schema(type = "string"))),
+			@ApiResponse(responseCode = "404",
+				description = NOTE_NOT_FOUND,
+				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class)))
+		})
 	ResponseEntity<Note> getNote(
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,
 		@Parameter(name = "partyId", description = "The customer's partyId", example = PARTY_ID_EXAMPLE) @ValidUuid @PathVariable final String partyId,
@@ -156,6 +167,9 @@ class NoteResource {
 				description = "Successful operation",
 				useReturnTypeSchema = true,
 				headers = @Header(name = ETAG, description = "The note's new version as a strong ETag", schema = @Schema(type = "string"))),
+			@ApiResponse(responseCode = "404",
+				description = NOTE_NOT_FOUND,
+				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
 			@ApiResponse(responseCode = "412",
 				description = "The note has been changed since it was read, or If-Match has no ETag",
 				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
@@ -190,6 +204,9 @@ class NoteResource {
 			(no engagements, notes, contact persons from REST or CUSTOMER data). If-Match must have the note's ETag.""",
 		responses = {
 			@ApiResponse(responseCode = "204", description = "Successful operation", useReturnTypeSchema = true),
+			@ApiResponse(responseCode = "404",
+				description = NOTE_NOT_FOUND,
+				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
 			@ApiResponse(responseCode = "412",
 				description = "The note has been changed since it was read, or If-Match has no ETag",
 				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
@@ -212,7 +229,12 @@ class NoteResource {
 	@GetMapping(path = "/{noteId}/history", produces = APPLICATION_JSON_VALUE)
 	@Operation(summary = "Get a note's history",
 		description = "Returns the note's history, sorted by occurred,desc by default. Only occurred can be sorted by.",
-		responses = @ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true))
+		responses = {
+			@ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true),
+			@ApiResponse(responseCode = "404",
+				description = NOTE_NOT_FOUND,
+				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class)))
+		})
 	ResponseEntity<Page<HistoryEntry>> getHistory(
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,
 		@Parameter(name = "partyId", description = "The customer's partyId", example = PARTY_ID_EXAMPLE) @ValidUuid @PathVariable final String partyId,

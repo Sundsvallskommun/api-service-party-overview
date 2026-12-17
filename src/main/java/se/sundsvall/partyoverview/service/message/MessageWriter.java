@@ -240,12 +240,12 @@ class MessageWriter {
 	/**
 	 * Writes a {@code CUSTOMER DELETE}. Every source's row for the customer in {@code source_object} is locked before the
 	 * customer. The message is stale only when its version is lower than the source's row, also when the row is a
-	 * tombstone ({@link VersionDecision#isStaleCustomerDelete}). A {@code DELETE} that is not stale creates the
-	 * source's row as a tombstone when it is missing, before the customer is locked as in an {@code UPDATE}. It then
-	 * deletes the person's contact rows at the other customers in the municipality, from every source, also when the
-	 * person is no customer, makes every source's row a tombstone, the source's own with the message's version, and last
-	 * deletes the customer, if it exists. A tombstone stops an older {@code CUSTOMER UPDATE} from creating the customer
-	 * again.
+	 * tombstone ({@link VersionDecision#isStaleCustomerDelete}). A {@code DELETE} that is not stale gives the source's row
+	 * the message's version, or creates it as a tombstone when it is missing, before the customer is locked as in an
+	 * {@code UPDATE}. {@link CustomerDeletion#deletePerson} then deletes the person's contact rows at the other customers
+	 * in the municipality, from every source, also when the person is no customer, makes every source's row a tombstone
+	 * and last deletes the customer, if it exists. A tombstone stops an older {@code CUSTOMER UPDATE} from creating the
+	 * customer again.
 	 *
 	 * @throws PessimisticLockingFailureException if another source's row for the customer was committed after the rows
 	 *                                            were locked, so that {@code DeadlockRetry} runs the transaction again
@@ -262,18 +262,8 @@ class MessageWriter {
 			logStale(write);
 			return;
 		}
-		if (stored.isEmpty()) {
-			sourceObjects.add(createSourceObject(change, partyId));
-		}
-		final var customer = customerRepository.findForUpdateByMunicipalityIdAndPartyId(change.municipalityId(), partyId);
-		if (sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId(change.municipalityId(), ObjectType.CUSTOMER, partyId) != sourceObjects.size()) {
-			throw new PessimisticLockingFailureException("Another source's CUSTOMER row was committed while the customer was being deleted");
-		}
-		customerDeletion.removeContactRows(write.context, change.municipalityId(), contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNot(partyId,
-			change.municipalityId(), partyId));
-		sourceObjects.forEach(row -> row.setDeleted(true));
-		stored.ifPresent(row -> row.setVersion(change.version()));
-		customer.ifPresent(deleted -> customerDeletion.delete(write.context, List.of(deleted)));
+		stored.ifPresentOrElse(row -> row.setVersion(change.version()), () -> sourceObjects.add(createSourceObject(change, partyId)));
+		customerDeletion.deletePerson(write.context, change.municipalityId(), partyId, sourceObjects);
 	}
 
 	private SourceObjectEntity createSourceObject(final ObjectChange change, final String objectId) {

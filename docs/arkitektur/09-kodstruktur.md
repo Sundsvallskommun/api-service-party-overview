@@ -23,7 +23,8 @@ se.sundsvall.partyoverview
 │  │                            och LegalEntity, §7.2), PartyLookup (Citizens och LegalEntitys svar för en ny kund,
 │  │                            i meddelandeflödet och via REST), RestCustomerWriter (låser eller skapar kunden när
 │  │                            ett anrop skapar den, och raderar den när den inte har något kvar, §7.2),
-│  │                            CustomerDeletion (vad som håller kvar en kund och raderingen av den, §3.6)
+│  │                            CustomerDeletion (vad som håller kvar en kund och raderingen av den, §3.6),
+│  │                            TechnicalLogProperties (lagringstiden och batchstorleken i technical-log, §8.2)
 │  ├─ message/                  MessageService (ingen tx), MessageWriter (tx via DeadlockRetry), PartyClassifier och
 │  │                            RoleClassifications (klassar parterna, §5.3), PreparedMessage (meddelandet med svaren
 │  │                            från Citizen och LegalEntity), VersionDecision (versionsmatrisen, §3.4)
@@ -111,6 +112,8 @@ se.sundsvall.partyoverview
 - **Schemaläggningen:** `Application` har `@EnableScheduling`, så att Spring Boot skapar trådpoolen för schemalagda
   jobb med storleken i `spring.task.scheduling.pool.size`. `dept44-starter-scheduler` slår på schemaläggningen först
   efter att Spring Boot har bestämt att inte skapa poolen ([§12]).
+- **Tiden:** `Application` har en `Clock`-bean. Gallringen av den tekniska loggen och kontrollen att `createdBefore`
+  inte ligger i framtiden läser tiden från den, så att ett test kan flytta klockan ([§8.2]).
 - **Kommentarer och javadoc** beskriver vad koden gör, inte hur den kom till. Kontrakt som anroparen behöver känna till,
   som transaktionsgränser och felvägar, står med.
 - **Inga TODO:s** och ingen bortkommenterad kod.
@@ -120,6 +123,7 @@ se.sundsvall.partyoverview
 [beslut 68]: 00-beslutslogg.md#beslut-68-lyssnarna-använder-direct-containern
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.7]: 03-meddelanden.md#37-felhantering
+[§8.2]: 08-teknisk-logg.md#82-radering-av-den-tekniska-loggen
 [§12]: 12-drift.md
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner

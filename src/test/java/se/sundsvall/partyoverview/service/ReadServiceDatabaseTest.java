@@ -16,10 +16,12 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 import se.sundsvall.partyoverview.api.model.ContactChannel;
 import se.sundsvall.partyoverview.api.model.ContactPerson;
 import se.sundsvall.partyoverview.api.model.Engagement;
+import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.RecordingStatementInspector;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileReader;
 
@@ -46,6 +48,14 @@ class ReadServiceDatabaseTest {
 
 	private final List<String> customerIds = new ArrayList<>();
 	private final List<String> registryPartyIds = new ArrayList<>();
+
+	/** Deletes customers, which the reads do not use */
+	@MockitoBean
+	private CustomerDeletion customerDeletion;
+
+	/** Runs the deletions, which the reads do not use */
+	@MockitoBean
+	private DeadlockRetry deadlockRetry;
 
 	@Autowired
 	private CustomerService customerService;

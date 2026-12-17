@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import se.sundsvall.partyoverview.integration.db.ContactRepository;
@@ -15,6 +16,7 @@ import se.sundsvall.partyoverview.integration.db.NoteRepository;
 import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
+import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
 import se.sundsvall.partyoverview.service.model.LogContext;
 
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;
@@ -24,7 +26,8 @@ import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_D
 
 /**
  * Deletes customers and the contact rows of deleted persons at other customers, and writes the technical log for them
- * (§3.6). Is called in the transaction that has locked the customers.
+ * (§3.6). Is called in the transaction that has locked the customers, or that locks them through
+ * {@link #deletePerson}.
  */
 @Component
 @Transactional(propagation = MANDATORY)
@@ -77,6 +80,57 @@ public class CustomerDeletion {
 		removed.forEach((customerId, sources) -> sources.forEach((source, partyId) -> technicalLogService.log(context.forContactRemoved(source), customerId,
 			municipalityId, partyId, CONTACT_REMOVED, null)));
 		contactRepository.deleteAllByIdIn(rows.stream().map(ContactRow::getId).toList());
+	}
+
+	/**
+	 * Deletes a person in a municipality as {@link #deletePerson(LogContext, String, String, List)} does, after locking
+	 * every source's row for the customer in {@code source_object}, in the order of the message flow (§3.6).
+	 *
+	 * @param  context                            the context of the change that deletes the person
+	 * @param  municipalityId                     the municipality
+	 * @param  partyId                            the person's partyId
+	 * @return                                    true if the person was a customer or had contact rows at other
+	 *                                            customers, otherwise false, and then only the rows in
+	 *                                            {@code source_object} have changed
+	 * @throws PessimisticLockingFailureException if another source's row for the customer was committed after the rows
+	 *                                            were locked, so that {@code DeadlockRetry} runs the transaction again
+	 *                                            and locks that row too
+	 */
+	public boolean deletePerson(final LogContext context, final String municipalityId, final String partyId) {
+		return deletePerson(context, municipalityId, partyId,
+			sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(municipalityId, ObjectType.CUSTOMER, partyId));
+	}
+
+	/**
+	 * Deletes a person in a municipality, as a {@code CUSTOMER DELETE} and a deletion over REST do (§3.6). The caller has
+	 * locked every source's row for the customer in {@code source_object}, and this method then locks the customer. It
+	 * deletes the person's contact rows at the other customers in the municipality, from every source, also when the
+	 * person is no customer, makes every row in {@code source_object} a tombstone with its version, and last deletes the
+	 * customer, if it exists. The sole traders that the person owns are other customers and are left as they are. Is
+	 * called last in the transaction, since the persistence context is cleared when the customer is deleted.
+	 *
+	 * @param  context                            the context of the change that deletes the person
+	 * @param  municipalityId                     the municipality
+	 * @param  partyId                            the person's partyId
+	 * @param  sourceObjects                      every source's row for the customer in {@code source_object}, locked,
+	 *                                            and any row that this transaction has created
+	 * @return                                    true if the person was a customer or had contact rows at other
+	 *                                            customers, otherwise false, and then only the rows in
+	 *                                            {@code source_object} have changed
+	 * @throws PessimisticLockingFailureException if another source's row for the customer was committed after the rows
+	 *                                            were locked, so that {@code DeadlockRetry} runs the transaction again
+	 *                                            and locks that row too
+	 */
+	public boolean deletePerson(final LogContext context, final String municipalityId, final String partyId, final List<SourceObjectEntity> sourceObjects) {
+		final var customer = customerRepository.findForUpdateByMunicipalityIdAndPartyId(municipalityId, partyId);
+		if (sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId(municipalityId, ObjectType.CUSTOMER, partyId) != sourceObjects.size()) {
+			throw new PessimisticLockingFailureException("Another source's CUSTOMER row was committed while the customer was being deleted");
+		}
+		final var contactRows = contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNot(partyId, municipalityId, partyId);
+		removeContactRows(context, municipalityId, contactRows);
+		sourceObjects.forEach(row -> row.setDeleted(true));
+		customer.ifPresent(deleted -> delete(context, List.of(deleted)));
+		return customer.isPresent() || !contactRows.isEmpty();
 	}
 
 	/**

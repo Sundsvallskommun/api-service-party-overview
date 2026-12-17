@@ -26,6 +26,7 @@ import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
 @Table(name = "technical_log",
 	indexes = {
 		@Index(name = "idx_technical_log_municipality_id_party_id_created", columnList = "municipality_id, party_id, created"),
+		@Index(name = "idx_technical_log_municipality_id_created", columnList = "municipality_id, created"),
 		@Index(name = "idx_technical_log_created", columnList = "created")
 	})
 public class TechnicalLogEntity {

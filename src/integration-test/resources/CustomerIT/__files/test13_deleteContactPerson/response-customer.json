@@ -1,0 +1,88 @@
+{
+	"addresses": [
+		{
+			"city": "SUNDSVALL",
+			"postalCode": "85188",
+			"type": "POSTAL_ADDRESS"
+		},
+		{
+			"city": "SUNDSVALL",
+			"postalCode": "85234",
+			"street": "SKEPPARPLATSEN 1",
+			"type": "VISITING_ADDRESS"
+		}
+	],
+	"contactChannels": [
+		{
+			"type": "EMAIL",
+			"value": "kundtjanst@example.com"
+		}
+	],
+	"contactPersons": [
+		{
+			"contactChannels": [],
+			"name": "Revisionsbyrån Exempel Aktiebolag",
+			"protectionLevel": "NONE",
+			"role": "revisor"
+		},
+		{
+			"contactChannels": [],
+			"name": "Tolvan Tolvansson",
+			"protectionLevel": "NONE",
+			"role": "styrelseledamot, verkställande direktör, styrelseordförande"
+		}
+	],
+	"enterpriseProfile": {
+		"businessDescription": "Bolaget skall äga och förvalta aktier och andra andelsbevis i industriella företag.",
+		"companyForm": "Aktiebolag",
+		"employeeSize": {
+			"code": "8",
+			"name": "200–499 anställda"
+		},
+		"fetched": "2026-12-01T10:00:00+09:00",
+		"legalForm": {
+			"code": "49",
+			"name": "Övriga aktiebolag"
+		},
+		"proceedings": [
+			{
+				"code": "FU",
+				"name": "Fusion",
+				"started": "2026-03-01"
+			}
+		],
+		"registered": "1989-12-15",
+		"registeredOfficeMunicipality": {
+			"code": "2281",
+			"name": "Sundsvall kommun"
+		},
+		"revenueSize": {
+			"code": "16",
+			"name": "100000 - 499999 tkr"
+		},
+		"revenueYear": 2024,
+		"sniCodes": [
+			{
+				"code": "70100",
+				"name": "Verksamheter som utövas av huvudkontor"
+			},
+			{
+				"code": "72190",
+				"name": "Annan naturvetenskaplig och teknisk forskning och utveckling"
+			},
+			{
+				"code": "86212",
+				"name": "Annan allmän öppen hälso- och sjukvård, ej primärvård"
+			},
+			{
+				"code": "91012",
+				"name": "Arkivverksamhet"
+			}
+		],
+		"workplaceCount": 10
+	},
+	"name": "SCA Forest Products Aktiebolag",
+	"partyId": "442530dc-97c7-48af-945f-e684a7211085",
+	"partyType": "ENTERPRISE",
+	"protectionLevel": "UNKNOWN"
+}

@@ -1,0 +1,17 @@
+{
+	"content": [
+		{
+			"channel": "REST",
+			"created": "${json-unit.any-string}",
+			"outcome": "CUSTOMER_DELETED",
+			"performedBy": "joe01doe",
+			"requestId": "${json-unit.any-string}"
+		}
+	],
+	"page": {
+		"number": 0,
+		"size": 20,
+		"totalElements": 1,
+		"totalPages": 1
+	}
+}

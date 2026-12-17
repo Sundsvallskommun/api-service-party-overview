@@ -7,7 +7,7 @@ info:
     url: https://opensource.org/licenses/MIT
   version: "1.3"
 servers:
-- url: http://localhost:56674
+- url: http://localhost:50558
   description: Generated server url
 tags:
 - name: Workplaces
@@ -21,6 +21,9 @@ tags:
 - name: Customers
   description: "The municipality's customers, with their own details and nothing from\
     \ their engagements"
+- name: Technical log
+  description: "What has happened to each customer, read per party and deleted per\
+    \ party or for the municipality by age"
 - name: Notes
   description: "Notes on customers, with their participants and history"
 paths:
@@ -210,6 +213,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PagedModelNote"
+        "404":
+          description: The municipality has no customer with the partyId
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "400":
           description: Bad request
           content:
@@ -218,12 +227,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -282,7 +285,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Note"
         "404":
-          description: Not found
+          description: "Neither party-overview, Citizen nor LegalEntity knows the\
+            \ partyId"
           content:
             application/problem+json:
               schema:
@@ -360,6 +364,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Customer"
+        "404":
+          description: "The number has no partyId, or the municipality has no customer\
+            \ with it"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "502":
           description: "Citizen or LegalEntity refused the call, such as for a missing\
             \ permission"
@@ -381,12 +392,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -436,6 +441,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Note"
+        "404":
+          description: "The municipality has no customer with the partyId, or the\
+            \ customer has no note with the noteId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "400":
           description: Bad request
           content:
@@ -444,12 +456,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -505,6 +511,13 @@ paths:
       responses:
         "204":
           description: Successful operation
+        "404":
+          description: "The municipality has no customer with the partyId, or the\
+            \ customer has no note with the noteId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "412":
           description: "The note has been changed since it was read, or If-Match has\
             \ no ETag"
@@ -526,12 +539,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -606,6 +613,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Note"
+        "404":
+          description: "The municipality has no customer with the partyId, or the\
+            \ customer has no note with the noteId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "412":
           description: "The note has been changed since it was read, or If-Match has\
             \ no ETag"
@@ -633,12 +647,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -730,6 +738,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Customer"
+        "404":
+          description: The municipality has no customer with the partyId
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "400":
           description: Bad request
           content:
@@ -738,12 +752,62 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
+        "500":
+          description: Internal server error
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+    delete:
+      tags:
+      - Customers
+      summary: Delete a customer
+      description: "Deletes the customer with everything it owns, and the person's\
+        \ contact rows at other customers in the municipality, from every source and\
+        \ also when the person is only a contact person. The sole traders that the\
+        \ person owns are not deleted. The technical log is kept, and is deleted separately.\
+        \ The caller in X-Sent-By is saved in the technical log."
+      operationId: deleteCustomer
+      parameters:
+      - name: X-Sent-By
+        in: header
+        description: "The caller, saved in the technical log"
+        required: true
+        schema:
+          type: string
+        example: joe01doe; type=adAccount
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The customer's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      responses:
+        "204":
+          description: Successful operation
+        "404":
+          description: The party is neither a customer nor a contact person at a customer
+            in the municipality
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
         "500":
           description: Internal server error
           content:
@@ -818,6 +882,137 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/{partyId}/technical-log:
+    get:
+      tags:
+      - Technical log
+      summary: Get a party's technical log
+      description: "Returns what has happened to the customer with the partyId, also\
+        \ after the customer was deleted. Sorted by created,desc by default, and only\
+        \ created can be sorted by. At most 100 per page."
+      operationId: getPartyTechnicalLog
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The party's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "created,DESC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedModelTechnicalLogEntry"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    delete:
+      tags:
+      - Technical log
+      summary: Delete a party's technical log
+      description: "Deletes the party's rows in the technical log, or with createdBefore\
+        \ only the rows created before it, also after the customer was deleted. The\
+        \ deletion is written to the application log with the caller, but without\
+        \ the partyId."
+      operationId: deletePartyTechnicalLog
+      parameters:
+      - name: X-Sent-By
+        in: header
+        description: "The caller, written with the deletion to the application log"
+        required: true
+        schema:
+          type: string
+        example: joe01doe; type=adAccount
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: partyId
+        in: path
+        description: The party's partyId
+        required: true
+        schema:
+          type: string
+        example: 81471222-5798-11e9-ae24-57fa13b361e1
+      - name: createdBefore
+        in: query
+        description: "Only the rows created before this are deleted, and without it\
+          \ all of the party's rows. A point in time with a zone in ISO 8601, such\
+          \ as 2021-01-01T00:00:00Z. A + in the offset is written as %2B in the URL.\
+          \ Must not be in the future."
+        required: false
+        schema:
+          type: string
+          format: date-time
+        example: 2021-01-01T00:00:00Z
+      responses:
+        "204":
+          description: Successful operation
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /{municipalityId}/customers/{partyId}/notes/{noteId}/history:
     get:
       tags:
@@ -882,6 +1077,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PagedModelHistoryEntry"
+        "404":
+          description: "The municipality has no customer with the partyId, or the\
+            \ customer has no note with the noteId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "400":
           description: Bad request
           content:
@@ -890,12 +1092,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -1165,6 +1361,57 @@ paths:
       x-auth-type: None
       x-throttling-tier: Unlimited
       x-wso2-mutual-ssl: Optional
+  /{municipalityId}/technical-log:
+    delete:
+      tags:
+      - Technical log
+      summary: Delete the municipality's technical log by age
+      description: Deletes the municipality's rows in the technical log that were
+        created before createdBefore. The deletion is written to the application log
+        with the caller.
+      operationId: deleteMunicipalityTechnicalLog
+      parameters:
+      - name: X-Sent-By
+        in: header
+        description: "The caller, written with the deletion to the application log"
+        required: true
+        schema:
+          type: string
+        example: joe01doe; type=adAccount
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: createdBefore
+        in: query
+        description: "The rows created before this are deleted. A point in time with\
+          \ a zone in ISO 8601, such as 2021-01-01T00:00:00Z. A + in the offset is\
+          \ written as %2B in the URL. Must not be in the future."
+        required: true
+        schema:
+          type: string
+          format: date-time
+        example: 2021-01-01T00:00:00Z
+      responses:
+        "204":
+          description: Successful operation
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   schemas:
     PartyRole:
@@ -1863,6 +2110,96 @@ components:
           description: "The workplace's SNI codes, in LegalEntity's order"
           items:
             $ref: "#/components/schemas/SniCode"
+    PagedModelTechnicalLogEntry:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/TechnicalLogEntry"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
+    TechnicalLogEntry:
+      type: object
+      description: "A row in a party's technical log: an outcome for the customer,\
+        \ with the message or call behind it. A row about another customer's change,\
+        \ such as a contact row that was removed since the person was deleted, has\
+        \ only the channel, the message's id or the request-id, and for a removed\
+        \ contact row its source"
+      properties:
+        outcome:
+          type: string
+          description: What happened to the customer
+          examples:
+          - ENGAGEMENT_CREATED
+        channel:
+          type: string
+          description: How the change came in
+          enum:
+          - MESSAGE
+          - REST
+          - SCHEDULER
+          examples:
+          - MESSAGE
+        source:
+          type: string
+          description: "The source of the message, or of the removed contact rows"
+          examples:
+          - SUPPORT_MANAGEMENT
+        objectType:
+          type: string
+          description: The type of the message's object
+          examples:
+          - ERRAND
+        objectId:
+          type: string
+          description: "The id of the message's object in the source, or of what a\
+            \ call changed, such as a note"
+          examples:
+          - f0882f1d-06bc-47fd-b017-1d8307f5ce95
+        operation:
+          type: string
+          description: The message's operation
+          enum:
+          - UPDATE
+          - DELETE
+          examples:
+          - UPDATE
+        sourceVersion:
+          type: integer
+          format: int64
+          description: "The object's version in the source, from the message"
+          examples:
+          - 3
+        messageId:
+          type: string
+          description: The message's id
+          examples:
+          - 6f1d2c3b-4a5e-4f60-8b7a-9c0d1e2f3a4b
+        requestId:
+          type: string
+          description: The request-id of the message or the call
+          examples:
+          - c4f1a2b3-d5e6-4f70-8a9b-0c1d2e3f4a5b
+        performedBy:
+          type: string
+          description: "The caller of a change over REST, from X-Sent-By"
+          examples:
+          - joe01doe
+        protectionLevel:
+          type: string
+          description: "The customer's new protection level, for PROTECTION_CHANGED"
+          examples:
+          - SECRECY_MARKING
+        created:
+          type: string
+          format: date-time
+          description: When the row was written
+          examples:
+          - 2026-11-03T08:00:00.123+01:00
     PagedModelNote:
       type: object
       properties:

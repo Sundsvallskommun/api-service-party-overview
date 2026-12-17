@@ -1,0 +1,5 @@
+{
+	"detail": "${json-unit.any-string}",
+	"status": 400,
+	"title": "Bad Request"
+}

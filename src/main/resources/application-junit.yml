@@ -10,6 +10,9 @@ integration:
     url: http://localhost:${wiremock.server.port:}/citizen
   legalentity:
     url: http://localhost:${wiremock.server.port:}/legalentity
+scheduler:
+  technical-log-retention:
+    cron: "-" # Off, so that no test depends on the time of day it runs at. A test calls the job itself
 spring:
   security:
     oauth2:

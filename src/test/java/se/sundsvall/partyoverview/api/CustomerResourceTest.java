@@ -3,8 +3,11 @@ package se.sundsvall.partyoverview.api;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import se.sundsvall.dept44.problem.Problem;
+import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.Address;
 import se.sundsvall.partyoverview.api.model.ContactChannel;
 import se.sundsvall.partyoverview.api.model.ContactPerson;
@@ -15,6 +18,9 @@ import se.sundsvall.partyoverview.service.CustomerService;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -112,6 +118,37 @@ class CustomerResourceTest {
 
 		assertThat(response).isEqualTo(customer());
 		verify(customerLookupServiceMock).lookup(MUNICIPALITY_ID, lookup, List.of("CONTACTCENTER"));
+	}
+
+	@Test
+	void deleteCustomer() {
+		webTestClient.delete()
+			.uri("/{municipalityId}/customers/{partyId}", MUNICIPALITY_ID, PARTY_ID)
+			.header(Identifier.HEADER_NAME, "joe01doe; type=adAccount")
+			.exchange()
+			.expectStatus().isNoContent()
+			.expectBody().isEmpty();
+
+		final var caller = ArgumentCaptor.forClass(Identifier.class);
+		verify(customerServiceMock).deleteCustomer(eq(MUNICIPALITY_ID), eq(PARTY_ID), caller.capture());
+		assertThat(caller.getValue().getValue()).isEqualTo("joe01doe");
+		assertThat(caller.getValue().getTypeString()).isEqualTo("adAccount");
+	}
+
+	@Test
+	void deleteCustomerReturnsTheProblemFromTheService() {
+		doThrow(Problem.notFound("The party is neither a customer nor a contact person at a customer in the municipality"))
+			.when(customerServiceMock).deleteCustomer(eq(MUNICIPALITY_ID), eq(PARTY_ID), any());
+
+		webTestClient.delete()
+			.uri("/{municipalityId}/customers/{partyId}", MUNICIPALITY_ID, PARTY_ID)
+			.header(Identifier.HEADER_NAME, "joe01doe; type=adAccount")
+			.exchange()
+			.expectStatus().isNotFound()
+			.expectBody(Problem.class)
+			.value(problem -> assertThat(problem.getDetail()).isEqualTo("The party is neither a customer nor a contact person at a customer in the municipality"));
+
+		verify(customerServiceMock).deleteCustomer(eq(MUNICIPALITY_ID), eq(PARTY_ID), any());
 	}
 
 	private static Customer customer() {

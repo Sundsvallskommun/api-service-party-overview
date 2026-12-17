@@ -35,6 +35,11 @@ resilience4j:
         ignoreExceptions: se.sundsvall.dept44.exception.ClientProblem
       legalentity:
         ignoreExceptions: se.sundsvall.dept44.exception.ClientProblem
+scheduler:
+  technical-log-retention:
+    cron: "0 0 3 * * *"
+    shedlock-lock-at-most-for: PT1H
+    maximum-execution-time: PT1H # The default in @Dept44Scheduled is PT2M
 spring:
   application:
     name: api-partyoverview
@@ -79,3 +84,6 @@ spring:
     scheduling:
       pool:
         size: 4 # One thread per scheduled job, so that the relay does not wait for the nightly check
+technical-log:
+  retention: P5Y # The nightly purge deletes older rows. Decided with the archives function and the data protection officer
+  delete-batch-size: 1000 # Rows per transaction when the log is deleted, so that the locks are held for a short time
