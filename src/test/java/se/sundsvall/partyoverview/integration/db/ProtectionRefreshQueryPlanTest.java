@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -281,8 +282,9 @@ class ProtectionRefreshQueryPlanTest {
 	 * Explains a statement that locks the rows it reads, as the same statement without the lock.
 	 */
 	private List<Map<String, Object>> explainLock(final String sql, final Object... arguments) {
-		assertThat(sql).containsIgnoringCase(" for update");
-		return explain(sql.replaceAll("(?i)\\s+for update.*$", ""), arguments);
+		final var lock = sql.toLowerCase(Locale.ROOT).lastIndexOf(" for update");
+		assertThat(lock).as("the lock in %s", sql).isPositive();
+		return explain(sql.substring(0, lock), arguments);
 	}
 
 	private List<Map<String, Object>> explain(final String sql, final Object... arguments) {

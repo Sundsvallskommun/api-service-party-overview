@@ -102,8 +102,8 @@ public interface CustomerRepository extends JpaRepository<CustomerEntity, String
 		left join EngagementEntity e on e.customer = c
 		left join NoteEntity n on n.customer = c
 		left join ContactEntity k on k.customer = c and k.source = :restSource
-		left join SourceObjectEntity s on s.municipalityId = c.municipalityId and s.objectType = :customerType and s.objectId = c.partyId
-			and s.deleted = false
+		left join SourceObjectEntity s
+		on s.municipalityId = c.municipalityId and s.objectType = :customerType and s.objectId = c.partyId and s.deleted = false
 		where c.id > :afterId and e.id is null and n.id is null and k.id is null and s.id is null
 		order by c.id""")
 	List<IdentifiedCustomer> findUnusedAfter(String afterId, String restSource, ObjectType customerType, Limit limit);

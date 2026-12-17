@@ -150,7 +150,7 @@ public class ProtectionRefreshService {
 			(afterId, limit) -> customerRepository.findUnusedAfter(afterId, ContactSource.REST, ObjectType.CUSTOMER, limit), IdentifiedCustomer::getId,
 			customers -> customers.stream()
 				.mapToInt(customer -> failures.run(pass,
-					() -> deadlockRetry.execute(() -> customerDeletion.deleteIfUnused(context, customer.getMunicipalityId(), customer.getPartyId())) ? 1 : 0))
+					() -> Boolean.TRUE.equals(deadlockRetry.execute(() -> customerDeletion.deleteIfUnused(context, customer.getMunicipalityId(), customer.getPartyId()))) ? 1 : 0))
 				.sum());
 		LOG.info("The nightly check deleted {} customers that had nothing left", deleted);
 	}
