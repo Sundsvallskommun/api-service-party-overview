@@ -152,7 +152,7 @@ class ProtectionRefreshQueryPlanTest {
 
 		final var plan = explain(single(RecordingStatementInspector.selectsFrom("customer")), "REST", "CUSTOMER", "", 100);
 
-		assertThat(plan).extracting(row -> row.get("key")).containsExactly("PRIMARY", "idx_engagement_customer_id_source_modified", "idx_note_customer_id_namespace_created",
+		assertThat(plan).extracting(row -> row.get("key")).containsExactly("PRIMARY", "idx_engagement_customer_id_source_modified", "idx_note_customer_id_created",
 			"idx_contact_customer_id_engagement_id_namespace", "uq_source_object_municipality_id_object_type_object_id_source");
 		assertAntiJoins(plan);
 	}

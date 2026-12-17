@@ -161,7 +161,10 @@ create table if not exists engagement (
     primary key (id),
     constraint uq_engagement_source_object_customer_id unique (municipality_id, object_type, object_id, source, customer_id),
     index idx_engagement_customer_id_source_modified (customer_id, source_modified),
+    index idx_engagement_customer_id_source_created (customer_id, source_created),
     index idx_engagement_customer_id_object_type_source_modified (customer_id, object_type, source_modified),
+    index idx_engagement_customer_id_object_type_source_created (customer_id, object_type, source_created),
+    index idx_engagement_customer_id_party_protection (customer_id, party_protection),
     constraint fk_engagement_customer_id foreign key (customer_id) references customer (id) on delete cascade
 ) engine = InnoDB;
 
@@ -239,7 +242,8 @@ create table if not exists registry_person (
     created         datetime(6) not null,
     modified        datetime(6),
     primary key (id),
-    constraint uq_registry_person_party_id unique (party_id)
+    constraint uq_registry_person_party_id unique (party_id),
+    index idx_registry_person_checked_created (checked, created)
 ) engine = InnoDB;
 
 create table if not exists contact_setting (
@@ -275,7 +279,7 @@ create table if not exists note (
     modified_by varchar(255),
     version     bigint       not null,
     primary key (id),
-    index idx_note_customer_id_namespace_created (customer_id, namespace, created),
+    index idx_note_customer_id_created (customer_id, created),
     constraint fk_note_customer_id foreign key (customer_id) references customer (id) on delete cascade
 ) engine = InnoDB;
 
@@ -357,7 +361,8 @@ create table if not exists source_object (
     created         datetime(6)  not null,
     modified        datetime(6),
     primary key (id),
-    constraint uq_source_object_municipality_id_object_type_object_id_source unique (municipality_id, object_type, object_id, source)
+    constraint uq_source_object_municipality_id_object_type_object_id_source unique (municipality_id, object_type, object_id, source),
+    index idx_source_object_object_type_deleted (object_type, deleted)
 ) engine = InnoDB;
 
 create table if not exists technical_log (
@@ -378,6 +383,7 @@ create table if not exists technical_log (
     created          datetime(6)  not null,
     primary key (id),
     index idx_technical_log_municipality_id_party_id_created (municipality_id, party_id, created),
+    index idx_technical_log_municipality_id_created (municipality_id, created),
     index idx_technical_log_created (created)
 ) engine = InnoDB;
 

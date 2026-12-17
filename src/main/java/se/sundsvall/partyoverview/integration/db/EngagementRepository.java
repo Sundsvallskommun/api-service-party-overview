@@ -48,7 +48,8 @@ public interface EngagementRepository extends JpaRepository<EngagementEntity, St
 	boolean existsByCustomerId(String customerId);
 
 	/**
-	 * Reads a page of the customer's engagements through {@code idx_engagement_customer_id_source_modified}.
+	 * Reads a page of the customer's engagements through {@code idx_engagement_customer_id_source_modified} or
+	 * {@code idx_engagement_customer_id_source_created}, after the page's order.
 	 *
 	 * @param  customerId the customer's id
 	 * @param  pageable   the page and its order
@@ -58,7 +59,8 @@ public interface EngagementRepository extends JpaRepository<EngagementEntity, St
 
 	/**
 	 * Reads a page of the customer's engagements of a type through
-	 * {@code idx_engagement_customer_id_object_type_source_modified}.
+	 * {@code idx_engagement_customer_id_object_type_source_modified} or
+	 * {@code idx_engagement_customer_id_object_type_source_created}, after the page's order.
 	 *
 	 * @param  customerId the customer's id
 	 * @param  objectType the object type

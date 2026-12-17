@@ -518,7 +518,7 @@ att ta reda på står i [§13.1].
 - `GET /{municipalityId}/party-roles/{source}`, och mönstret för källnamn på partsrollernas sökväg ([§6.1],
   [beslut 95]).
 - Låsväntan på högst 10 s för varje anslutning ([§12]), och indexet `idx_engagement_customer_id_party_protection` i
-  `V1_1` och i entiteten ([§4.3], [§4.4]).
+  `V1_0` och i entiteten ([§4.3], [§4.4]).
 
 **Acceptans:**
 
@@ -569,9 +569,9 @@ att ta reda på står i [§13.1].
 - Ett engagemang som tillhör en annan kund ger 404.
 - Ett sorteringsfält som inte är tillåtet ger 400, och sidorna är stabila när sorteringsnyckeln är lika ([§6.1]).
 - Testerna för profilen och arbetsställena lägger in sina rader direkt i databasen, med värdena från SCA-stubben i C3.
-- Frågorna använder indexen i [§4.3]. Det verifieras med `EXPLAIN` i ett repository-test för engagemangslistan, kundens
-  kontaktfråga och engagemangens kontaktfråga. Kundens kontaktfråga läser bara rader utan `engagement_id`, också för en
-  kund med tusentals engagemang, vilket syns i `rows`.
+- Frågorna använder indexen i [§4.3]. Det verifieras med `EXPLAIN` i ett repository-test för engagemangslistan med båda
+  sorteringsfälten, kundens kontaktfråga och engagemangens kontaktfråga. Kundens kontaktfråga läser bara rader utan
+  `engagement_id`, också för en kund med tusentals engagemang, vilket syns i `rows`.
 - `GET /party-roles/{source}` ger källans roller i samma form som kroppen till `PUT`, sorterade på namespace med
   rollerna utan namespace först och sedan på roll utan hänsyn till skiftläge. En konfigurerad källa utan roller ger en
   tom lista. En källa som inte är konfigurerad ger 404, utom när en borttagen källa har lämnat roller, som då
@@ -620,6 +620,8 @@ att ta reda på står i [§13.1].
 - En okänd `type`, `adaccount` med fel skiftläge, ett värde som är tomt eller längre än 255 tecken efter trimning, ett
   `partyId` som inte är ett UUID och 51 deltagare ger 400, och ingenting sparas.
 - Noteringens historik sorteras förvalt på `occurred,desc` ([§6.1]).
+- `EXPLAIN` i ett repository-test visar att listan sorterad på `created` läser `idx_note_customer_id_created` i ordning
+  utan filesort, med och utan filter på namespace ([§4.3]).
 - `POST`, `PATCH` och `DELETE` utan `X-Sent-By`, med en header utan `type=` och med ett värde över 255 tecken ger 400,
   och ingenting sparas ([§6]).
 - En notering på en okänd kund skapar kunden:
@@ -665,7 +667,7 @@ att ta reda på står i [§13.1].
 - `TechnicalLogResource`: `GET` och `DELETE` på kundens tekniska logg, och `DELETE` på kommunens logg med
   `createdBefore` ([§6.1], [§8.2]).
 - `TechnicalLogRetentionScheduler`, som gallrar loggen efter `technical-log.retention` ([§8.2], [§12]).
-- Indexet `idx_technical_log_municipality_id_created` i `V1_2` och i entiteten ([§4.3], [§4.4]).
+- Indexet `idx_technical_log_municipality_id_created` i `V1_0` och i entiteten ([§4.3], [§4.4]).
 
 **Acceptans:**
 
@@ -726,7 +728,7 @@ att ta reda på står i [§13.1].
   (`CITIZEN_ADDRESS_UPDATED`) ([§5.4], [beslut 21], [beslut 90]).
 - Gallringen av tombstonerna för `CUSTOMER` i `source_object` efter 30 dagar ([§5.4], [beslut 101]).
 - `ProtectionRefreshHealthIndicator` ([§12.3], [beslut 97]) och indexen `idx_registry_person_checked_created` och
-  `idx_source_object_object_type_deleted`, i en ny migrering och i entiteterna ([§4.3], [§4.4]).
+  `idx_source_object_object_type_deleted`, i `V1_0` och i entiteterna ([§4.3], [§4.4]).
 
 **Acceptans:**
 

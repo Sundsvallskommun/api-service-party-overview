@@ -33,7 +33,7 @@ import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
  */
 @Entity
 @Table(name = "note",
-	indexes = @Index(name = "idx_note_customer_id_namespace_created", columnList = "customer_id, namespace, created"))
+	indexes = @Index(name = "idx_note_customer_id_created", columnList = "customer_id, created"))
 public class NoteEntity {
 
 	@Id

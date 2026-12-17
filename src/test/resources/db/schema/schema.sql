@@ -393,8 +393,14 @@
     create index idx_engagement_customer_id_source_modified 
        on engagement (customer_id, source_modified);
 
+    create index idx_engagement_customer_id_source_created 
+       on engagement (customer_id, source_created);
+
     create index idx_engagement_customer_id_object_type_source_modified 
        on engagement (customer_id, object_type, source_modified);
+
+    create index idx_engagement_customer_id_object_type_source_created 
+       on engagement (customer_id, object_type, source_created);
 
     create index idx_engagement_customer_id_party_protection 
        on engagement (customer_id, party_protection);
@@ -420,8 +426,8 @@
     alter table if exists label 
        add constraint uq_label_municipality_id_namespace_key_name_key unique (municipality_id, namespace_key, name_key);
 
-    create index idx_note_customer_id_namespace_created 
-       on note (customer_id, namespace, created);
+    create index idx_note_customer_id_created 
+       on note (customer_id, created);
 
     create index idx_note_attachment_note_id_created 
        on note_attachment (note_id, created);

@@ -313,9 +313,11 @@ Index:
   ordning som i nyckeln i `source_object`. Nyckeln är cirka 1,6 kB
   och ryms inom InnoDB:s gräns på 3072 byte.
 - `idx_engagement_customer_id_source_modified`: kundvyns lista, och kontrollen om kunden har engagemang kvar.
-- `idx_engagement_customer_id_object_type_source_modified`: listan filtrerad på typ.
+- `idx_engagement_customer_id_source_created`: kundvyns lista sorterad på `sourceCreated`.
+- `idx_engagement_customer_id_object_type_source_modified` och
+  `idx_engagement_customer_id_object_type_source_created`: listan filtrerad på typ, med var sitt sorteringsfält.
 - `idx_engagement_customer_id_party_protection`: omräkningen av kundens skyddsnivå läser engagemangens
-  `party_protection` ur indexet, utan att läsa engagemangens rader ([§5.4]). Det läggs till i `V1_1`.
+  `party_protection` ur indexet, utan att läsa engagemangens rader ([§5.4]).
 
 **`engagement_role`**: kundens roller i objektet, en rad per roll ([§5.3], [beslut 75]). Förekommer kunden flera
 gånger i meddelandet slås rollerna ihop, och varje roll sparas en gång ([§3.5]). Den tomma rollen `""` sparas inte.
@@ -404,7 +406,7 @@ ingen FK, eftersom statusen gäller personen i alla kommuner. En rad som saknas 
 | `created`, `modified` | datetime(6) | nej/ja |                                                                                                                                                                                                  |
 
 Index: `uq_registry_person_party_id` och `idx_registry_person_checked_created (checked, created)`, som hittar personer
-som inte har kontrollerats i tid ([§12.3]). Det andra läggs till i `V1_3`.
+som inte har kontrollerats i tid ([§12.3]).
 
 **`contact_setting`**: kontaktinställningar från ContactSettings, en rad per kommun och partyId ([§5.6], [beslut 71]).
 Tabellen har ingen FK, eftersom raden finns också när personen inte är kund.
@@ -438,7 +440,9 @@ eller `PHONE`.
 | `modified`, `modified_by` | datetime(6), varchar(255) | ja   | `modified_by` från `X-Sent-By`                     |
 | `version`                 | bigint                    | nej  | `@Version`, och ETag i API:t ([§6.1], [beslut 61]) |
 
-Index: `idx_note_customer_id_namespace_created`.
+Index: `idx_note_customer_id_created`. Listan sorterad på `created` läses i indexets ordning, också med filter på
+namespace, och kontrollen om kunden har noteringar kvar använder det. Sorteringen på `modified` sorterar kundens
+noteringar, som är få.
 
 `created_by` och `modified_by` är värdet i `X-Sent-By`, utan typen, t.ex. `joe01doe` för
 `joe01doe; type=adAccount` ([§6]). `created_by` sätts när noteringen skapas och ändras aldrig, och `modified_by` sätts
@@ -538,7 +542,7 @@ Index:
 - `uq_source_object_municipality_id_object_type_object_id_source`. Med källan sist hittas alla källors rader för ett
   objekt, t.ex. en kunds rader för `CUSTOMER`, med nyckelns början.
 - `idx_source_object_object_type_deleted (object_type, deleted)`: den nattliga kontrollen hittar tombstonerna för
-  `CUSTOMER` som ska gallras utan att läsa hela tabellen ([§5.4]). Det läggs till i `V1_3`.
+  `CUSTOMER` som ska gallras utan att läsa hela tabellen ([§5.4]).
 
 **`technical_log`**: den tekniska loggen ([beslut 11], [§8]). Tabellen har ingen FK.
 
@@ -564,7 +568,7 @@ Index ([§8.2]):
 
 - `idx_technical_log_municipality_id_party_id_created`: en parts logg, och raderingen av den.
 - `idx_technical_log_municipality_id_created`: raderingen av kommunens rader på datum. Varje batch börjar vid
-  kommunens äldsta rad som är kvar. Det läggs till i `V1_2`.
+  kommunens äldsta rad som är kvar.
 - `idx_technical_log_created`: gallringen efter lagringstiden, i alla kommuner.
 
 **`party_role`**: konfiguration av partsrollerna, som avgör vem i ett meddelande som blir kund och vem som blir
@@ -622,11 +626,7 @@ jobb.
 
 ## 4.4 Flyway
 
-- Allt står i `V1_0__create_tables.sql`. Kommande ändringar blir `V1_<n>__<beskrivning>.sql`.
-- `V1_1__add_engagement_party_protection_index.sql` lägger till `idx_engagement_customer_id_party_protection`.
-- `V1_2__add_technical_log_municipality_id_created_index.sql` lägger till `idx_technical_log_municipality_id_created`.
-- `V1_3__add_nightly_check_indexes.sql` lägger till `idx_registry_person_checked_created` och
-  `idx_source_object_object_type_deleted`.
+- Allt står i `V1_0__create_tables.sql`, också alla index. Kommande ändringar blir `V1_<n>__<beskrivning>.sql`.
 - Skripten går att köra flera gånger. Tabeller skapas med `create table if not exists`, med index, unika nycklar och FK
   i tabellens `create table`. Senare skript använder `if not exists` och `if exists` på varje sats, till exempel
   `alter table … add column if not exists` och `create index if not exists`.
