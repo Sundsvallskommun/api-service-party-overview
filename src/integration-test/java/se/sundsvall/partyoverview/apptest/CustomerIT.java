@@ -192,6 +192,18 @@ class CustomerIT extends AbstractAppTest {
 	}
 
 	/**
+	 * The sole trader is deleted with its own partyId, as under a request by its owner under the GDPR, and Test Testsson,
+	 * who owns it, is kept.
+	 */
+	@Test
+	void test17_deleteSoleTrader() {
+		delete(SOLE_TRADER);
+
+		getAgain(PATH + "/" + SOLE_TRADER, NOT_FOUND, "response-sole-trader.json");
+		getAgain(PATH + "/" + TEST_TESTSSON, OK, "response-owner.json");
+	}
+
+	/**
 	 * The call is in the captured output, so the output holds the request log, but the number in the body is not.
 	 */
 	private static void assertNumberIsNotLogged(final CapturedOutput output) {

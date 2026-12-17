@@ -32,8 +32,9 @@ import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORT
 
 /**
  * Checks with EXPLAIN that the technical log's queries use the indexes of §4.3: the nightly purge reads the oldest rows
- * through {@code idx_technical_log_created}, and a party's log is read and deleted through the index on municipality,
- * party and {@code created}. As in production, few rows are older than the purge's cutoff. The statements are the ones
+ * through {@code idx_technical_log_created}, a party's log is read and deleted through the index on municipality,
+ * party and {@code created}, and a municipality's rows are deleted through the index on municipality and
+ * {@code created}. As in production, few rows are older than the purge's cutoff. The statements are the ones
  * the repository sends, recorded by {@link RecordingStatementInspector}, and the data is committed and analyzed so that
  * the optimizer sees realistic statistics.
  */
@@ -129,6 +130,26 @@ class TechnicalLogQueryPlanTest {
 			.satisfies(row -> assertThat(row).containsEntry("key", "idx_technical_log_municipality_id_party_id_created"));
 		assertThat(explain(selects.getLast(), MUNICIPALITY_ID, partyIds.getFirst(), timestamp(CUTOFF), 1000)).singleElement()
 			.satisfies(row -> assertThat(row).containsEntry("key", "idx_technical_log_municipality_id_party_id_created"));
+	}
+
+	/**
+	 * A range on both columns starts each batch at the municipality's oldest row left, also when most of its rows are
+	 * older than createdBefore. The index on municipality, party and {@code created} would read the municipality's newer
+	 * rows again in every batch.
+	 */
+	@Test
+	void aMunicipalitysRowsAreFoundForDeletionThroughTheIndexOnMunicipalityAndCreated() {
+		final var middleOfTheRows = OffsetDateTime.of(2024, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		read(() -> technicalLogRepository.findIdsByMunicipalityIdAndCreatedBefore(MUNICIPALITY_ID, CUTOFF, Limit.of(1000)));
+
+		final var select = single(RecordingStatementInspector.selectsFrom("technical_log"));
+
+		assertThat(List.of(CUTOFF, middleOfTheRows)).allSatisfy(createdBefore -> assertThat(explain(select, MUNICIPALITY_ID, timestamp(createdBefore), 1000))
+			.as("createdBefore %s", createdBefore)
+			.singleElement()
+			.satisfies(row -> assertThat(row)
+				.containsEntry("key", "idx_technical_log_municipality_id_created")
+				.containsEntry("type", "range")));
 	}
 
 	private void read(final Runnable read) {

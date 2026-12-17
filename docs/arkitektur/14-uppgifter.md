@@ -665,21 +665,27 @@ att ta reda på står i [§13.1].
 - `TechnicalLogResource`: `GET` och `DELETE` på kundens tekniska logg, och `DELETE` på kommunens logg med
   `createdBefore` ([§6.1], [§8.2]).
 - `TechnicalLogRetentionScheduler`, som gallrar loggen efter `technical-log.retention` ([§8.2], [§12]).
+- Indexet `idx_technical_log_municipality_id_created` i `V1_2` och i entiteten ([§4.3], [§4.4]).
 
 **Acceptans:**
 
 - `DELETE` på kund raderar kunden med allt den äger, gör dess rader i `source_object` för `CUSTOMER` till tombstones
-  med sina versioner ([beslut 101]) och skriver `CUSTOMER_DELETED` med kanalen `REST` och `performed_by`.
+  med sina versioner ([beslut 101]) och skriver `CUSTOMER_DELETED` med kanalen `REST` och `performed_by`. Ett
+  `CUSTOMER UPDATE` med tombstonens version eller en äldre ger sedan `STALE_MESSAGE_IGNORED` och skapar inte kunden.
 - `DELETE` på kund raderar också personens kontaktrader hos andra kunder i kommunen (`contact.party_id`), med alla
   källor, även `LEGAL_ENTITY` och `REST`, och även när personen bara är kontaktperson. De kunderna loggas som
   `CONTACT_REMOVED`, med en rad per källa, och markeras för omindexering. Kontaktrader i en annan kommun lämnas orörda.
-  Svaret blir 404 bara när varken kund eller kontaktrader finns.
-- `DELETE` på en person raderar inte de enskilda firmor som personen äger ([§3.6]).
+  Svaret blir 404 bara när varken kund eller kontaktrader finns, och då ändras ingenting.
+- `DELETE` på en person raderar inte de enskilda firmor som personen äger ([§3.6]). En enskild firma raderas med sitt
+  eget partyId, och ägaren står kvar.
 - README beskriver hur en kund raderas direkt i databasen ([§2]): `DELETE FROM customer`, och sedan personens rader i
-  den tekniska loggen, i `source_object` för `CUSTOMER` och som kontaktrad hos andra kunder, alla på partyId.
+  den tekniska loggen, i `source_object` för `CUSTOMER` och som kontaktrad hos andra kunder, alla på partyId. README
+  beskriver också hur personens enskilda firmor hittas utan tjänsten, och att personens rad i `registry_person` står
+  kvar.
 - `DELETE` på kund låser kundens rader i `source_object` för `CUSTOMER` före kunden ([§3.6]). Samtidighetstest: ett
   `CUSTOMER UPDATE` för samma kund tillämpas samtidigt, och båda lyckas.
-- En radering som faller på deadlock görs om med `DeadlockRetry` från C2.
+- En radering som faller på deadlock görs om med `DeadlockRetry` från C2. Testet låter det första försöket falla efter
+  att kontaktraderna har raderats och loggats, och visar att varje loggrad och markering finns en gång.
 - Alla tre `DELETE`-anropen kräver `X-Sent-By`, och ett anrop utan den ger 400.
 - Den tekniska loggen kan läsas efter raderingen, sorteras förvalt på `created,desc` och pagineras.
 - `DELETE` på kundens tekniska logg raderar partens rader, och med `createdBefore` bara de som är äldre. Det fungerar
@@ -687,8 +693,11 @@ att ta reda på står i [§13.1].
   utan den. `createdBefore` i framtiden ger 400. Andra parters rader, nyare rader och rader i andra kommuner lämnas
   orörda.
 - Varje radering av den tekniska loggen via REST ger en INFO-rad i applikationsloggen med anroparen, `createdBefore`,
-  om raderingen gällde en part och antalet raderade rader. partyId:t finns inte i raden ([§8.2]).
+  om raderingen gällde en part och antalet raderade rader. partyId:t finns inte i raden ([§8.2]). En radering som
+  stoppas av ett fel ger en WARN-rad med samma uppgifter och antalet rader som hann raderas, och så gör gallringen.
 - Raderingen görs i batchar med `LIMIT`, med en transaktion per batch. Det testas med fler rader än en batch.
+- Kommunens radering använder `idx_technical_log_municipality_id_created`, vilket verifieras med `EXPLAIN`, också när
+  de flesta av kommunens rader är äldre än `createdBefore`.
 - Gallringen raderar rader vars `created` är äldre än lagringstiden och lämnar yngre rader orörda ([§8.2]).
   `technical-log.retention` binds som `Period`, förvalet är `P5Y`, och ett annat värde i konfigurationen gäller.
   Gränsen räknas från en injicerad `Clock`, och testet flyttar klockan över gränsen.

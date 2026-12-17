@@ -83,6 +83,25 @@ public class CustomerDeletion {
 	}
 
 	/**
+	 * Deletes a person in a municipality as {@link #deletePerson(LogContext, String, String, List)} does, after locking
+	 * every source's row for the customer in {@code source_object}, in the order of the message flow (§3.6).
+	 *
+	 * @param  context                            the context of the change that deletes the person
+	 * @param  municipalityId                     the municipality
+	 * @param  partyId                            the person's partyId
+	 * @return                                    true if the person was a customer or had contact rows at other
+	 *                                            customers, otherwise false, and then only the rows in
+	 *                                            {@code source_object} have changed
+	 * @throws PessimisticLockingFailureException if another source's row for the customer was committed after the rows
+	 *                                            were locked, so that {@code DeadlockRetry} runs the transaction again
+	 *                                            and locks that row too
+	 */
+	public boolean deletePerson(final LogContext context, final String municipalityId, final String partyId) {
+		return deletePerson(context, municipalityId, partyId,
+			sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(municipalityId, ObjectType.CUSTOMER, partyId));
+	}
+
+	/**
 	 * Deletes a person in a municipality, as a {@code CUSTOMER DELETE} and a deletion over REST do (§3.6). The caller has
 	 * locked every source's row for the customer in {@code source_object}, and this method then locks the customer. It
 	 * deletes the person's contact rows at the other customers in the municipality, from every source, also when the

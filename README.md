@@ -327,6 +327,18 @@ delete from contact where party_id = :partyId and customer_id in (select id from
 commit;
 ```
 
+- The person's sole traders are found without the service as the customers in the municipality whose
+  `registry_party_id` is the person's partyId. Each one is deleted with the statements above and its own partyId. A sole
+  trader whose owner could not be decided (`registry_party_unknown`) has no `registry_party_id` and is found only with
+  the lookup over REST.
+
+  ```sql
+  select party_id from customer where municipality_id = :municipalityId and registry_party_id = :partyId and party_type = 'ENTERPRISE';
+  ```
+- The person's row in `registry_person` stays, and must not be deleted by the partyId here. The row is shared by the
+  person's customers and contact rows in every municipality, and the nightly check deletes it when nothing points at it
+  any longer ([section 5.4][skydd]).
+
 ## The technical log
 
 - `GET /{municipalityId}/customers/{partyId}/technical-log` returns what has happened to the customer, newest first,
@@ -343,9 +355,14 @@ commit;
   ```
   The technical log was deleted over REST by joe01doe; type=adAccount: municipality 2281, createdBefore 2021-01-01T00:00Z, one party: true, rows deleted: 12
   ```
+- A deletion over REST that a failed batch stops is written on WARN instead, with the rows deleted before the failure:
+
+  ```
+  A deletion of the technical log over REST by joe01doe; type=adAccount failed: municipality 2281, createdBefore 2021-01-01T00:00Z, one party: false, rows deleted before the failure: 3000
+  ```
 - `TechnicalLogRetentionScheduler` deletes the rows in every municipality that are older than
-  `technical-log.retention`, every night at 03:00, and logs the number of rows on INFO. ShedLock lets one pod at a time
-  run it.
+  `technical-log.retention`, every night at 03:00, and logs the number of rows on INFO, or on WARN with the rows deleted
+  before a batch failed. ShedLock lets one pod at a time run it.
 - The rows are deleted in batches of `technical-log.delete-batch-size`, each in a transaction of its own. A deletion
   that fails part of the way leaves the earlier batches deleted, and can be run again. The rules are in
   [section 8.2][teknisk-logg].

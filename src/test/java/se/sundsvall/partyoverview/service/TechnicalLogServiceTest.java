@@ -260,13 +260,36 @@ class TechnicalLogServiceTest {
 		verifyNoInteractions(technicalLogRepository, deadlockRetry);
 	}
 
+	/**
+	 * The first batch is deleted and the second fails in every attempt. The deletion is logged on WARN with the rows that
+	 * stay deleted, and not on INFO.
+	 */
 	@Test
-	void aBatchThatFailsStopsTheDeletion() {
+	void aBatchThatFailsStopsTheDeletionAndTheRowsDeletedBeforeItAreLogged(final CapturedOutput output) {
+		final var failure = new CannotAcquireLockException("Lock wait timeout exceeded");
+		when(deadlockRetry.execute(any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get()).thenThrow(failure);
+		when(technicalLogRepository.findIdsByMunicipalityIdAndPartyId(MUNICIPALITY_ID, PARTY_ID, LIMIT)).thenReturn(ids("a", "b"));
+		when(technicalLogRepository.deleteAllByIdIn(List.of("a", "b"))).thenReturn(2);
+
+		assertThatThrownBy(() -> service.deletePartyLog(MUNICIPALITY_ID, PARTY_ID, null, CALLER)).isSameAs(failure);
+
+		verify(deadlockRetry, times(2)).execute(any());
+		assertThat(lineWith(output, "A deletion of the technical log over REST")).contains("WARN",
+			"A deletion of the technical log over REST by joe01doe; type=adAccount failed: municipality 2281, createdBefore null, one party: true, "
+				+ "rows deleted before the failure: 2");
+		assertThat(output).doesNotContain("The technical log was deleted over REST", PARTY_ID);
+	}
+
+	@Test
+	void aMunicipalityDeletionThatFailsInTheFirstBatchIsLoggedWithNoRowsDeleted(final CapturedOutput output) {
+		final var createdBefore = OffsetDateTime.parse("2025-01-01T00:00:00Z");
 		final var failure = new CannotAcquireLockException("Lock wait timeout exceeded");
 		when(deadlockRetry.execute(any())).thenThrow(failure);
 
-		assertThatThrownBy(() -> service.deletePartyLog(MUNICIPALITY_ID, PARTY_ID, null, CALLER)).isSameAs(failure);
-		verify(deadlockRetry).execute(any());
+		assertThatThrownBy(() -> service.deleteMunicipalityLog(MUNICIPALITY_ID, createdBefore, CALLER)).isSameAs(failure);
+
+		assertThat(output).contains("A deletion of the technical log over REST by joe01doe; type=adAccount failed: municipality 2281, createdBefore 2025-01-01T00:00Z, "
+			+ "one party: false, rows deleted before the failure: 0");
 	}
 
 	/**
@@ -285,8 +308,31 @@ class TechnicalLogServiceTest {
 		assertThat(output).contains("The retention purge deleted 3 rows created before 2026-02-28T12:15:30+01:00 from the technical log");
 	}
 
+	@Test
+	void aPurgeThatFailsLogsTheRowsDeletedBeforeTheFailure(final CapturedOutput output) {
+		final var cutoff = OffsetDateTime.parse("2026-02-28T12:15:30+01:00");
+		final var failure = new CannotAcquireLockException("Lock wait timeout exceeded");
+		when(deadlockRetry.execute(any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get()).thenThrow(failure);
+		when(technicalLogRepository.findIdsByCreatedBefore(cutoff, LIMIT)).thenReturn(ids("a", "b"));
+		when(technicalLogRepository.deleteAllByIdIn(List.of("a", "b"))).thenReturn(2);
+
+		assertThatThrownBy(service::purge).isSameAs(failure);
+
+		assertThat(lineWith(output, "The retention purge")).contains("WARN",
+			"The retention purge failed after deleting 2 rows created before 2026-02-28T12:15:30+01:00 from the technical log");
+	}
+
 	private void runTheWork() {
 		when(deadlockRetry.execute(any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
+	}
+
+	/**
+	 * @return the only line in the output that contains the text
+	 */
+	private static String lineWith(final CapturedOutput output, final String text) {
+		final var lines = output.getAll().lines().filter(line -> line.contains(text)).toList();
+		assertThat(lines).as("lines with %s", text).hasSize(1);
+		return lines.getFirst();
 	}
 
 	private static List<TechnicalLogId> ids(final String... ids) {

@@ -33,6 +33,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.entry;
 import static org.springframework.core.NestedExceptionUtils.getMostSpecificCause;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
@@ -177,15 +178,20 @@ class CustomerDeletionFlowTest extends AbstractMessageFlowTest {
 	}
 
 	/**
-	 * The person has only a tombstone from an earlier deletion, and a contact row and a customer in another municipality.
+	 * The person has a tombstone from an earlier deletion, and a contact row and a customer in another municipality. The
+	 * person also has another source's active row without a customer, a state that only SQL gives. The deletion makes
+	 * that row a tombstone before it answers 404, so the row shows that the transaction is rolled back.
 	 */
 	@Test
 	void aPersonWhoIsNeitherACustomerNorAContactPersonInTheMunicipalityGives404AndNothingChanges() {
 		handle(customerDelete(3, privateParty(P2)));
+		jdbcTemplate.update("insert into source_object (id, municipality_id, object_type, object_id, source, version, deleted, created) values (uuid(), ?, 'CUSTOMER', ?, ?, 2, false, now(6))",
+			MUNICIPALITY_ID, P2, OTHER_SOURCE);
 		final var otherMunicipality = insertCustomer(OTHER_MUNICIPALITY_ID, P1, "PRIVATE", NONE, P1);
 		insertCustomer(OTHER_MUNICIPALITY_ID, P2, "PRIVATE", NONE, P2);
 		insertContact(otherMunicipality, SOURCE, P2);
 		final var tombstone = sourceObject(SOURCE, P2);
+		final var active = sourceObject(OTHER_SOURCE, P2);
 
 		assertThatThrownBy(() -> deleteCustomer(P2))
 			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> {
@@ -194,6 +200,7 @@ class CustomerDeletionFlowTest extends AbstractMessageFlowTest {
 			});
 
 		assertThat(sourceObject(SOURCE, P2)).isEqualTo(tombstone);
+		assertThat(sourceObject(OTHER_SOURCE, P2)).isEqualTo(active).containsEntry("deleted", false);
 		assertThat(customer(OTHER_MUNICIPALITY_ID, P2)).isNotNull();
 		assertThat(jdbcTemplate.queryForObject("select count(*) from contact where customer_id = ?", Integer.class, otherMunicipality)).isEqualTo(1);
 		assertThat(outcomes(P2)).isEmpty();
@@ -213,6 +220,53 @@ class CustomerDeletionFlowTest extends AbstractMessageFlowTest {
 		assertThat(customer(SOLE_TRADER)).containsEntry("id", soleTrader).containsEntry("registry_party_id", P2);
 		assertThat(engagement(SOLE_TRADER, SOURCE, OBJECT_ID)).isNotNull();
 		assertThat(outcomes(SOLE_TRADER)).isNotEmpty().doesNotContain("CUSTOMER_DELETED");
+	}
+
+	/**
+	 * A sole trader is deleted with its own partyId, with its engagement and its row as a contact person at P4. P2, who
+	 * owns it, is kept with the owner's contact row at P4.
+	 */
+	@Test
+	void aSoleTraderIsDeletedWithItsOwnPartyIdAndTheOwnerIsKept() {
+		citizenLevels.put(P2, NONE);
+		handle(customerUpdate(1, privateParty(P2)));
+		insertCustomer(MUNICIPALITY_ID, SOLE_TRADER, "ENTERPRISE", NONE, P2);
+		handle(update(1, enterpriseParty(SOLE_TRADER, "APPLICANT")));
+		final var engagementId = engagement(SOLE_TRADER, SOURCE, OBJECT_ID).get("id");
+		final var p4 = insertCustomer(MUNICIPALITY_ID, P4, "PRIVATE", NONE, P4);
+		insertContact(p4, SOURCE, SOLE_TRADER, P2);
+		insertContact(p4, "REST", P2);
+
+		deleteCustomer(SOLE_TRADER);
+
+		assertThat(customer(SOLE_TRADER)).isNull();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from engagement where id = ?", Integer.class, engagementId)).isZero();
+		assertThat(logRows(MUNICIPALITY_ID, SOLE_TRADER)).filteredOn(row -> "CUSTOMER_DELETED".equals(row.get("outcome"))).singleElement()
+			.satisfies(row -> assertThat(row).containsEntry("channel", "REST").containsEntry("performed_by", "joe01doe"));
+		assertThat(contacts(P4)).singleElement().satisfies(row -> assertThat(row).containsEntry("party_id", P2).containsEntry("source", "REST"));
+		assertThat(outcomes(P4)).containsExactly("CONTACT_REMOVED");
+		assertThat(customer(P2)).isNotNull();
+		assertThat(sourceObject(SOURCE, P2)).containsEntry("deleted", false);
+		assertThat(outcomes(P2)).isNotEmpty().doesNotContain("CUSTOMER_DELETED");
+	}
+
+	/**
+	 * The deletion over REST keeps the tombstone's version, so a {@code CUSTOMER UPDATE} with that version or an older one
+	 * is stale, as after a {@code CUSTOMER DELETE} message, and does not create the customer again.
+	 */
+	@Test
+	void anOlderCustomerUpdateHandledAfterTheDeletionDoesNotCreateTheCustomerAgain() {
+		citizenLevels.put(P1, NONE);
+		handle(customerUpdate(2, privateParty(P1)));
+		deleteCustomer(P1);
+
+		final var sameVersion = handle(customerUpdate(2, privateParty(P1)));
+		final var older = handle(customerUpdate(1, privateParty(P1)));
+
+		assertThat(outcomes(P1, sameVersion)).containsExactly("STALE_MESSAGE_IGNORED");
+		assertThat(outcomes(P1, older)).containsExactly("STALE_MESSAGE_IGNORED");
+		assertThat(customer(P1)).isNull();
+		assertThat(sourceObject(SOURCE, P1)).containsEntry("version", 2L).containsEntry("deleted", true);
 	}
 
 	/**
@@ -317,13 +371,25 @@ class CustomerDeletionFlowTest extends AbstractMessageFlowTest {
 			.satisfies(row -> assertThat(row).containsEntry("channel", "REST"));
 	}
 
+	/**
+	 * The first attempt fails when it deletes the customer, after it has deleted P1's contact rows at P2 and P3 and
+	 * written their {@code CONTACT_REMOVED}. The second attempt writes the log rows and marks once, so nothing of the
+	 * first attempt is left.
+	 */
 	@Test
-	void aDeletionThatFailsOnADeadlockIsRunAgain(final CapturedOutput output) {
+	void aDeletionThatFailsOnADeadlockIsRunAgainWithoutTheFirstAttemptsChanges(final CapturedOutput output) {
 		citizenLevels.put(P1, NONE);
 		handle(customerUpdate(1, privateParty(P1)));
+		handle(update(1, privateParty(P2, "APPLICANT"), privateParty(P1, "CONTACT")));
+		final var p1 = customerId(P1);
+		final var p2 = customerId(P2);
+		final var p3 = insertCustomer(MUNICIPALITY_ID, P3, "PRIVATE", NONE, P3);
+		insertContact(p3, "REST", P1);
+		assertThat(contacts(P2)).filteredOn(row -> P1.equals(row.get("party_id"))).isNotEmpty();
+		jdbcTemplate.update("delete from search_index_queue");
 		final var failed = new AtomicBoolean();
 		final MethodInterceptor failOnce = invocation -> {
-			if ("findForUpdateByMunicipalityIdAndPartyId".equals(invocation.getMethod().getName()) && failed.compareAndSet(false, true)) {
+			if ("deleteAllByIdIn".equals(invocation.getMethod().getName()) && failed.compareAndSet(false, true)) {
 				throw new CannotAcquireLockException("Deadlock found when trying to get lock");
 			}
 			return invocation.proceed();
@@ -339,7 +405,15 @@ class CustomerDeletionFlowTest extends AbstractMessageFlowTest {
 		assertThat(failed).isTrue();
 		assertThat(output).contains("The transaction failed in attempt 1 of 3 (CannotAcquireLockException)");
 		assertThat(customer(P1)).isNull();
-		assertThat(outcomes(P1)).containsOnlyOnce("CUSTOMER_DELETED");
+		assertThat(contacts(P2)).filteredOn(row -> P1.equals(row.get("party_id"))).isEmpty();
+		assertThat(contacts(P3)).isEmpty();
+		assertThat(logRows(MUNICIPALITY_ID, P1)).filteredOn(row -> "REST".equals(row.get("channel"))).singleElement()
+			.satisfies(row -> assertThat(row).containsEntry("outcome", "CUSTOMER_DELETED"));
+		assertThat(logRows(MUNICIPALITY_ID, P2)).filteredOn(row -> "CONTACT_REMOVED".equals(row.get("outcome"))).singleElement()
+			.satisfies(row -> assertThat(row).containsEntry("source", SOURCE));
+		assertThat(logRows(MUNICIPALITY_ID, P3)).singleElement()
+			.satisfies(row -> assertThat(row).containsEntry("outcome", "CONTACT_REMOVED").containsEntry("source", "REST"));
+		assertThat(marks()).containsOnly(entry(p1, true), entry(p2, true), entry(p3, true));
 	}
 
 	private void deleteCustomer(final String partyId) {

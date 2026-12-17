@@ -34,7 +34,8 @@ public interface TechnicalLogRepository extends JpaRepository<TechnicalLogEntity
 	List<TechnicalLogId> findIdsByCreatedBefore(OffsetDateTime createdBefore, Limit limit);
 
 	/**
-	 * Reads the ids of at most {@code limit} of a municipality's rows that were created before a point in time.
+	 * Reads the ids of at most {@code limit} of a municipality's rows that were created before a point in time, through
+	 * {@code idx_technical_log_municipality_id_created}, so that each batch starts at the oldest row left.
 	 *
 	 * @param  municipalityId the municipality
 	 * @param  createdBefore  the point in time

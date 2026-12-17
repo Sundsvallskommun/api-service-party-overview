@@ -44,7 +44,6 @@ import static org.springframework.http.ResponseEntity.ok;
 @ApiResponse(responseCode = "400", description = "Bad request", content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(oneOf = {
 	Problem.class, ConstraintViolationProblem.class
 })))
-@ApiResponse(responseCode = "404", description = "Not found", content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class)))
 @ApiResponse(responseCode = "500", description = "Internal server error", content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class)))
 class CustomerResource {
 
@@ -65,7 +64,12 @@ class CustomerResource {
 		description = """
 			Returns the customer with all its addresses, and with its own contact details and contact persons by the namespace filter. \
 			Nothing from the customer's engagements is returned. A protected customer is returned with all its details and its protection level.""",
-		responses = @ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true))
+		responses = {
+			@ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true),
+			@ApiResponse(responseCode = "404",
+				description = "The municipality has no customer with the partyId",
+				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class)))
+		})
 	ResponseEntity<Customer> getCustomer(
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,
 		@Parameter(name = "partyId", description = "The customer's partyId", example = "81471222-5798-11e9-ae24-57fa13b361e1") @ValidUuid @PathVariable final String partyId,
@@ -82,6 +86,9 @@ class CustomerResource {
 			A sole trader is looked up with ENTERPRISE and the owner's personal identity number.""",
 		responses = {
 			@ApiResponse(responseCode = "200", description = "Successful operation", useReturnTypeSchema = true),
+			@ApiResponse(responseCode = "404",
+				description = "The number has no partyId, or the municipality has no customer with it",
+				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class))),
 			@ApiResponse(responseCode = "502",
 				description = "Citizen or LegalEntity refused the call, such as for a missing permission",
 				content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE,

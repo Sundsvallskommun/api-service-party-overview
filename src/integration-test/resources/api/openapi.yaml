@@ -213,6 +213,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PagedModelNote"
+        "404":
+          description: The municipality has no customer with the partyId
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "400":
           description: Bad request
           content:
@@ -221,12 +227,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -285,7 +285,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Note"
         "404":
-          description: Not found
+          description: "Neither party-overview, Citizen nor LegalEntity knows the\
+            \ partyId"
           content:
             application/problem+json:
               schema:
@@ -363,6 +364,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Customer"
+        "404":
+          description: "The number has no partyId, or the municipality has no customer\
+            \ with it"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "502":
           description: "Citizen or LegalEntity refused the call, such as for a missing\
             \ permission"
@@ -384,12 +392,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -439,6 +441,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Note"
+        "404":
+          description: "The municipality has no customer with the partyId, or the\
+            \ customer has no note with the noteId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "400":
           description: Bad request
           content:
@@ -447,12 +456,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -508,6 +511,13 @@ paths:
       responses:
         "204":
           description: Successful operation
+        "404":
+          description: "The municipality has no customer with the partyId, or the\
+            \ customer has no note with the noteId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "412":
           description: "The note has been changed since it was read, or If-Match has\
             \ no ETag"
@@ -529,12 +539,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -609,6 +613,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Note"
+        "404":
+          description: "The municipality has no customer with the partyId, or the\
+            \ customer has no note with the noteId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "412":
           description: "The note has been changed since it was read, or If-Match has\
             \ no ETag"
@@ -636,12 +647,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -733,6 +738,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Customer"
+        "404":
+          description: The municipality has no customer with the partyId
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "400":
           description: Bad request
           content:
@@ -741,12 +752,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:
@@ -789,7 +794,8 @@ paths:
         "204":
           description: Successful operation
         "404":
-          description: Not found
+          description: The party is neither a customer nor a contact person at a customer
+            in the municipality
           content:
             application/problem+json:
               schema:
@@ -1071,6 +1077,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PagedModelHistoryEntry"
+        "404":
+          description: "The municipality has no customer with the partyId, or the\
+            \ customer has no note with the noteId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "400":
           description: Bad request
           content:
@@ -1079,12 +1092,6 @@ paths:
                 oneOf:
                 - $ref: "#/components/schemas/Problem"
                 - $ref: "#/components/schemas/ConstraintViolationProblem"
-        "404":
-          description: Not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
         "500":
           description: Internal server error
           content:

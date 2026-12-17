@@ -74,7 +74,8 @@ Den tekniska loggen gallras efter en lagringstid ([beslut 60]). Den raderas inte
 - `TechnicalLogRetentionScheduler` (`@Dept44Scheduled` med ShedLock) körs varje natt och raderar rader vars `created`
   är äldre än `technical-log.retention` via `idx_technical_log_created`. Lagringstiden binds som `java.time.Period`
   (förval `P5Y`), och gränsen räknas i klockans zon som `ZonedDateTime.now(clock).minus(retention)`, eftersom ett
-  `Period` med år inte går att dra från ett `Instant`. Gränsen får zonens förskjutning den dag den hamnar på.
+  `Period` med år inte går att dra från ett `Instant`. Gränsen får zonens förskjutning den dag den hamnar på. Antalet
+  raderade rader loggas på INFO, eller på WARN med antalet som hann raderas när en batch misslyckas.
 - Rader kan också raderas via REST ([§6.1]):
   - `DELETE /{municipalityId}/customers/{partyId}/technical-log` raderar partens rader, och med `createdBefore` bara de
     som är äldre. Det används t.ex. för en enskild persons begäran enligt GDPR ([beslut 29]), också när kunden redan är
@@ -84,11 +85,15 @@ Den tekniska loggen gallras efter en lagringstid ([beslut 60]). Den raderas inte
   - `createdBefore` är en tidpunkt med zon enligt ISO 8601 och får inte ligga i framtiden, annars blir svaret 400. Ett
     tomt `createdBefore` ger också 400, så att det inte raderar alla partens rader som ett utelämnat gör.
 - Varje radering via REST loggas på INFO i applikationsloggen med anroparen från `X-Sent-By`, `createdBefore`, om den
-  gällde en part och antalet raderade rader. partyId:t loggas aldrig, så raderingen går att spåra utan att den raderade
-  personen pekas ut.
+  gällde en part och antalet raderade rader. Stoppas raderingen av ett fel loggas den på WARN med samma uppgifter och
+  antalet rader som hann raderas. partyId:t loggas aldrig, så raderingen går att spåra utan att den raderade personen
+  pekas ut.
 - Båda raderar i batchar om `technical-log.delete-batch-size` (förval 1 000) med `LIMIT` och en transaktion per batch,
-  så att låsen hålls korta. Varje batch körs med `DeadlockRetry` ([§3.3]). En batch som misslyckas stoppar raderingen,
+  så att låsen hålls korta. Varje batch körs med `DeadlockRetry` ([§3.6]). En batch som misslyckas stoppar raderingen,
   och de tidigare batcharna förblir raderade.
+- Partens rader läses via `idx_technical_log_municipality_id_party_id_created` och kommunens via
+  `idx_technical_log_municipality_id_created` ([§4.3]). Varje batch börjar då vid den äldsta raden som är kvar, så att
+  en batch inte läser om de rader som är nyare än `createdBefore`.
 
 Inget annat gallras efter en lagringstid, utom tombstones för `CUSTOMER`:
 
@@ -104,9 +109,9 @@ Inget annat gallras efter en lagringstid, utom tombstones för `CUSTOMER`:
   partyId. De uppstår när kunden raderas med `CUSTOMER DELETE` eller via REST, och den nattliga kontrollen gallrar dem
   efter 30 dagar ([§3.6], [beslut 101]).
 
-[§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
 [§3.6]: 03-meddelanden.md#36-kundradering
 [§3.7]: 03-meddelanden.md#37-felhantering
+[§4.3]: 04-datamodell.md#43-tabellerna
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet
 [beslut 11]: 00-beslutslogg.md#beslut-11-den-tekniska-loggen-har-ingen-fk-till-kunden
 [beslut 12]: 00-beslutslogg.md#beslut-12-versionsvakt-i-ett-register-per-källobjekt

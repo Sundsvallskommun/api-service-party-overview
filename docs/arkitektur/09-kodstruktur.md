@@ -110,8 +110,8 @@ se.sundsvall.partyoverview
 - **Schemaläggningen:** `Application` har `@EnableScheduling`, så att Spring Boot skapar trådpoolen för schemalagda
   jobb med storleken i `spring.task.scheduling.pool.size`. `dept44-starter-scheduler` slår på schemaläggningen först
   efter att Spring Boot har bestämt att inte skapa poolen ([§12]).
-- **Tiden:** `Application` har en `Clock`-bean. Kod vars utfall beror på dagens datum, som gallringen av den tekniska
-  loggen ([§8.2]), läser tiden från den, så att ett test kan flytta klockan.
+- **Tiden:** `Application` har en `Clock`-bean. Gallringen av den tekniska loggen och kontrollen att `createdBefore`
+  inte ligger i framtiden läser tiden från den, så att ett test kan flytta klockan ([§8.2]).
 - **Kommentarer och javadoc** beskriver vad koden gör, inte hur den kom till. Kontrakt som anroparen behöver känna till,
   som transaktionsgränser och felvägar, står med.
 - **Inga TODO:s** och ingen bortkommenterad kod.

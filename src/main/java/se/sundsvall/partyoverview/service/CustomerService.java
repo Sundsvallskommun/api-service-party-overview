@@ -16,10 +16,8 @@ import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
-import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
-import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileReader;
 import se.sundsvall.partyoverview.service.model.LogContext;
 
@@ -39,19 +37,17 @@ public class CustomerService {
 	private final CustomerRepository customerRepository;
 	private final CustomerAddressRepository customerAddressRepository;
 	private final RegistryPersonRepository registryPersonRepository;
-	private final SourceObjectRepository sourceObjectRepository;
 	private final ContactReader contactReader;
 	private final EnterpriseProfileReader enterpriseProfileReader;
 	private final CustomerDeletion customerDeletion;
 	private final DeadlockRetry deadlockRetry;
 
 	public CustomerService(final CustomerRepository customerRepository, final CustomerAddressRepository customerAddressRepository, final RegistryPersonRepository registryPersonRepository,
-		final SourceObjectRepository sourceObjectRepository, final ContactReader contactReader, final EnterpriseProfileReader enterpriseProfileReader,
-		final CustomerDeletion customerDeletion, final DeadlockRetry deadlockRetry) {
+		final ContactReader contactReader, final EnterpriseProfileReader enterpriseProfileReader, final CustomerDeletion customerDeletion,
+		final DeadlockRetry deadlockRetry) {
 		this.customerRepository = customerRepository;
 		this.customerAddressRepository = customerAddressRepository;
 		this.registryPersonRepository = registryPersonRepository;
-		this.sourceObjectRepository = sourceObjectRepository;
 		this.contactReader = contactReader;
 		this.enterpriseProfileReader = enterpriseProfileReader;
 		this.customerDeletion = customerDeletion;
@@ -114,9 +110,7 @@ public class CustomerService {
 		final var lowerCasePartyId = partyId.toLowerCase(Locale.ROOT);
 		final var context = LogContext.rest(RequestId.get(), caller.getValue());
 		deadlockRetry.execute(() -> {
-			final var sourceObjects = sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(municipalityId, ObjectType.CUSTOMER,
-				lowerCasePartyId);
-			if (!customerDeletion.deletePerson(context, municipalityId, lowerCasePartyId, sourceObjects)) {
+			if (!customerDeletion.deletePerson(context, municipalityId, lowerCasePartyId)) {
 				throw Problem.notFound(PERSON_NOT_FOUND);
 			}
 			return null;

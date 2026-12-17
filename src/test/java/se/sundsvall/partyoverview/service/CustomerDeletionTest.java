@@ -163,6 +163,23 @@ class CustomerDeletionTest {
 	}
 
 	@Test
+	void deletePersonLocksTheSourceRowsItselfBeforeTheCustomer() {
+		final var sourceObjects = List.of(SourceObjectEntity.create());
+		when(sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource("2281", ObjectType.CUSTOMER, "party-id")).thenReturn(sourceObjects);
+		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.of(customer()));
+		when(sourceObjectRepository.countByMunicipalityIdAndObjectTypeAndObjectId("2281", ObjectType.CUSTOMER, "party-id")).thenReturn(1L);
+		when(contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNot("party-id", "2281", "party-id")).thenReturn(List.of());
+
+		assertThat(customerDeletion.deletePerson(CONTEXT, "2281", "party-id")).isTrue();
+
+		assertThat(sourceObjects.getFirst().isDeleted()).isTrue();
+		final var order = inOrder(sourceObjectRepository, customerRepository);
+		order.verify(sourceObjectRepository).findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource("2281", ObjectType.CUSTOMER, "party-id");
+		order.verify(customerRepository).findForUpdateByMunicipalityIdAndPartyId("2281", "party-id");
+		order.verify(customerRepository).deleteAllByIdIn(List.of("customer-id"));
+	}
+
+	@Test
 	void deletePersonOfAPersonWhoIsOnlyAContactPerson() {
 		final var rows = List.of(row("row-1", "c-2", "p-2", "CASE_DATA"));
 		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.empty());

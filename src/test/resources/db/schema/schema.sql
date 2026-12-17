@@ -447,6 +447,9 @@
     create index idx_technical_log_municipality_id_party_id_created 
        on technical_log (municipality_id, party_id, created);
 
+    create index idx_technical_log_municipality_id_created
+       on technical_log (municipality_id, created);
+
     create index idx_technical_log_created 
        on technical_log (created);
 

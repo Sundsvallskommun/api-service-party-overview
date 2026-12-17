@@ -22,13 +22,10 @@ import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
-import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
-import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
-import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileReader;
 import se.sundsvall.partyoverview.service.model.Contacts;
 import se.sundsvall.partyoverview.service.model.LogContext;
@@ -38,7 +35,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -75,9 +71,6 @@ class CustomerServiceTest {
 	private EnterpriseProfileReader enterpriseProfileReaderMock;
 
 	@Mock
-	private SourceObjectRepository sourceObjectRepositoryMock;
-
-	@Mock
 	private CustomerDeletion customerDeletionMock;
 
 	@Mock
@@ -90,7 +83,7 @@ class CustomerServiceTest {
 	void verifyNoOtherCalls() {
 		RequestId.reset();
 		verifyNoMoreInteractions(customerRepositoryMock, customerAddressRepositoryMock, registryPersonRepositoryMock, contactReaderMock, enterpriseProfileReaderMock,
-			sourceObjectRepositoryMock, customerDeletionMock, deadlockRetryMock);
+			customerDeletionMock, deadlockRetryMock);
 	}
 
 	@Test
@@ -188,27 +181,21 @@ class CustomerServiceTest {
 	}
 
 	@Test
-	void deleteCustomerLocksTheSourceRowsAndDeletesThePersonInOneRetriedTransaction() {
-		final var sourceObjects = List.of(SourceObjectEntity.create());
+	void deleteCustomerDeletesThePersonWithTheLowerCasePartyIdInOneRetriedTransaction() {
 		RequestId.init("request-id");
 		runTheWork();
-		when(sourceObjectRepositoryMock.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(MUNICIPALITY_ID, ObjectType.CUSTOMER, PARTY_ID))
-			.thenReturn(sourceObjects);
-		when(customerDeletionMock.deletePerson(any(), eq(MUNICIPALITY_ID), eq(PARTY_ID), same(sourceObjects))).thenReturn(true);
+		when(customerDeletionMock.deletePerson(any(), eq(MUNICIPALITY_ID), eq(PARTY_ID))).thenReturn(true);
 
 		customerService.deleteCustomer(MUNICIPALITY_ID, PARTY_ID.toUpperCase(), caller());
 
 		verify(deadlockRetryMock).execute(any());
-		verify(sourceObjectRepositoryMock).findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(MUNICIPALITY_ID, ObjectType.CUSTOMER, PARTY_ID);
-		verify(customerDeletionMock).deletePerson(eq(LogContext.rest("request-id", "joe01doe")), eq(MUNICIPALITY_ID), eq(PARTY_ID), same(sourceObjects));
+		verify(customerDeletionMock).deletePerson(LogContext.rest("request-id", "joe01doe"), MUNICIPALITY_ID, PARTY_ID);
 	}
 
 	@Test
 	void deleteCustomerGives404WhenThePersonIsNeitherACustomerNorAContactPerson() {
 		runTheWork();
-		when(sourceObjectRepositoryMock.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(MUNICIPALITY_ID, ObjectType.CUSTOMER, PARTY_ID))
-			.thenReturn(List.of());
-		when(customerDeletionMock.deletePerson(any(), eq(MUNICIPALITY_ID), eq(PARTY_ID), eq(List.of()))).thenReturn(false);
+		when(customerDeletionMock.deletePerson(any(), eq(MUNICIPALITY_ID), eq(PARTY_ID))).thenReturn(false);
 
 		assertThatThrownBy(() -> customerService.deleteCustomer(MUNICIPALITY_ID, PARTY_ID, caller()))
 			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> {
@@ -217,8 +204,7 @@ class CustomerServiceTest {
 			});
 
 		verify(deadlockRetryMock).execute(any());
-		verify(sourceObjectRepositoryMock).findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(MUNICIPALITY_ID, ObjectType.CUSTOMER, PARTY_ID);
-		verify(customerDeletionMock).deletePerson(any(), eq(MUNICIPALITY_ID), eq(PARTY_ID), eq(List.of()));
+		verify(customerDeletionMock).deletePerson(any(), eq(MUNICIPALITY_ID), eq(PARTY_ID));
 	}
 
 	private void runTheWork() {
