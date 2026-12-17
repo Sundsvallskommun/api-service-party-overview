@@ -14,6 +14,7 @@ import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.EngagementRepository;
 import se.sundsvall.partyoverview.integration.db.NoteRepository;
 import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
+import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
@@ -27,7 +28,7 @@ import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_D
 /**
  * Deletes customers and the contact rows of deleted persons at other customers, and writes the technical log for them
  * (§3.6). Is called in the transaction that has locked the customers, or that locks them through
- * {@link #deletePerson}.
+ * {@link #deletePerson} or {@link #deleteIfUnused(LogContext, String, String)}.
  */
 @Component
 @Transactional(propagation = MANDATORY)
@@ -64,6 +65,44 @@ public class CustomerDeletion {
 	}
 
 	/**
+	 * Deletes the customer automatically when it has nothing that keeps it (§3.6), with the person's contact rows from
+	 * the sources' objects at other customers in the municipality. The rows of the officers from LegalEntity and of the
+	 * contact persons from REST are kept, and so are the customer's tombstones in {@code source_object}. Is called last
+	 * in the transaction, since the persistence context is cleared when the customer is deleted.
+	 *
+	 * @param  context  the context of the change, without an object
+	 * @param  customer the customer, locked
+	 * @return          true if the customer was deleted
+	 */
+	public boolean deleteIfUnused(final LogContext context, final CustomerEntity customer) {
+		if (!isUnused(customer)) {
+			return false;
+		}
+		removeContactRows(context, customer.getMunicipalityId(), contactRepository
+			.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNotAndSourceNotIn(customer.getPartyId(), customer.getMunicipalityId(),
+				customer.getPartyId(), ContactSource.ALL));
+		delete(context, List.of(customer));
+		return true;
+	}
+
+	/**
+	 * Deletes a customer automatically, as {@link #deleteIfUnused(LogContext, CustomerEntity)} does, after locking every
+	 * source's row for the customer in {@code source_object} and then the customer, as a deletion via REST does (§3.6).
+	 * What keeps the customer is checked after the locks, so a customer that has just been given something is kept.
+	 *
+	 * @param  context        the context of the change, without an object
+	 * @param  municipalityId the municipality
+	 * @param  partyId        the customer's partyId
+	 * @return                true if the customer was deleted, and false if it is kept or no longer exists
+	 */
+	public boolean deleteIfUnused(final LogContext context, final String municipalityId, final String partyId) {
+		lockSourceObjects(municipalityId, partyId);
+		return customerRepository.findForUpdateByMunicipalityIdAndPartyId(municipalityId, partyId)
+			.map(customer -> deleteIfUnused(context, customer))
+			.orElse(false);
+	}
+
+	/**
 	 * Deletes contact rows of deleted persons, and logs {@code CONTACT_REMOVED} once per customer that loses rows and
 	 * source of the rows, without the object or the caller.
 	 *
@@ -97,8 +136,7 @@ public class CustomerDeletion {
 	 *                                            and locks that row too
 	 */
 	public boolean deletePerson(final LogContext context, final String municipalityId, final String partyId) {
-		return deletePerson(context, municipalityId, partyId,
-			sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(municipalityId, ObjectType.CUSTOMER, partyId));
+		return deletePerson(context, municipalityId, partyId, lockSourceObjects(municipalityId, partyId));
 	}
 
 	/**
@@ -147,5 +185,13 @@ public class CustomerDeletion {
 		}
 		customers.forEach(customer -> technicalLogService.log(context, customer, CUSTOMER_DELETED));
 		customerRepository.deleteAllByIdIn(customers.stream().map(CustomerEntity::getId).toList());
+	}
+
+	/**
+	 * Locks every source's row for the customer in {@code source_object}, in the order of the message flow, which locks
+	 * them before the customer (§3.3).
+	 */
+	private List<SourceObjectEntity> lockSourceObjects(final String municipalityId, final String partyId) {
+		return sourceObjectRepository.findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource(municipalityId, ObjectType.CUSTOMER, partyId);
 	}
 }

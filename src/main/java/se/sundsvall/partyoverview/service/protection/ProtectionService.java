@@ -98,11 +98,13 @@ public class ProtectionService {
 	 * an answer whose call started later than the call of the stored answer, so that an older answer that arrives after a
 	 * newer one changes nothing. A flag that is longer than its column is shortened, and logged with its length.
 	 *
-	 * @param partyId        the person's partyId
-	 * @param municipalityId the municipality that Citizen is called with for the person, used when the row is created
-	 * @param answer         Citizen's answer, or null when Citizen did not answer
+	 * @param  partyId        the person's partyId
+	 * @param  municipalityId the municipality that Citizen is called with for the person, used when the row is created
+	 * @param  answer         Citizen's answer, or null when Citizen did not answer
+	 * @return                true if the answer was written, and false if there was none or a later call's answer is
+	 *                        stored
 	 */
-	public void writePerson(final String partyId, final String municipalityId, final RegistryAnswer answer) {
+	public boolean writePerson(final String partyId, final String municipalityId, final RegistryAnswer answer) {
 		final var existing = registryPersonRepository.findForUpdateByPartyId(partyId);
 		if (existing.isEmpty()) {
 			final var person = RegistryPersonEntity.create()
@@ -113,12 +115,14 @@ public class ProtectionService {
 				apply(person, answer);
 			}
 			registryPersonRepository.saveAndFlush(person);
-			return;
+			return answer != null;
 		}
 		final var person = existing.get();
 		if (answer != null && (person.getChecked() == null || answer.checked().isAfter(person.getChecked()))) {
 			apply(person, answer);
+			return true;
 		}
+		return false;
 	}
 
 	private static void apply(final RegistryPersonEntity person, final RegistryAnswer answer) {

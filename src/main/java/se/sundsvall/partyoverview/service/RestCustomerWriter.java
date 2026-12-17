@@ -16,11 +16,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
-import se.sundsvall.partyoverview.integration.db.ContactRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
-import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileService;
@@ -62,7 +60,6 @@ public class RestCustomerWriter {
 
 	private final CustomerRepository customerRepository;
 	private final CustomerAddressRepository customerAddressRepository;
-	private final ContactRepository contactRepository;
 	private final PartyResolver partyResolver;
 	private final PartyLookup partyLookup;
 	private final ProtectionService protectionService;
@@ -72,12 +69,11 @@ public class RestCustomerWriter {
 	private final EntityManager entityManager;
 
 	public RestCustomerWriter(final CustomerRepository customerRepository, final CustomerAddressRepository customerAddressRepository,
-		final ContactRepository contactRepository, final PartyResolver partyResolver, final PartyLookup partyLookup, final ProtectionService protectionService,
+		final PartyResolver partyResolver, final PartyLookup partyLookup, final ProtectionService protectionService,
 		final EnterpriseProfileService enterpriseProfileService, final CustomerDeletion customerDeletion, final TechnicalLogService technicalLogService,
 		final EntityManager entityManager) {
 		this.customerRepository = customerRepository;
 		this.customerAddressRepository = customerAddressRepository;
-		this.contactRepository = contactRepository;
 		this.partyResolver = partyResolver;
 		this.partyLookup = partyLookup;
 		this.protectionService = protectionService;
@@ -227,13 +223,7 @@ public class RestCustomerWriter {
 	 */
 	@Transactional(propagation = MANDATORY)
 	public void deleteIfUnused(final CustomerEntity customer, final LogContext context) {
-		if (!customerDeletion.isUnused(customer)) {
-			return;
-		}
-		customerDeletion.removeContactRows(context, customer.getMunicipalityId(), contactRepository
-			.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNotAndSourceNotIn(customer.getPartyId(), customer.getMunicipalityId(),
-				customer.getPartyId(), ContactSource.ALL));
-		customerDeletion.delete(context, List.of(customer));
+		customerDeletion.deleteIfUnused(context, customer);
 	}
 
 	private CustomerEntity create(final PreparedCustomer prepared, final LogContext context) {

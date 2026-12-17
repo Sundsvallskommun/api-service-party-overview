@@ -270,9 +270,15 @@ resilience4j:
 - Jobbet startar inte mellan 02:00 och 03:00. Den timmen saknas natten då sommartiden börjar, och Spring hoppar då över
   körningen. Det skulle gå 47 timmar till nästa, och larmet skulle gå varje vår. Natten då sommartiden slutar skulle
   jobbet köras två gånger.
+- Cron-uttrycket tolkas i JVM:ens tidszon, eftersom `@Dept44Scheduled` inte tar någon zon. Med Europe/Stockholm går
+  det högst 25 timmar mellan två starter, och med UTC alltid 24.
 - Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
 - Den blir `UP` när alla personer har kontrollerats igen, normalt natten efter att felet har åtgärdats. README beskriver
   vad som ska kontrolleras: loggen från jobbet, att Citizen svarar och behörigheten i Metakatalogen ([§7.2]).
+- En körning där en batch misslyckades eller inte gick att läsa, t.ex. för att Citizen svarade 401, gör också jobbets
+  egen indikator i dept44, `dept44CompositeScheduler` → `protection-refresh`, `RESTRICTED` med antalet misslyckade
+  batchar, tills en senare körning lyckas ([§5.4]). Batchens personer behåller sitt `checked`, så
+  `ProtectionRefreshHealthIndicator` blir `DOWN` om felet består.
 
 [§9]: 09-kodstruktur.md
 [§13.2]: 13-risker-och-oppna-fragor.md#132-förutsättningar-före-driftsättning

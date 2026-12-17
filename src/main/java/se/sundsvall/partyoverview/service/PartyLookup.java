@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 import se.sundsvall.partyoverview.integration.citizen.CitizenIntegration;
+import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration;
@@ -100,11 +101,34 @@ public class PartyLookup {
 				.map(owner -> new NewCustomer(owner, false, null))
 				.orElseGet(() -> new NewCustomer(null, true, null));
 		};
-		final var profile = legalEntity
-			.filter(answer -> answer.profile() != null)
-			.flatMap(answer -> officers(municipalityId, kind == Kind.SOLE_TRADER ? null : answer.organizationNumber(), onNoAnswer, onOfficerNoAnswer)
-				.map(officers -> new FetchedProfile(answer.profile(), officers, fetched)));
+		final var profile = legalEntity.flatMap(answer -> profile(municipalityId, answer, kind == Kind.SOLE_TRADER, fetched, onNoAnswer, onOfficerNoAnswer));
 		return new NewCustomer(withoutProfile.registryPartyId(), withoutProfile.registryPartyUnknown(), profile.orElse(null));
+	}
+
+	/**
+	 * Gives a company's profile from LegalEntity's answer, with the officers, whose numbers are looked up. A sole trader,
+	 * as LegalEntity's organization number tells, has no officers.
+	 *
+	 * @param  municipalityId    the municipality
+	 * @param  legalEntity       LegalEntity's answer
+	 * @param  fetched           when the call to LegalEntity started
+	 * @param  onNoAnswer        gets the integration when the officers could not be looked up, since it did not answer
+	 * @param  onOfficerNoAnswer gets the integration once for each officer that is a sole trader whose owner Citizen did
+	 *                           not answer for, when the officers are returned
+	 * @return                   the profile, or empty when LegalEntity gave none or the officers could not be looked up
+	 */
+	public Optional<FetchedProfile> profile(final String municipalityId, final LegalEntity legalEntity, final OffsetDateTime fetched,
+		final Consumer<String> onNoAnswer, final Consumer<String> onOfficerNoAnswer) {
+		return profile(municipalityId, legalEntity, legalEntity.kind() == Kind.SOLE_TRADER, fetched, onNoAnswer, onOfficerNoAnswer);
+	}
+
+	private Optional<FetchedProfile> profile(final String municipalityId, final LegalEntity legalEntity, final boolean soleTrader, final OffsetDateTime fetched,
+		final Consumer<String> onNoAnswer, final Consumer<String> onOfficerNoAnswer) {
+		if (legalEntity.profile() == null) {
+			return Optional.empty();
+		}
+		return officers(municipalityId, soleTrader ? null : legalEntity.organizationNumber(), onNoAnswer, onOfficerNoAnswer)
+			.map(officers -> new FetchedProfile(legalEntity.profile(), officers, fetched));
 	}
 
 	/**
@@ -166,6 +190,19 @@ public class PartyLookup {
 			.map(citizen -> RegistryAnswer.of(citizen, checked))
 			.orElseGet(() -> RegistryAnswer.noRecord(checked))));
 		return answers;
+	}
+
+	/**
+	 * Fetches the population register's records of persons, whatever their status is.
+	 *
+	 * @param  municipalityId the municipality that Citizen is called with
+	 * @param  partyIds       the persons' partyIds
+	 * @param  onNoAnswer     gets the integration when Citizen did not answer
+	 * @return                the persons that Citizen has a record for, by their partyId in lower case, or empty when
+	 *                        Citizen did not answer
+	 */
+	public Optional<Map<String, Citizen>> citizens(final String municipalityId, final Collection<String> partyIds, final Consumer<String> onNoAnswer) {
+		return orNoAnswer(onNoAnswer, () -> Optional.of(ask(CitizenIntegration.NAME, () -> citizenIntegration.getCitizens(municipalityId, partyIds))));
 	}
 
 	/**

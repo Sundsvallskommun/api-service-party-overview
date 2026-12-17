@@ -168,7 +168,8 @@ Index:
 
 Den nattliga kontrollen går i primärnyckelns ordning och har inget eget index ([§5.4]). När den letar efter kunder
 som inte har något kvar används indexen som börjar med `customer_id` i `engagement`, `note` och `contact`, och nyckeln
-i `source_object` ([§3.6]).
+i `source_object` ([§3.6]). Varje kund slås upp i dem, och uppslaget stannar vid den första raden, så urvalet läser
+inte tabellerna hela.
 
 **`customer_address`**: kundens adresser ([§5.2], [beslut 57]).
 
@@ -403,7 +404,7 @@ ingen FK, eftersom statusen gäller personen i alla kommuner. En rad som saknas 
 | `created`, `modified` | datetime(6) | nej/ja |                                                                                                                                                                                                  |
 
 Index: `uq_registry_person_party_id` och `idx_registry_person_checked_created (checked, created)`, som hittar personer
-som inte har kontrollerats i tid ([§12.3]). C10 lägger till det andra.
+som inte har kontrollerats i tid ([§12.3]). Det andra läggs till i `V1_3`.
 
 **`contact_setting`**: kontaktinställningar från ContactSettings, en rad per kommun och partyId ([§5.6], [beslut 71]).
 Tabellen har ingen FK, eftersom raden finns också när personen inte är kund.
@@ -537,7 +538,7 @@ Index:
 - `uq_source_object_municipality_id_object_type_object_id_source`. Med källan sist hittas alla källors rader för ett
   objekt, t.ex. en kunds rader för `CUSTOMER`, med nyckelns början.
 - `idx_source_object_object_type_deleted (object_type, deleted)`: den nattliga kontrollen hittar tombstonerna för
-  `CUSTOMER` som ska gallras utan att läsa hela tabellen ([§5.4]). Det läggs till med C10.
+  `CUSTOMER` som ska gallras utan att läsa hela tabellen ([§5.4]). Det läggs till i `V1_3`.
 
 **`technical_log`**: den tekniska loggen ([beslut 11], [§8]). Tabellen har ingen FK.
 
@@ -624,6 +625,8 @@ jobb.
 - Allt står i `V1_0__create_tables.sql`. Kommande ändringar blir `V1_<n>__<beskrivning>.sql`.
 - `V1_1__add_engagement_party_protection_index.sql` lägger till `idx_engagement_customer_id_party_protection`.
 - `V1_2__add_technical_log_municipality_id_created_index.sql` lägger till `idx_technical_log_municipality_id_created`.
+- `V1_3__add_nightly_check_indexes.sql` lägger till `idx_registry_person_checked_created` och
+  `idx_source_object_object_type_deleted`.
 - Skripten går att köra flera gånger. Tabeller skapas med `create table if not exists`, med index, unika nycklar och FK
   i tabellens `create table`. Senare skript använder `if not exists` och `if exists` på varje sats, till exempel
   `alter table … add column if not exists` och `create index if not exists`.

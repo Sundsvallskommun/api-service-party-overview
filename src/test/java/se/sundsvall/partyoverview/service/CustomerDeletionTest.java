@@ -14,6 +14,7 @@ import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.EngagementRepository;
 import se.sundsvall.partyoverview.integration.db.NoteRepository;
 import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
+import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
@@ -137,6 +138,68 @@ class CustomerDeletionTest {
 		customerDeletion.delete(CONTEXT, List.of());
 
 		verifyNoInteractions(technicalLogService, customerRepository);
+	}
+
+	@Test
+	void deleteIfUnusedKeepsACustomerThatHasSomethingLeft() {
+		when(noteRepository.existsByCustomerId("customer-id")).thenReturn(true);
+
+		assertThat(customerDeletion.deleteIfUnused(CONTEXT, customer())).isFalse();
+
+		verify(contactRepository, never()).findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNotAndSourceNotIn(any(), any(), any(), any());
+		verify(customerRepository, never()).deleteAllByIdIn(any());
+		verifyNoInteractions(technicalLogService);
+	}
+
+	@Test
+	void deleteIfUnusedDeletesTheCustomerAndThePersonsRowsFromTheSources() {
+		final var customer = customer();
+		final var rows = List.of(row("row-1", "c-2", "p-2", "CASE_DATA"));
+		when(contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNotAndSourceNotIn("party-id", "2281", "party-id", ContactSource.ALL))
+			.thenReturn(rows);
+
+		assertThat(customerDeletion.deleteIfUnused(CONTEXT, customer)).isTrue();
+
+		final var order = inOrder(technicalLogService, contactRepository, customerRepository);
+		order.verify(technicalLogService).log(CONTEXT.forContactRemoved("CASE_DATA"), "c-2", "2281", "p-2", CONTACT_REMOVED, null);
+		order.verify(contactRepository).deleteAllByIdIn(List.of("row-1"));
+		order.verify(technicalLogService).log(CONTEXT, customer, CUSTOMER_DELETED);
+		order.verify(customerRepository).deleteAllByIdIn(List.of("customer-id"));
+	}
+
+	@Test
+	void deleteIfUnusedByPartyIdLocksTheSourceObjectsBeforeTheCustomer() {
+		final var customer = customer();
+		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.of(customer));
+
+		assertThat(customerDeletion.deleteIfUnused(CONTEXT, "2281", "party-id")).isTrue();
+
+		final var order = inOrder(sourceObjectRepository, customerRepository, engagementRepository);
+		order.verify(sourceObjectRepository).findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource("2281", ObjectType.CUSTOMER, "party-id");
+		order.verify(customerRepository).findForUpdateByMunicipalityIdAndPartyId("2281", "party-id");
+		order.verify(engagementRepository).existsByCustomerId("customer-id");
+		order.verify(customerRepository).deleteAllByIdIn(List.of("customer-id"));
+	}
+
+	@Test
+	void deleteIfUnusedByPartyIdKeepsACustomerThatHasSomethingLeftAfterTheLock() {
+		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.of(customer()));
+		when(engagementRepository.existsByCustomerId("customer-id")).thenReturn(true);
+
+		assertThat(customerDeletion.deleteIfUnused(CONTEXT, "2281", "party-id")).isFalse();
+
+		verify(customerRepository, never()).deleteAllByIdIn(any());
+		verifyNoInteractions(technicalLogService);
+	}
+
+	@Test
+	void deleteIfUnusedByPartyIdOfADeletedCustomer() {
+		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.empty());
+
+		assertThat(customerDeletion.deleteIfUnused(CONTEXT, "2281", "party-id")).isFalse();
+
+		verifyNoInteractions(engagementRepository, technicalLogService);
+		verify(customerRepository, never()).deleteAllByIdIn(any());
 	}
 
 	/**

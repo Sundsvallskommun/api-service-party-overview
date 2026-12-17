@@ -89,11 +89,11 @@ class EnterpriseProfileServiceTest {
 
 	@Test
 	void anOlderProfileDoesNotReplaceTheStoredOne() {
-		write(profile("Newer AB"), FETCHED.plusMinutes(1), List.of(officer("Anna", "Ledamot")));
+		assertThat(write(profile("Newer AB"), FETCHED.plusMinutes(1), List.of(officer("Anna", "Ledamot")))).isTrue();
 		final var before = storedProfile();
 
-		write(profile("Older AB"), FETCHED, List.of(officer("Bo", "Revisor")));
-		write(profile("Older AB"), FETCHED.plusMinutes(1), List.of(officer("Bo", "Revisor")));
+		assertThat(write(profile("Older AB"), FETCHED, List.of(officer("Bo", "Revisor")))).isFalse();
+		assertThat(write(profile("Older AB"), FETCHED.plusMinutes(1), List.of(officer("Bo", "Revisor")))).isFalse();
 
 		assertThat(storedProfile()).isEqualTo(before);
 		assertThat(officerNames()).containsExactly("Anna");
@@ -109,7 +109,7 @@ class EnterpriseProfileServiceTest {
 		write(profile("Stored AB"), sameTime, List.of(officer("Anna", "Ledamot")));
 		final var before = storedProfile();
 
-		write(profile("Same time AB"), sameTime, List.of(officer("Bo", "Revisor")));
+		assertThat(write(profile("Same time AB"), sameTime, List.of(officer("Bo", "Revisor")))).isFalse();
 
 		assertThat(storedProfile()).isEqualTo(before);
 		assertThat(officerNames()).containsExactly("Anna");
@@ -124,7 +124,7 @@ class EnterpriseProfileServiceTest {
 		final var workplaceIds = workplaceIds();
 		final var contactIds = contactIds();
 
-		write(profile, FETCHED.plusDays(1), officers);
+		assertThat(write(profile, FETCHED.plusDays(1), officers)).isFalse();
 
 		final var after = storedProfile();
 		assertThat(after)
@@ -144,7 +144,7 @@ class EnterpriseProfileServiceTest {
 			values (uuid(), ?, 'REST', 'CONTACT_PERSON', 'Kept', 0, now(6))
 			""", customerId);
 
-		write(profile("Företaget AB"), FETCHED.plusDays(1), List.of(officer("Anna", "Ordförande")));
+		assertThat(write(profile("Företaget AB"), FETCHED.plusDays(1), List.of(officer("Anna", "Ordförande")))).isTrue();
 
 		assertThat(storedProfile()).doesNotContainEntry("content_hash", before.get("content_hash"));
 		assertThat(jdbcTemplate.queryForList("select concat(source, ':', name, ':', coalesce(role, '')) from contact where customer_id = ? order by source, name",
@@ -227,11 +227,14 @@ class EnterpriseProfileServiceTest {
 			""", String.class, customerId)).containsExactly("1:62010", "2:62020", "3:70220");
 	}
 
-	private void write(final EnterpriseProfile profile, final OffsetDateTime fetched, final List<OfficerContact> officers) {
-		new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+	/**
+	 * @return true if the profile was written or replaced
+	 */
+	private boolean write(final EnterpriseProfile profile, final OffsetDateTime fetched, final List<OfficerContact> officers) {
+		return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(_ -> {
 			final var customer = customerRepository.findForUpdateByMunicipalityIdAndPartyId(MUNICIPALITY_ID, PARTY_ID).orElseThrow();
-			enterpriseProfileService.write(customer, new FetchedProfile(profile, officers, fetched));
-		});
+			return enterpriseProfileService.write(customer, new FetchedProfile(profile, officers, fetched));
+		}));
 	}
 
 	/**

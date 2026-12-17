@@ -11,6 +11,8 @@ integration:
   legalentity:
     connect-timeout: PT5S
     read-timeout: PT30S
+  registry-changes:
+    queue: # The change queue. Without a value the nightly check fetches each company's profile again once per protection.profile-refresh-interval
   sources: # Source to queue
     SUPPORT_MANAGEMENT: api-fabriken.party-overview.support-management
     PARTY_ASSETS: api-fabriken.party-overview.party-assets
@@ -24,6 +26,11 @@ logbook:
 logging:
   level:
     root: 'INFO'
+protection:
+  batch-size: 100 # Customers or persons per transaction in the nightly check
+  legal-entity-not-found-backoff: P7D # How long LegalEntity is not called for a customer after it answered 404
+  profile-refresh-interval: P30D # Whole days. Each company's profile is fetched again once per interval without the change queue
+  unhealthy-after: PT30H # The nightly check's alarm goes off when a person has not been checked for this long
 openapi:
   name: ${spring.application.name}
   title: ${spring.application.name}
@@ -36,6 +43,10 @@ resilience4j:
       legalentity:
         ignoreExceptions: se.sundsvall.dept44.exception.ClientProblem
 scheduler:
+  protection-refresh:
+    cron: "0 0 1 * * *" # Not between 02:00 and 03:00, an hour that is missing the night summer time starts
+    shedlock-lock-at-most-for: PT3H
+    maximum-execution-time: PT3H # The default in @Dept44Scheduled is PT2M
   technical-log-retention:
     cron: "0 0 3 * * *"
     shedlock-lock-at-most-for: PT1H

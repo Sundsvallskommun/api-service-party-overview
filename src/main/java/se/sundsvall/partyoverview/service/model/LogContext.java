@@ -6,6 +6,7 @@ import se.sundsvall.partyoverview.integration.db.model.Operation;
 
 import static se.sundsvall.partyoverview.integration.db.model.LogChannel.MESSAGE;
 import static se.sundsvall.partyoverview.integration.db.model.LogChannel.REST;
+import static se.sundsvall.partyoverview.integration.db.model.LogChannel.SCHEDULER;
 
 /**
  * What the rows in the technical log say about the change behind them, beside the customer and the outcome.
@@ -39,6 +40,14 @@ public record LogContext(LogChannel channel, String messageId, String requestId,
 	 */
 	public static LogContext rest(final String requestId, final String performedBy) {
 		return new LogContext(REST, null, requestId, null, null, null, null, null, performedBy);
+	}
+
+	/**
+	 * @param  requestId the request-id of the scheduled job's run, or null
+	 * @return           the context of a change that a scheduled job makes, such as the nightly check
+	 */
+	public static LogContext scheduler(final String requestId) {
+		return new LogContext(SCHEDULER, null, requestId, null, null, null, null, null, null);
 	}
 
 	/**

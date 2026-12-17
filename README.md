@@ -203,33 +203,39 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 
 ## Configuration
 
-|                                 Property                                 |                                              Description                                              |
-|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
-| `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker               |
-| `integration.queue`                                                      | The sources' queue, `api-fabriken.party-overview.crm-object`                                          |
-| `integration.sources`                                                    | The names of the sources, as in `cloudEvents:source`. See below                                       |
-| `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                                |
-| `spring.datasource.*`                                                    | The database                                                                                          |
-| `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                                       |
-| `spring.jpa.properties.hibernate.jdbc.time_zone`                         | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends                     |
-| `spring.jpa.properties.hibernate.timezone.default_storage`               | `NORMALIZE`, as the entities, so that native statements store timestamps the same way                 |
-| `spring.jpa.properties.hibernate.jdbc.batch_size`                        | `50`, so that a company profile with thousands of workplaces is written in batches                    |
-| `spring.jpa.properties.hibernate.order_inserts`                          | `true`, so that the inserts are grouped per table and the batches are not broken up                   |
-| `dept44.logback.pii-masking.enabled`                                     | On, with every category, as in [section 2][principer]                                                 |
-| `spring.task.scheduling.pool.size`                                       | At least one thread per scheduled job                                                                 |
-| `spring.datasource.hikari.maximum-pool-size`                             | Enough connections for every listener, the scheduled jobs and REST at the same time                   |
-| `integration.citizen.url`                                                | Citizen v3 in the API gateway, written as described below                                             |
-| `integration.legalentity.url`                                            | LegalEntity v2 in the API gateway, written as described below                                         |
-| `integration.{citizen,legalentity}.connect-timeout`                      | `PT5S`                                                                                                |
-| `integration.{citizen,legalentity}.read-timeout`                         | `PT30S`                                                                                               |
-| `spring.security.oauth2.client.registration.{citizen,legalentity}.*`     | The OAuth2 clients: `client-id` and `client-secret`                                                   |
-| `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                                      |
-| `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below                        |
-| `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                                  |
-| `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                                  |
-| `technical-log.retention`                                                | `P5Y`. The nightly purge deletes older rows in the technical log. A positive `Period`                 |
-| `technical-log.delete-batch-size`                                        | `1000`. Rows per transaction when the technical log is deleted                                        |
-| `scheduler.technical-log-retention.*`                                    | The purge's `cron` (`0 0 3 * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT1H`) |
+|                                 Property                                 |                                                              Description                                                              |
+|--------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
+| `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker                                               |
+| `integration.queue`                                                      | The sources' queue, `api-fabriken.party-overview.crm-object`                                                                          |
+| `integration.sources`                                                    | The names of the sources, as in `cloudEvents:source`. See below                                                                       |
+| `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                                                                |
+| `spring.datasource.*`                                                    | The database                                                                                                                          |
+| `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                                                                       |
+| `spring.jpa.properties.hibernate.jdbc.time_zone`                         | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends                                                     |
+| `spring.jpa.properties.hibernate.timezone.default_storage`               | `NORMALIZE`, as the entities, so that native statements store timestamps the same way                                                 |
+| `spring.jpa.properties.hibernate.jdbc.batch_size`                        | `50`, so that a company profile with thousands of workplaces is written in batches                                                    |
+| `spring.jpa.properties.hibernate.order_inserts`                          | `true`, so that the inserts are grouped per table and the batches are not broken up                                                   |
+| `dept44.logback.pii-masking.enabled`                                     | On, with every category, as in [section 2][principer]                                                                                 |
+| `spring.task.scheduling.pool.size`                                       | At least one thread per scheduled job                                                                                                 |
+| `spring.datasource.hikari.maximum-pool-size`                             | Enough connections for every listener, the scheduled jobs and REST at the same time                                                   |
+| `integration.citizen.url`                                                | Citizen v3 in the API gateway, written as described below                                                                             |
+| `integration.legalentity.url`                                            | LegalEntity v2 in the API gateway, written as described below                                                                         |
+| `integration.{citizen,legalentity}.connect-timeout`                      | `PT5S`                                                                                                                                |
+| `integration.{citizen,legalentity}.read-timeout`                         | `PT30S`                                                                                                                               |
+| `spring.security.oauth2.client.registration.{citizen,legalentity}.*`     | The OAuth2 clients: `client-id` and `client-secret`                                                                                   |
+| `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                                                                      |
+| `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below                                                        |
+| `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                                                                  |
+| `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                                                                  |
+| `technical-log.retention`                                                | `P5Y`. The nightly purge deletes older rows in the technical log. A positive `Period`                                                 |
+| `technical-log.delete-batch-size`                                        | `1000`. Rows per transaction when the technical log is deleted                                                                        |
+| `scheduler.technical-log-retention.*`                                    | The purge's `cron` (`0 0 3 * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT1H`)                                 |
+| `integration.registry-changes.queue`                                     | Empty. Without the change queue the nightly check fetches each company's profile again once per `protection.profile-refresh-interval` |
+| `protection.batch-size`                                                  | `100`. Customers or persons per transaction in the nightly check                                                                      |
+| `protection.legal-entity-not-found-backoff`                              | `P7D`. How long the nightly check leaves a company out after LegalEntity answered 404. A `Period`, not negative                       |
+| `protection.profile-refresh-interval`                                    | `P30D`. A whole number of days, at least one                                                                                          |
+| `protection.unhealthy-after`                                             | `PT30H`. How long a person may go unchecked before `protectionRefresh` in `/actuator/health` is `DOWN`                                |
+| `scheduler.protection-refresh.*`                                         | The nightly check's `cron` (`0 0 1 * * *`, in the JVM's time zone), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT3H`) |
 
 `integration.sources` is the list of sources that party-overview applies. A source name has only upper case letters A to
 Z, digits and underscores, starts with a letter and has at most 64 characters. The service does not start if
@@ -255,7 +261,8 @@ trailing slash, such as `https://api.example.se/citizen/3.0`. The service does n
 `ShowClassified=true` only works for an application in the API gateway that has a permission in Metakatalogen. Without
 it Citizen answers 401 to every call. The service then throws a `ClientProblem` whose detail says so, and the messages
 that needed Citizen are dead-lettered, which sets off the dead letter alarm. A note on a party that is not yet a
-customer gets 502, and the service logs an ERROR that Citizen refused a call that decides a party type.
+customer gets 502, and the service logs an ERROR that Citizen refused a call that decides a party type. The nightly
+check leaves every person unchecked, as described in [The nightly check's alarm](#the-nightly-checks-alarm).
 
 1. Register party-overview's application in the API gateway as allowed to call Citizen with `ShowClassified=true`, in
    Metakatalogen's table.
@@ -488,6 +495,25 @@ where classified collate utf8mb4_nopad_bin not in ('J', 'j', 'N', 'n')
 The collation compares the values as they are, also a trailing space or an accent, which the table's collation
 ignores. A missing value is not listed, since `not in` is not true for null. Once the interpretation is updated, the
 nightly check gives the persons their levels.
+
+### The nightly check's alarm
+
+The nightly check runs at 01:00 ([section 5.4][skydd]). It logs a line per pass, a WARN per integration that did not
+answer, and a line per batch that failed, all without partyIds. `protectionRefresh` in `/actuator/health` is `DOWN` when
+a person in `registry_person` has not been checked within `protection.unhealthy-after`, with the number of persons in
+`personsNotCheckedInTime` but no partyIds. It is not in the `liveness` and `readiness` groups, so the service keeps
+taking traffic. After a run where a batch failed, `protection-refresh` under `dept44CompositeScheduler` is `RESTRICTED`
+with the number of failed batches, until a later run succeeds.
+
+1. Read the job's log from the night. `Citizen did not answer in the nightly check's pass over persons` means a
+   timeout, 5xx or an open circuit breaker. `failed, since a call was refused (Citizen answered 401 Unauthorized)` means
+   that the permission in Metakatalogen is missing, as described in [Citizen answers 401](#citizen-answers-401).
+2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
+3. Check that the job ran at all: its start and end are logged as `Scheduled method protection-refresh start` and
+   `done`. A run that takes longer than `maximum-execution-time` is not stopped, but makes `protection-refresh`
+   `RESTRICTED` while it runs.
+
+`protectionRefresh` is `UP` again when every person has been checked again, normally the night after the cause is fixed.
 
 ## RabbitMQ topology
 

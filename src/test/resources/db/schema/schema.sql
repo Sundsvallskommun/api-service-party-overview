@@ -432,6 +432,9 @@
     alter table if exists party_role 
        add constraint uq_party_role_municipality_id_source_namespace_key_role_key unique (municipality_id, source, namespace_key, role_key);
 
+    create index idx_registry_person_checked_created 
+       on registry_person (checked, created);
+
     alter table if exists registry_person 
        add constraint uq_registry_person_party_id unique (party_id);
 
@@ -440,6 +443,9 @@
 
     create index idx_sni_classification_parent_code 
        on sni_classification (parent_code);
+
+    create index idx_source_object_object_type_deleted 
+       on source_object (object_type, deleted);
 
     alter table if exists source_object 
        add constraint uq_source_object_municipality_id_object_type_object_id_source unique (municipality_id, object_type, object_id, source);

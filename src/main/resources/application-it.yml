@@ -4,6 +4,8 @@ integration:
   legalentity:
     url: http://localhost:${wiremock.server.port:}/legalentity
 scheduler:
+  protection-refresh:
+    cron: "-" # Off, so that no test depends on the time of day it runs at
   technical-log-retention:
     cron: "-" # Off, so that no test depends on the time of day it runs at
 spring:
