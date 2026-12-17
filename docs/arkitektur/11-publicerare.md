@@ -25,7 +25,9 @@ avviker från punkt 2–6 enligt [beslut 107], [beslut 108] och [beslut 110], se
      aldrig i en egen transaktion, eftersom ändringen och raden då kan committas var för sig.
    - Det blir en rad per objekt och transaktion, med transaktionens alla aktiviteter.
 3. **Relay:**
-   - Körs direkt efter commit och schemalagt med ShedLock.
+   - Körs asynkront direkt efter commit, så att anropet som gjorde ändringen aldrig väntar på brokern, och schemalagt
+     varje minut. Intervallet står i konfigurationen. Båda körningarna tar samma ShedLock-lås, och en körning efter
+     commit hoppas över när låset är taget ([beslut 115]).
    - Väntande rader grupperas per objekt i den ordning de skrevs. Relayn läser objektets **aktuella** tillstånd, bygger
      ett meddelande med alla väntande aktiviteter och publicerar `UPDATE`. Den publicerar `DELETE` när objektet är borta
      eller inte ska synas: soft-deletat (SM), ett utkast (SM, party-assets och contract, [beslut 67]),
@@ -49,6 +51,16 @@ avviker från punkt 2–6 enligt [beslut 107], [beslut 108] och [beslut 110], se
      då hamna i deadlock med en skrivare.
    - Raderna tas bort först när brokern har bekräftat meddelandet. En rad som misslyckas blockerar senare rader för
      samma objekt.
+   - Får relayn ett `AmqpException` när den publicerar, avbryter den körningen. Det gäller ett `RabbitPublishException`,
+     med orsaken `NACKED`, `RETURNED`, `TIMEOUT`, `BLOCKED` eller `INTERRUPTED`, och ett annat `AmqpException`, t.ex.
+     när brokern inte går att nå. Raderna ligger kvar, och nästa körning börjar om från den äldsta ([beslut 115]). Det
+     gäller också byggr-integrator och invoice-cache.
+   - Efter en avbruten körning hoppar podden över körningarna efter commit i ett schemaläggningsintervall, så att bara
+     den schemalagda körningen försöker igen ([beslut 115]).
+   - Med `integration.party-overview.relay.enabled: false` körs relayn inte, varken efter commit eller schemalagt, men
+     outbox-raderna skrivs ändå. Förvalet är `true`. När egenskapen slås på igen publicerar relayn raderna i ordning. Så
+     pausas en källa ([§12.2], [beslut 117]). Health-indikatorn för den äldsta raden larmar under en lång paus. Det
+     gäller också byggr-integrator och invoice-cache.
    - En health-indikator blir `DOWN` när den äldsta väntande raden är äldre än en konfigurerbar gräns, som
      `ProcessEventRelay.findHealthFault` i SM. Annars märks det inte om publiceringen har stannat, t.ex. för att
      brokern returnerar meddelandena.
@@ -96,6 +108,10 @@ avviker från punkt 2–6 enligt [beslut 107], [beslut 108] och [beslut 110], se
    genererar sina meddelandeklasser från kopian med inställningarna i party-overviews README och exponerar inget eget
    AsyncAPI-dokument. Inställningarna ger klasser utan `toString()`, så att ett meddelande i en loggrad inte visar
    legalId, namn eller adresser.
+9. **Publicering:** Meddelandena publiceras på den gemensamma exchangen `api-fabriken.crm-object`, med routing key och
+   headrar enligt [§3.1]. `cloudEvents:source` är publicerarens källnamn i tabellen i [§3.2], och headern är det enda
+   som visar vilken källa ett meddelande kommer från. AMQP-användaren skapas i rabbitmq-topology, och tjänsten läser
+   användarnamn och lösenord ur secreten `api-fabriken-<tjänst>-user-credentials` i sitt namespace ([§3.2]).
 
 ## 11.2 SupportManagement (`ERRAND`)
 
@@ -267,9 +283,9 @@ kundens kontaktuppgifter i party-overview ([§5.6], [beslut 71]). ContactSetting
 ## 11.7 ByggR via byggr-integrator (`ERRAND`, källan `BYGGR`)
 
 ByggR är bygglovsverksamhetens ärendesystem, ett leverantörssystem utan händelser. byggr-integrator, som redan anropar
-ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur kopian på exchangen
-`api-fabriken.byggr-integrator` ([beslut 81], [§3.2]). Den följer [§11.1] med avvikelserna i [beslut 82],
-[beslut 87] och [beslut 89].
+ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur kopian på den gemensamma exchangen
+`api-fabriken.crm-object` ([beslut 81], [§3.2]). Den följer [§11.1] med avvikelserna i [beslut 82], [beslut 87] och
+[beslut 89].
 
 - **Kommun:** byggr-integrator publicerar för ett `municipalityId` i sin konfiguration. Jobbet, meddelandena och
   anropen till Party använder det, och sync och republish svarar 404 för ett annat.
@@ -382,8 +398,8 @@ ByggR, hämtar ändrade ärenden, sparar en egen kopia av dem och publicerar ur 
 
 Raindance är kommunens ekonomisystem, och kundfakturorna finns i dess kundreskontror. invoice-cache läser dem varje
 natt till en egen cache, som dess REST-API och api-service-invoices läser. Raindance har ingen uppgift om när en
-faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar dem ur cachen på exchangen
-`api-fabriken.invoice-cache` ([beslut 104], [§3.2]). Den följer [§11.1] med avvikelserna i [beslut 107],
+faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar dem ur cachen på den gemensamma exchangen
+`api-fabriken.crm-object` ([beslut 104], [§3.2]). Den följer [§11.1] med avvikelserna i [beslut 107],
 [beslut 108] och [beslut 110].
 
 - **Kommun:** invoice-cache publicerar för ett `municipalityId` i sin konfiguration. Meddelandena använder det, och
@@ -532,4 +548,7 @@ faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar d
 [beslut 109]: 00-beslutslogg.md#beslut-109-invoice-caches-sourcemodified-är-tidpunkten-då-ändringen-upptäcks
 [beslut 110]: 00-beslutslogg.md#beslut-110-fakturor-till-kunder-med-adresskydd-publiceras-inte
 [beslut 111]: 00-beslutslogg.md#beslut-111-fakturanumret-är-fakturans-nyckel-och-r2-går-före-rk
+[beslut 115]: 00-beslutslogg.md#beslut-115-relayn-avbryter-körningen-vid-första-misslyckade-publicering
+[§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
+[beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
 

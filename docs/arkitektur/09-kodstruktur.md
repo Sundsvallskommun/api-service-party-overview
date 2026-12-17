@@ -49,7 +49,7 @@ se.sundsvall.partyoverview
 │  │  │                         ProtectionRefreshHealthIndicator (§12.3)
 │  │  ├─ model/                 entiteter, AbstractHistoryEntity, AbstractAssignedIdEntity, inbäddade typer, enums
 │  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
-│  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (källa → kö),
+│  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (kön och källorna),
 │  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration
 │  ├─ citizen/                  CitizenClient, CitizenIntegration, CitizenMapper, model/, configuration/
 │  └─ legalentity/              LegalEntityClient, LegalEntityIntegration, LegalEntityMapper, model/, configuration/
@@ -87,17 +87,19 @@ se.sundsvall.partyoverview
   transaktion just har skapat och försöker skriva över den. Det ger inget dubblerat nyckelfel, så `DeadlockRetry` gör
   inte om transaktionen. Ett test kontrollerar att varje sådan entitet ärver klassen. Undantaget är en entitet med
   `@MapsId`, vars id kommer från en förälder som anroparen redan har låst.
-- **Lyssnaren:** en klass, `MessageListener`, men en direct-container per kö ([beslut 17], [beslut 68]). Endpointerna
-  registreras med `RabbitListenerConfigurer`, en per post i `integration.sources`, så att de ligger i Springs
+- **Lyssnaren:** en klass, `MessageListener`, med en direct-container för källornas kö ([beslut 17], [beslut 68]).
+  Endpointen registreras med `RabbitListenerConfigurer` för kön i `integration.queue`, så att den ligger i Springs
   listener-register och får dept44-starterns loggning och request-id. Ingen `@ConditionalOnProperty` på lyssnaren,
   eftersom startern inte startar lyssnare när RabbitMQ är avstängt. Ingen `@EnableRabbit`, och ingen
   `MessageConverter`-böna. Ändringskön har ett annat format och en egen klass, `RegistryChangeListener`, med en egen
   container ([§5.5]). Den finns bara när `integration.registry-changes.queue` har ett värde, så att tjänsten startar
   innan kön finns.
-- **Läsningen av kroppen:** varje endpoint i `MessageListener` är en `MethodRabbitListenerEndpoint` med en egen
-  `MessageConverter`, satt med `setMessageConverter`. En `SimpleRabbitListenerEndpoint` använder inte sin konverterare.
-  Konverteraren bygger på tjänstens `JsonMapper` med `rebuild()`, så att datum och null hanteras som i REST-API:t, men
-  stänger av typomvandlingen, så att ett värde av fel typ dead-letteras ([§3.7]). Jackson 3 läser ett tal eller en
+- **Läsningen av kroppen:** endpointen i `MessageListener` är en `SimpleRabbitListenerEndpoint`, vars lyssnare får
+  hela `org.springframework.amqp.core.Message` utan att kroppen har konverterats. En `MethodRabbitListenerEndpoint`
+  konverterar kroppen innan metoden anropas, och ett fel där dead-letteras innan källan är kontrollerad ([beslut 116]).
+  Lyssnaren kontrollerar headrarna i ordningen i [§3.1] och läser sedan kroppen med en egen strikt `JsonMapper`. Den
+  bygger på tjänstens `JsonMapper` med `rebuild()`, så att datum och null hanteras som i REST-API:t, men stänger av
+  typomvandlingen, så att ett värde av fel typ dead-letteras ([§3.7]). Jackson 3 läser ett tal eller en
   sträng med bara siffror i ett tidpunktsfält, och ett UUID i base64, oavsett inställningar. `OffsetDateTime` och `UUID`
   läses därför med egna deserialiserare: en tidpunkt bara från en sträng i ISO 8601-format med zon, och ett UUID bara i
   formen med 36 tecken och bindestreck. Ett okänt fält ignoreras ([§3.1]). Tjänstens `JsonMapper` ändras inte, så
@@ -114,10 +116,11 @@ se.sundsvall.partyoverview
 - **Inga TODO:s** och ingen bortkommenterad kod.
 
 [§5.5]: 05-synlighet-och-kunddata.md#55-företagsuppgifter
-[beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källors-köer
+[beslut 17]: 00-beslutslogg.md#beslut-17-en-lyssnare-och-en-mappning-för-alla-källor
 [beslut 68]: 00-beslutslogg.md#beslut-68-lyssnarna-använder-direct-containern
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.7]: 03-meddelanden.md#37-felhantering
 [§12]: 12-drift.md
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
+[beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
 
