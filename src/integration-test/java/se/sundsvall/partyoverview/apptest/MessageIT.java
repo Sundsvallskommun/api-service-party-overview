@@ -38,6 +38,8 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.amqp.core.MessageProperties.BATCH_FORMAT_LENGTH_HEADER4;
+import static org.springframework.amqp.core.MessageProperties.SPRING_BATCH_FORMAT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.http.HttpStatus.OK;
 
@@ -80,7 +82,7 @@ class MessageIT extends AbstractAppTest {
 	private static final String CONTRACT_CUSTOMER = "d1000000-0000-4000-8000-000000000005";
 	private static final String CUSTOMER = "d1000000-0000-4000-8000-000000000006";
 	private static final String UNKNOWN_SOURCE_CUSTOMER = "d1000000-0000-4000-8000-000000000007";
-	// In legal-id-as-number-update.json. Fictional, and not a valid number, so that nothing else logs it
+	// In legal-id-as-number-update.json, and fictional. A log line masks it, so the test is about stack traces and MDC
 	private static final String LEGAL_ID_IN_THE_LOG_TEST = "198001019999";
 
 	private static final RabbitAdmin ADMIN;
@@ -214,7 +216,8 @@ class MessageIT extends AbstractAppTest {
 		final var requiredHeaders = List.of("cloudEvents:specversion", "cloudEvents:id", "cloudEvents:source", "cloudEvents:type");
 
 		publish("SUPPORT_MANAGEMENT", "errand.update", "invalid-update");
-		// A value of the wrong type, which only the strict reading of the body refuses
+		// CUSTOMER's partyId in base64, which only the strict reading of the body refuses. Jackson's own reading would
+		// create CUSTOMER
 		publish("CASE_DATA", "customer.update", "wrong-type-update");
 		// A personal identity number as a number, which Jackson's own messages would quote
 		publish("CASE_DATA", "customer.update", "legal-id-as-number-update");
@@ -231,7 +234,8 @@ class MessageIT extends AbstractAppTest {
 		// Dead letters alert, but the service keeps taking traffic
 		assertThatJson(health("/readiness")).node("status").isEqualTo("UP");
 		assertThat(restTemplate.getForEntity("/2281/customers/" + CUSTOMER, String.class).getStatusCode()).isEqualTo(NOT_FOUND);
-		// Not in a log line, a stack trace or an MDC field, which the PII masking does not cover
+		assertThat(output).contains("The body breaks the message contract at /parties/0/partyId, which must be a UUID");
+		// Not in a stack trace or an MDC field, which the PII masking does not cover
 		assertThat(output).doesNotContain(LEGAL_ID_IN_THE_LOG_TEST);
 	}
 
@@ -272,6 +276,22 @@ class MessageIT extends AbstractAppTest {
 			.filter(line -> line.contains("se.sundsvall.dept44.rabbitmq.messages") && line.contains(requestId))
 			.filter(line -> line.contains(QUEUE)))
 			.isNotEmpty());
+	}
+
+	/**
+	 * Spring AMQP splits a message with the header springBatchFormat into fragments before the listener sees it, and the
+	 * header comes from the publisher. A JSON body is no batch, so the split fails, and the message would be dead-lettered
+	 * whatever its source.
+	 */
+	@Test
+	void test10_readsAMessageWithTheBatchHeaderAsOneMessage() throws Exception {
+		givenTheTopology();
+
+		publish("ANOTHER_CONSUMERS_SOURCE", "customer.update", "unknown-source-update", properties -> properties.setHeader(SPRING_BATCH_FORMAT, BATCH_FORMAT_LENGTH_HEADER4));
+		publish("CASE_DATA", "customer.update", "customer-update", properties -> properties.setHeader(SPRING_BATCH_FORMAT, BATCH_FORMAT_LENGTH_HEADER4));
+
+		awaitStatus("/2281/customers/" + CUSTOMER, OK);
+		assertThat(messageCount(DEAD_LETTER_QUEUE)).isZero();
 	}
 
 	/**

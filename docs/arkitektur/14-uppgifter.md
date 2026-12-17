@@ -1014,14 +1014,14 @@ att ta reda på står i [§13.1].
 - `MessageListener` med en direct-container för kön i `integration.queue` ([beslut 68]), registrerad som en
   `SimpleRabbitListenerEndpoint` med `RabbitListenerConfigurer`, och källan från `cloudEvents:source` ([beslut 17],
   [§9]).
-- `SourceProperties` enligt [§12]: `integration.queue` är källornas kö, och `integration.sources` blir en lista med
-  källornas namn. `PartyRoleService` slår upp källan i listan. C1:s regler om källornas köer och om miljövariabler tas
-  bort, med sina tester i `SourcePropertiesTest`.
+- `SourceProperties` enligt [§12]: `integration.queue` är källornas kö, och `integration.sources` blir en mängd (`Set`)
+  med källornas namn, så att en källa som står två gånger räknas en gång. `PartyRoleService` slår upp källan i mängden.
+  C1:s regler om källornas köer och om miljövariabler tas bort, med sina tester i `SourcePropertiesTest`.
 - En strikt `JsonMapper` som lyssnaren läser kroppen med efter headrarna, utan typomvandling och med egna
   deserialiserare för `OffsetDateTime`, `LocalDate` och `UUID` ([§9]).
 - `DeadLetterHealthIndicator` enligt [§12.1].
-- `spring.rabbitmq.listener` (`type: direct`, `direct.missing-queues-fatal: false` och `direct.consumers-per-queue: 1`)
-  och `integration.dead-letter-suffix` i `application.yml`, enligt [§12].
+- `spring.rabbitmq.listener` (`type: direct`, `direct.missing-queues-fatal: false`, `direct.consumers-per-queue: 1` och
+  `direct.de-batching-enabled: false`) och `integration.dead-letter-suffix` i `application.yml`, enligt [§12].
 - `MessageIT` enligt [§10], utom fallen med ändringskön, ContactSettings och fakturorna, som C14, C17 och C21 lägger
   till.
 
@@ -1031,7 +1031,7 @@ att ta reda på står i [§13.1].
   bygger) går hela vägen från kön, och resultatet syns i läs-API:t från C7 ([§10]).
 - Ett ogiltigt meddelande hamnar i sin dead letter-kö, och likaså ett meddelande utan `message-id` ([§3.1]).
 - Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
-  hamnar i sin dead letter-kö, och likaså ett med ett tomt `cloudEvents:source` ([§3.1]).
+  hamnar i sin dead letter-kö, och likaså ett med ett blankt `cloudEvents:source` ([§3.1]).
 - Headrarna kontrolleras mot [§3.1], och ett meddelande som bryter mot dem dead-letteras: `message-id` är ett UUID,
   `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0` och `cloudEvents:type` är `objectType` och
   `operation` från kroppen, med gemener och punkt emellan. Varje regel har ett eget testfall.
@@ -1051,6 +1051,8 @@ att ta reda på står i [§13.1].
   24 tecken och i URL-säker base64 med 22 tecken, så de två fallen ingår. Varje fall har ett eget testfall. Skälet anger
   fältets sökväg och vilken typ det ska ha, men inte värdet ([§9]).
 - Ett okänt fält i kroppen ignoreras, och meddelandet tillämpas ([§3.1]).
+- Ett meddelande med headern `springBatchFormat` läses som ett meddelande. Från en källa i `integration.sources`
+  tillämpas det, och från en annan källa ackas det ([§12]).
 - Varje meddelande får starterns loggrad och request-id, även med containrar som registreras via
   `RabbitListenerConfigurer`.
 - Det finns ingen `@ConditionalOnProperty` på lyssnaren och ingen `@EnableRabbit`.
@@ -1062,10 +1064,11 @@ att ta reda på står i [§13.1].
   sak gäller när AMQP-användaren saknas, men då är `DeadLetterHealthIndicator` `DOWN` med brokerns fel, eftersom den
   inte kan ansluta ([§12]).
 - Med `dept44.rabbitmq.enabled=false` finns ingen `DeadLetterHealthIndicator`, och tjänsten startar.
-- Tjänsten startar inte om `integration.queue` saknas, om `integration.sources` är tom eller om samma källa står två
-  gånger. Den startar inte heller om en källas namn har annat än versaler A till Z, siffror och understreck, inte börjar
-  med en bokstav eller har mer än 64 tecken, eller om en källa heter `LEGAL_ENTITY` eller `REST` ([§12]).
+- Tjänsten startar inte om `integration.queue` saknas eller om `integration.sources` är tom. Den startar inte heller om
+  en källas namn har annat än versaler A till Z, siffror och understreck, inte börjar med en bokstav eller har mer än 64
+  tecken, eller om en källa heter `LEGAL_ENTITY` eller `REST` ([§12]).
 - En källa som sätts med en miljövariabel godtas.
+- En källa som står två gånger i `integration.sources` räknas en gång, och tjänsten startar.
 - README beskriver hur dead letters hanteras, också hur en källas meddelanden raderas ur dead letter-kön utan
   `basic.reject` ([§12.1]), och att partsrollerna sätts innan lyssnarna slås på ([§12]).
 

@@ -28,7 +28,7 @@ Kuvertet följer CloudEvents 1.0 i AMQP-bindningens binära läge ([beslut 62]),
 
 Lyssnaren kontrollerar ett meddelande i den här ordningen:
 
-1. Saknas `cloudEvents:source`, eller är den tom, dead-letteras meddelandet.
+1. Saknas `cloudEvents:source`, eller är den blank, dead-letteras meddelandet.
 2. Är `cloudEvents:source` inte en källa i `integration.sources` ackar lyssnaren meddelandet utan att tillämpa det,
    kontrollera de andra headrarna eller läsa kroppen. Källans namn loggas på WARN första gången efter start, tvättat
    och för högst 100 källor ([§12], [beslut 17], [beslut 116]).
@@ -332,8 +332,9 @@ MessageListener (källornas kö)                       ingen transaktion
   DELETE.
 - Raderade `source_object`-rader (tombstones) sparas för alltid och innehåller inga personuppgifter, utom de för
   `CUSTOMER`, som har kundens partyId. De gallras av den nattliga kontrollen när de har varit tombstones i 30 dagar
-  ([§5.4], [beslut 101]). Ett äldre `CUSTOMER UPDATE` som hanteras efter det skapar kunden igen, så ett sådant
-  meddelande som har legat längre i en dead letter-kö kontrolleras innan det flyttas tillbaka (README).
+  ([§5.4], [beslut 101]). Ett äldre `CUSTOMER UPDATE` som hanteras efter det skapar kunden igen, så ett `CUSTOMER
+  UPDATE` i en dead letter-kö vars `sourceModified` är 30 dagar gammalt eller äldre flyttas aldrig tillbaka, utan
+  raderas ([§12.1]).
 
 ## 3.5 Tillämpning
 

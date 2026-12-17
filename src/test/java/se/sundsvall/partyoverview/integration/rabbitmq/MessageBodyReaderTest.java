@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.core.io.ClassPathResource;
 import se.sundsvall.dept44.util.ResourceUtils;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -36,13 +37,17 @@ class MessageBodyReaderTest {
 		assertThatJson(JSON_MAPPER.writeValueAsString(read)).isEqualTo(message);
 	}
 
+	/**
+	 * Also when the service's mapper fails on an unknown field, which Jackson does not by default.
+	 */
 	@Test
 	void ignoresAnUnknownField() {
+		final var strictReader = new MessageBodyReader(JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build());
 		final var message = fixture();
 		message.put("unknown", "value");
 		((ObjectNode) message.at("/parties/0")).put("unknown", 5);
 
-		final var read = reader.read(bytes(message));
+		final var read = strictReader.read(bytes(message));
 
 		assertThat(read.getObjectId()).isEqualTo("f0882f1d-06bc-47fd-b017-1d8307f5ce95");
 		assertThat(read.getParties().getFirst().getPartyId()).isEqualTo(UUID.fromString("8e2c9f0b-5a3d-4c11-9d0e-2f1b7a6c4d21"));
@@ -78,6 +83,8 @@ class MessageBodyReaderTest {
 		'' | 'version' | '5.5' | '/version' | 'an integer'
 		'' | 'version' | '12.0' | '/version' | 'an integer'
 		'' | 'version' | 'true' | '/version' | 'an integer'
+		'' | 'version' | '""' | '/version' | 'an integer'
+		'' | 'version' | '" "' | '/version' | 'an integer'
 		'' | 'sourceModified' | '1700000000' | '/sourceModified' | 'a timestamp in ISO 8601 with an offset'
 		'' | 'sourceModified' | '"1700000000"' | '/sourceModified' | 'a timestamp in ISO 8601 with an offset'
 		'' | 'sourceModified' | '"2026-12-16T10:00:00"' | '/sourceModified' | 'a timestamp in ISO 8601 with an offset'
@@ -98,6 +105,7 @@ class MessageBodyReaderTest {
 		'/parties/0' | 'partyId' | '"9HrBC1jMQ3KlZw4CssPUeQ"' | '/parties/0/partyId' | 'a UUID with 36 characters and hyphens'
 		'/parties/0' | 'partyId' | '5' | '/parties/0/partyId' | 'a UUID with 36 characters and hyphens'
 		'/parties/0' | 'partyId' | '"zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz"' | '/parties/0/partyId' | 'a UUID with 36 characters and hyphens'
+		'/parties/0' | 'partyId' | '"+e2c9f0b-5a3d-4c11-9d0e-2f1b7a6c4d21"' | '/parties/0/partyId' | 'a UUID with 36 characters and hyphens'
 		'' | 'objectType' | '"INVOICE_X"' | '/objectType' | 'one of the contract''s values'
 		""")
 	void failsForAValueOfTheWrongType(final String parent, final String field, final String json, final String path, final String expected) {

@@ -103,9 +103,11 @@ se.sundsvall.partyoverview
 - **Läsningen av kroppen:** endpointen i `MessageListener` är en `SimpleRabbitListenerEndpoint`, vars lyssnare får hela
   `org.springframework.amqp.core.Message` utan att kroppen har konverterats. En `MethodRabbitListenerEndpoint`
   konverterar kroppen innan metoden anropas, och ett fel där dead-letteras innan källan är kontrollerad ([beslut 116]).
+  Lyssnaren tar inte emot `Channel`. Med en kanal backar containern med `basic.nack`, som inte räknas mot
+  `delivery-limit`, och ett meddelande som fastnar i ett avbrott skulle aldrig dead-letteras ([§3.7]).
   Lyssnaren kontrollerar headrarna i ordningen i [§3.1] och läser sedan kroppen med `MessageBodyReader`, som har en egen
-  strikt `JsonMapper`. Den bygger på tjänstens `JsonMapper` med `rebuild()`, så att datum och null hanteras som i
-  REST-API:t, men stänger av typomvandlingen, så att ett värde av fel typ dead-letteras ([§3.7]). Jackson 3 läser ett
+  strikt `JsonMapper`. Den bygger på tjänstens `JsonMapper` med `rebuild()`, så att den har tjänstens moduler och
+  inställningar, men stänger av typomvandlingen, så att ett värde av fel typ dead-letteras ([§3.7]). Jackson 3 läser ett
   tal eller en sträng med bara siffror i ett tidpunktsfält, ett datum från en array eller en sträng med klockslag, och
   ett UUID i base64, oavsett inställningar. `OffsetDateTime`, `LocalDate` och `UUID` läses därför med egna
   deserialiserare: en tidpunkt bara från en sträng i ISO 8601-format med zon, ett datum bara från en sträng

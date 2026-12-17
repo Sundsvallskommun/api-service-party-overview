@@ -87,6 +87,7 @@ spring:
       direct:
         missing-queues-fatal: false
         consumers-per-queue: 1
+        de-batching-enabled: false # ett meddelande är ett objekt (§3.1)
   datasource:
     hikari:
       maximum-pool-size: 20      # två lyssnare, de schemalagda jobben och REST samtidigt (§3.7)
@@ -139,6 +140,10 @@ resilience4j:
   fungerar. `missing-queues-fatal` är redan `false` i Spring Boots förval för direct-containern, men sätts
   uttryckligen, eftersom tjänsten bygger på det. En kö som saknas larmar i stället via `DeadLetterHealthIndicator`
   ([§12.1]).
+- Spring AMQP delar som förval upp ett meddelande med headern `springBatchFormat` innan lyssnaren får det. Headern
+  sätts av publiceraren, och en JSON-kropp är ingen batch, så uppdelningen misslyckas och meddelandet dead-letteras,
+  också när källan inte är en av tjänstens ([beslut 116]). Ett meddelande är ett objekt, så `de-batching-enabled` är
+  `false`, och headern ignoreras.
 - Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Källornas kö och
   ändringskön ger två lyssnare som kan hålla en databasanslutning var. Poolen är 20 i stället för dept44:s tio, så att
   lyssnarna, de schemalagda jobben och REST får anslutningar samtidigt.
@@ -169,9 +174,9 @@ resilience4j:
   och en ny objekttyp i AsyncAPI-dokumentet, är driftsatta där. Ett meddelande med en objekttyp som party-overview inte
   känner dead-letteras direkt ([§3.7]). Källans namn har bara versaler A till Z, siffror och understreck, börjar med en
   bokstav och har högst 64 tecken, som kolumnerna `source` ([§4.3]). En källa kan inte heta `LEGAL_ENTITY` eller `REST`,
-  eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]), och samma källa kan inte stå
-  två gånger. Listan står i `application.yml`. Sätts den i driftkonfigurationen eller med miljövariabler ersätter den
-  hela listan, och måste då ha alla källor.
+  eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]). En källa som står två gånger
+  räknas en gång. Listan står i `application.yml`. Sätts den i driftkonfigurationen eller med miljövariabler ersätter
+  den hela listan, och måste då ha alla källor.
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
   `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås
   på. Rollen för `INVOICE_CACHE` sätts som för en ny källa, när dess rad är driftsatt och innan invoice-cache börjar
@@ -213,6 +218,9 @@ resilience4j:
   Med `dept44.rabbitmq.enabled=false` finns ingen `ConnectionFactory`, och tjänsten ska ändå starta (C1).
 - Indikatorn blir `DOWN`, med köernas namn och antal i detaljerna, när någon dead letter-kö inte är tom. Spring Boot
   Admin notifierar då till Slack, som för andra statusändringar.
+- Har en dead letter-kö redan meddelanden är indikatorn redan `DOWN`. En kö eller AMQP-användare som försvinner under
+  tiden ändrar då inte statusen, och Spring Boot Admin larmar inte för den. Det syns i detaljerna och accepteras,
+  eftersom det är osannolikt att båda händer samtidigt ([§13.3]).
 - En dead letter-kö som saknas ger också `DOWN`, eftersom det är ett fel i topologin.
 - Vägrar brokern kontrollen av en kö av ett annat skäl, t.ex. för att read saknas (403), står kön med felkoden i
   detaljerna. Indikatorn kontrollerar på lyssnarnas anslutning, som dept44:s egen kontroll av RabbitMQ, och öppnar
@@ -226,10 +234,13 @@ resilience4j:
   t.ex. med RabbitMQ Management ("Move messages") eller en shovel. Meddelanden som inte ska behandlas raderas.
 - Dead letter-kön har alla källors meddelanden, och "Move messages" flyttar alla ([beslut 112]). Ett meddelande som
   fortfarande är fel dead-letteras igen, och versionsvakten hindrar att ett gammalt meddelande skriver över ett nyare
-  ([§3.4]). Undantaget är ett `CUSTOMER UPDATE` som har legat i dead letter-kön i mer än 30 dagar. Det kan skapa en
-  raderad kund igen och kontrolleras innan det flyttas ([§3.4]).
-- En källas meddelanden som inte ska behandlas läses ut och raderas med ett skript som filtrerar på
-  `cloudEvents:source`. Skriptet ackar det som raderas. Det som behålls avvisas aldrig med `basic.reject`, eftersom dead
+  ([§3.4]). Undantaget är ett `CUSTOMER UPDATE` vars `sourceModified` är 30 dagar gammalt eller äldre. Det kan skapa
+  en raderad kund igen och flyttas därför aldrig tillbaka. Det raderas, och källan publicerar kunden igen om den finns
+  kvar där ([§3.4]).
+- Meddelanden som inte ska behandlas, t.ex. en källas eller de gamla `CUSTOMER UPDATE`, läses ut och raderas med ett
+  skript som filtrerar på headrarna `cloudEvents:source`, `cloudEvents:type` och `cloudEvents:time`. Skriptet skriver
+  aldrig ut, loggar eller sparar ett meddelande, eftersom dead letters har personuppgifter ([§13.3]). Det ackar det som
+  raderas. Det som behålls avvisas aldrig med `basic.reject`, eftersom dead
   letter-kön bara har rabbitmq-topologys grundpolicy och därmed quorum-köns förval `delivery-limit: 20`. Ett meddelande
   som har avvisats 20 gånger raderas.
 

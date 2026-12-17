@@ -5,8 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
 import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
+import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 import se.sundsvall.partyoverview.integration.db.model.ContactSource;
@@ -20,7 +19,7 @@ import se.sundsvall.partyoverview.integration.db.model.ContactSource;
  * <p>
  * A name is upper case letters, digits and underscores, starts with a letter and has at most 64 characters, as the
  * {@code source} columns. {@code LEGAL_ENTITY} and {@code REST} are reserved for the contact rows, so they cannot
- * name a source, and the same source cannot be listed twice. A list set in environment variables, such as
+ * name a source. A source listed twice is bound once. A list set in environment variables, such as
  * {@code INTEGRATION_SOURCES_0}, replaces the whole list.
  *
  * @param queue            the sources' queue
@@ -29,7 +28,7 @@ import se.sundsvall.partyoverview.integration.db.model.ContactSource;
  */
 @Validated
 @ConfigurationProperties("integration")
-public record SourceProperties(@NotBlank String queue, @NotEmpty List<@Pattern(regexp = SourceProperties.SOURCE_NAME) String> sources, @NotBlank String deadLetterSuffix) {
+public record SourceProperties(@NotBlank String queue, @NotEmpty Set<@Pattern(regexp = SourceProperties.SOURCE_NAME) String> sources, @NotBlank String deadLetterSuffix) {
 
 	/**
 	 * The longest a source name may be, as the {@code source} columns.
@@ -42,22 +41,17 @@ public record SourceProperties(@NotBlank String queue, @NotEmpty List<@Pattern(r
 	public static final String SOURCE_NAME = "^[A-Z][A-Z0-9_]{0," + (SOURCE_NAME_LENGTH - 1) + "}$";
 
 	/**
-	 * Binds a missing {@code integration.sources} as an empty list, which {@code @NotEmpty} rejects, so the checks below
+	 * Binds a missing {@code integration.sources} as an empty set, which {@code @NotEmpty} rejects, so the checks below
 	 * never see {@code null}.
 	 */
 	public SourceProperties {
 		if (sources == null) {
-			sources = List.of();
+			sources = Set.of();
 		}
 	}
 
 	@AssertTrue(message = "LEGAL_ENTITY and REST are reserved for the contact rows and cannot name a source")
 	public boolean isWithoutReservedNames() {
 		return Collections.disjoint(sources, ContactSource.ALL);
-	}
-
-	@AssertTrue(message = "The same source cannot be listed twice")
-	public boolean isWithoutDuplicates() {
-		return new HashSet<>(sources).size() == sources.size();
 	}
 }

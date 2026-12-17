@@ -1,7 +1,7 @@
 package se.sundsvall.partyoverview.integration.rabbitmq;
 
 import generated.se.sundsvall.partyoverview.ObjectMessage;
-import java.util.List;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +19,7 @@ import org.springframework.amqp.rabbit.annotation.EnableRabbit;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerEndpoint;
 import org.springframework.amqp.rabbit.listener.RabbitListenerEndpoint;
 import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistrar;
+import org.springframework.amqp.rabbit.listener.api.ChannelAwareMessageListener;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -65,7 +66,7 @@ class MessageListenerTest {
 
 	@BeforeEach
 	void setUp() {
-		final var sourceProperties = new SourceProperties(QUEUE, List.of("CASE_DATA", "SUPPORT_MANAGEMENT"), ".dlq");
+		final var sourceProperties = new SourceProperties(QUEUE, Set.of("CASE_DATA", "SUPPORT_MANAGEMENT"), ".dlq");
 		listener = new MessageListener(sourceProperties, new MessageBodyReader(JSON_MAPPER), messageServiceMock);
 	}
 
@@ -75,8 +76,14 @@ class MessageListenerTest {
 
 		final var endpoint = ArgumentCaptor.forClass(RabbitListenerEndpoint.class);
 		verify(registrarMock).registerEndpoint(endpoint.capture());
-		assertThat(endpoint.getValue()).isInstanceOfSatisfying(SimpleRabbitListenerEndpoint.class,
-			simple -> assertThat(simple.getQueueNames()).containsExactly(QUEUE));
+		assertThat(endpoint.getValue()).isInstanceOf(SimpleRabbitListenerEndpoint.class);
+		final var registered = (SimpleRabbitListenerEndpoint) endpoint.getValue();
+		assertThat(registered.getQueueNames()).containsExactly(QUEUE);
+		// A listener that takes the channel makes the container roll back with basic.nack, which delivery-limit does not
+		// count, so a message that keeps failing would never be dead-lettered
+		assertThat(registered.getMessageListener()).isNotInstanceOf(ChannelAwareMessageListener.class);
+		registered.getMessageListener().onMessage(message(body()).build());
+		verify(messageServiceMock).handle(eq("CASE_DATA"), eq(MESSAGE_ID), any(ObjectMessage.class));
 	}
 
 	@Test

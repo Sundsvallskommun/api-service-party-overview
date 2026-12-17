@@ -4,8 +4,8 @@ import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.ShutdownSignalException;
 import java.io.IOException;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,7 +44,7 @@ class DeadLetterHealthIndicatorTest {
 
 	@BeforeEach
 	void setUp() {
-		indicator = new DeadLetterHealthIndicator(connectionFactoryMock, new SourceProperties(QUEUE, List.of("CASE_DATA"), ".dlq"));
+		indicator = new DeadLetterHealthIndicator(connectionFactoryMock, new SourceProperties(QUEUE, Set.of("CASE_DATA"), ".dlq"));
 	}
 
 	@Test

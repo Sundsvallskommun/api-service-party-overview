@@ -40,7 +40,7 @@ class SourcePropertiesTest {
 			.run(context -> {
 				final var properties = context.getBean(SourceProperties.class);
 				assertThat(properties.queue()).isEqualTo("api-fabriken.party-overview.crm-object");
-				assertThat(properties.sources()).containsExactly("SUPPORT_MANAGEMENT", "PARTY_ASSETS", "CONTRACT", "CASE_DATA", "BYGGR");
+				assertThat(properties.sources()).containsExactlyInAnyOrder("SUPPORT_MANAGEMENT", "PARTY_ASSETS", "CONTRACT", "CASE_DATA", "BYGGR");
 				assertThat(properties.deadLetterSuffix()).isEqualTo(".dlq");
 			});
 	}
@@ -82,11 +82,12 @@ class SourcePropertiesTest {
 	}
 
 	@Test
-	void failsForTheSameSourceTwice() {
+	void bindsASourceListedTwiceOnce() {
 		runner.withPropertyValues(QUEUE, SUFFIX, "integration.sources[0]=CONTRACT", "integration.sources[1]=CASE_DATA", "integration.sources[2]=CONTRACT")
-			.run(context -> assertThatTheValidationError(context)
-				.extracting(FieldError::getField, FieldError::getDefaultMessage)
-				.containsExactly("withoutDuplicates", "The same source cannot be listed twice"));
+			.run(context -> {
+				assertThat(context).hasNotFailed();
+				assertThat(context.getBean(SourceProperties.class).sources()).containsExactlyInAnyOrder("CONTRACT", "CASE_DATA");
+			});
 	}
 
 	@Test
@@ -115,7 +116,7 @@ class SourcePropertiesTest {
 		runner.withPropertyValues(QUEUE, SUFFIX, "integration.sources[0]=" + source)
 			.run(context -> assertThatTheValidationError(context)
 				.extracting(FieldError::getField, FieldError::getCode)
-				.containsExactly("sources[0]", "Pattern"));
+				.containsExactly("sources[]", "Pattern"));
 	}
 
 	@Test
@@ -124,7 +125,7 @@ class SourcePropertiesTest {
 		runner.withPropertyValues(QUEUE, SUFFIX, "integration.sources[0]=" + source)
 			.run(context -> assertThatTheValidationError(context)
 				.extracting(FieldError::getField, FieldError::getCode)
-				.containsExactly("sources[0]", "Pattern"));
+				.containsExactly("sources[]", "Pattern"));
 	}
 
 	@Test

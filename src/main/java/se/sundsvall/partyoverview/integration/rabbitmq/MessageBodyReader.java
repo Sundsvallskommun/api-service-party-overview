@@ -31,7 +31,7 @@ import static se.sundsvall.partyoverview.integration.util.UuidUtil.isUuid;
 /**
  * Reads the body of a message from the sources' queue, strictly as the contract says (§3.1, §3.7).
  * <p>
- * The mapper is the service's own, rebuilt so that dates and nulls are read as in the REST API, but without any type
+ * The mapper is the service's own, rebuilt so that it has the service's modules and settings, but without any type
  * coercion: a value of the wrong type fails instead of being converted. The coercions are turned off per type, so that
  * they hold whatever the service's mapper allows: a string or a decimal into an integer, and a number or a boolean into
  * a string. Jackson also reads a number or a string of digits as a timestamp, a date from an array or a string with a
@@ -62,6 +62,7 @@ public class MessageBodyReader {
 			.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
 			.withCoercionConfig(LogicalType.Integer, config -> config
 				.setCoercion(CoercionInputShape.String, CoercionAction.Fail)
+				.setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail)
 				.setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
 				.setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
 			.withCoercionConfig(LogicalType.Textual, config -> config

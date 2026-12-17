@@ -100,18 +100,18 @@ public class MessageListener implements RabbitListenerConfigurer {
 
 		final var messageId = checkHeaders(properties);
 		final var body = messageBodyReader.read(message.getBody());
-		checkType(properties, body);
+		checkCloudEventsType(properties, body);
 		messageService.handle(source, messageId, body);
 	}
 
 	/**
 	 * Checks that {@code cloudEvents:type} is the body's object type and operation, in lower case with a dot between.
 	 */
-	private static void checkType(final MessageProperties properties, final ObjectMessage body) {
+	private static void checkCloudEventsType(final MessageProperties properties, final ObjectMessage body) {
 		if (body.getObjectType() == null || body.getOperation() == null) {
 			throw new AmqpRejectAndDontRequeueException("The body lacks objectType or operation");
 		}
-		if (!typeOf(body.getObjectType().value(), body.getOperation().value()).equals(properties.getHeader(TYPE))) {
+		if (!typeOfCloudEvent(body.getObjectType().value(), body.getOperation().value()).equals(properties.getHeader(TYPE))) {
 			throw new AmqpRejectAndDontRequeueException("The header " + TYPE + " is not the body's objectType and operation");
 		}
 	}
@@ -141,7 +141,7 @@ public class MessageListener implements RabbitListenerConfigurer {
 		return messageId;
 	}
 
-	private static String typeOf(final String objectType, final String operation) {
+	private static String typeOfCloudEvent(final String objectType, final String operation) {
 		return objectType.toLowerCase(Locale.ROOT) + "." + operation.toLowerCase(Locale.ROOT);
 	}
 

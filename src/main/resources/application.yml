@@ -89,6 +89,7 @@ spring:
       direct:
         missing-queues-fatal: false # Spring Boot's default for the direct container, set since the service depends on it (decision 68)
         consumers-per-queue: 1
+        de-batching-enabled: false # One object per message. With it on, a publisher's springBatchFormat header splits the body
   security:
     oauth2:
       client:

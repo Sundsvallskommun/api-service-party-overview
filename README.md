@@ -154,7 +154,8 @@ it, so the source's code declares nothing. The contract has `kind: events`, so a
 the alternate exchange `api-fabriken.unroutable`, where it is kept for at most seven days. The publisher sees a
 successful publish. The broker does not check `cloudEvents:source`, so a source must never send another source's name.
 party-overview skips a message whose `cloudEvents:source` is not one of its sources, and logs the source on WARN the
-first time. A source that publishes before its row is deployed, or with a misspelled name, loses those messages.
+first time. A source that publishes before its row is deployed, or with a misspelled name, loses those messages. A
+message without `cloudEvents:source`, or with a blank one, is dead-lettered.
 
 A message that breaks the contract is dead-lettered. `legalId` is the exception. The source removes hyphens, and a
 leading `16` on an organization number with 12 digits. A number that still breaks the format in the description is not
@@ -210,6 +211,7 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `integration.sources`                                                    | The names of the sources, as in `cloudEvents:source`. See below                                                                       |
 | `integration.dead-letter-suffix`                                         | `.dlq`. A queue's dead letter queue is the queue's name and the suffix                                                                |
 | `spring.rabbitmq.listener.type`                                          | `direct`, so that a missing queue or AMQP user is retried without a restart                                                           |
+| `spring.rabbitmq.listener.direct.de-batching-enabled`                    | `false`, since a message is one object. A publisher's `springBatchFormat` header is ignored                                           |
 | `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                                                                |
 | `spring.datasource.*`                                                    | The database                                                                                                                          |
 | `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                                                                       |
@@ -241,8 +243,8 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 
 `integration.sources` is the list of sources that party-overview applies. A source name has only upper case letters A to
 Z, digits and underscores, starts with a letter and has at most 64 characters. The service does not start if
-`integration.queue` is missing, if the list is empty or has the same source twice, if a source breaks the name rule, or
-if a source is named `LEGAL_ENTITY` or `REST`, since those names are used for contact rows. The list is in
+`integration.queue` is missing, if the list is empty, if a source breaks the name rule, or if a source is named
+`LEGAL_ENTITY` or `REST`, since those names are used for contact rows. A source listed twice counts once. The list is in
 `application.yml`. A list set in the deployment configuration or in environment variables replaces the whole list, so it
 must have every source. A message from a source that is not in the list is skipped.
 
@@ -269,10 +271,8 @@ check leaves every person unchecked, as described in [The nightly check's alarm]
 1. Register party-overview's application in the API gateway as allowed to call Citizen with `ShowClassified=true`, in
    Metakatalogen's table.
 2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
-3. Move the messages back from the dead letter queue to the queue. A `CUSTOMER UPDATE` that has been in the dead letter
-   queue for more than 30 days is checked first: a deleted customer's tombstone is kept for 30 days, so after that an
-   older `CUSTOMER UPDATE` creates the customer again. If the customer's technical log has a later `CUSTOMER_DELETED`,
-   delete the message instead.
+3. Delete each `CUSTOMER UPDATE` whose `sourceModified` is 30 days old or older, as under [Dead letters](#dead-letters),
+   and move the other messages back from the dead letter queue to the queue.
 
 ### Verified in the test environment
 
@@ -546,20 +546,24 @@ traffic. The rules are in [section 12.1][dead-letters].
    message's id is masked in the log. When the service rejected the message itself, for a header or the body, the
    reason is in that WARN's stack trace, and the container also logs an ERROR with the same stack trace but without
    the request id. No line has the body.
-2. Check each `CUSTOMER UPDATE` that has been in the dead letter queue for more than 30 days. A deleted customer's
-   tombstone is kept for 30 days, so after that an older `CUSTOMER UPDATE` creates the customer again. If the
-   customer's technical log has a later `CUSTOMER_DELETED`, delete the message.
+2. Delete each `CUSTOMER UPDATE` whose `sourceModified`, also in the header `cloudEvents:time`, is 30 days old or
+   older, and ask the source to publish the customer again if it still has the customer. A deleted customer's
+   tombstone is kept for 30 days, so after that an older `CUSTOMER UPDATE` creates the customer again. The technical
+   log cannot tell whether the customer was deleted, since it can be deleted on the person's request. A bulk load
+   sends each customer with its `sourceModified` from the source, often months or years old, so its `CUSTOMER UPDATE`s
+   are deleted even after a day in the dead letter queue, and the source runs the bulk load again.
 3. Move the messages back to the queue, with "Move messages" in RabbitMQ Management or a shovel. The dead letter queue
    holds every source's messages, and all of them are moved. A message that is still wrong is dead-lettered again, and
    the version check keeps an old message from overwriting a newer one.
 
-The dead letters hold personal data: legalIds, names, addresses and contact channels. Read them in RabbitMQ only, and
-never copy a message into a ticket, a chat or an e-mail.
+The dead letters hold personal data: legalIds, partyIds, names, addresses, contact channels and who performed an
+activity. Read them in RabbitMQ only, and never copy a message into a ticket, a chat or an e-mail.
 
-To delete one source's messages, read them out with a script that filters on `cloudEvents:source`. The script acks the
-messages it deletes, and never rejects the ones it keeps with `basic.reject`: the dead letter queue has only
-rabbitmq-topology's base policy, and so the quorum queue's default `delivery-limit: 20`. A message that has been
-rejected 20 times is deleted.
+To delete messages, such as one source's or the old `CUSTOMER UPDATE`s, read them out with a script that filters on the
+headers: `cloudEvents:source`, or `cloudEvents:type` and `cloudEvents:time`. The script never prints, logs or saves a
+message. It acks the messages it deletes, and never rejects the ones it keeps with `basic.reject`: the dead letter queue
+has only rabbitmq-topology's base policy, and so the quorum queue's default `delivery-limit: 20`. A message that has
+been rejected 20 times is deleted.
 
 ## OpenSearch
 
