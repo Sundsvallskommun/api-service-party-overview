@@ -168,11 +168,11 @@ class CustomerDeletionTest {
 	}
 
 	@Test
-	void deleteIfUnusedByPartyIdLocksTheSourceObjectsBeforeTheCustomer() {
+	void lockAndDeleteIfUnusedLocksTheSourceObjectsBeforeTheCustomer() {
 		final var customer = customer();
 		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.of(customer));
 
-		assertThat(customerDeletion.deleteIfUnused(CONTEXT, "2281", "party-id")).isTrue();
+		assertThat(customerDeletion.lockAndDeleteIfUnused(CONTEXT, "2281", "party-id")).isTrue();
 
 		final var order = inOrder(sourceObjectRepository, customerRepository, engagementRepository);
 		order.verify(sourceObjectRepository).findForUpdateByMunicipalityIdAndObjectTypeAndObjectIdOrderBySource("2281", ObjectType.CUSTOMER, "party-id");
@@ -182,21 +182,21 @@ class CustomerDeletionTest {
 	}
 
 	@Test
-	void deleteIfUnusedByPartyIdKeepsACustomerThatHasSomethingLeftAfterTheLock() {
+	void lockAndDeleteIfUnusedKeepsACustomerThatHasSomethingLeftAfterTheLock() {
 		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.of(customer()));
 		when(engagementRepository.existsByCustomerId("customer-id")).thenReturn(true);
 
-		assertThat(customerDeletion.deleteIfUnused(CONTEXT, "2281", "party-id")).isFalse();
+		assertThat(customerDeletion.lockAndDeleteIfUnused(CONTEXT, "2281", "party-id")).isFalse();
 
 		verify(customerRepository, never()).deleteAllByIdIn(any());
 		verifyNoInteractions(technicalLogService);
 	}
 
 	@Test
-	void deleteIfUnusedByPartyIdOfADeletedCustomer() {
+	void lockAndDeleteIfUnusedOfADeletedCustomer() {
 		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId("2281", "party-id")).thenReturn(Optional.empty());
 
-		assertThat(customerDeletion.deleteIfUnused(CONTEXT, "2281", "party-id")).isFalse();
+		assertThat(customerDeletion.lockAndDeleteIfUnused(CONTEXT, "2281", "party-id")).isFalse();
 
 		verifyNoInteractions(engagementRepository, technicalLogService);
 		verify(customerRepository, never()).deleteAllByIdIn(any());

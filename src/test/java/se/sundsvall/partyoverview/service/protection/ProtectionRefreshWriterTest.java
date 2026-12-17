@@ -15,14 +15,17 @@ import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository.CustomerKey;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
+import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.MissingPerson;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.PersonKey;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.PersonReference;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
+import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
 import se.sundsvall.partyoverview.service.TechnicalLogService;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileService;
 import se.sundsvall.partyoverview.service.model.LockKey;
 import se.sundsvall.partyoverview.service.model.LogContext;
 import se.sundsvall.partyoverview.service.model.RegistryAnswer;
+import se.sundsvall.partyoverview.service.protection.ProtectionRefreshWriter.WrittenCompanies;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -73,23 +76,36 @@ class ProtectionRefreshWriterTest {
 	private ProtectionRefreshWriter writer;
 
 	/**
-	 * The persons' rows are deleted after the customers and the contact rows are locked. A partyId is compared without
-	 * regard to case, as the database does.
+	 * The customers and then the contact rows that point at the persons are locked, then the rows of the persons that
+	 * nothing points at, in partyId order, and last those rows are deleted. A row whose person is gone when it is locked
+	 * is not deleted.
 	 */
 	@Test
 	void onlyThePersonsThatNothingPointsAtWhenTheyAreLockedAreDeleted() {
 		final var third = "c4f9d0a1-7b2e-4c3d-9e8f-0a1b2c3d4e03";
-		when(customerRepository.findForUpdateByRegistryPartyIdIn(any())).thenReturn(List.of(reference(PERSON.toUpperCase())));
+		final var fourth = "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d04";
+		final var gone = "f5e4d3c2-b1a0-4f9e-8d7c-6b5a4f3e2d05";
+		final var partyIds = Set.of(PERSON, OTHER_PERSON, third, fourth, gone);
+		when(customerRepository.findForUpdateByRegistryPartyIdIn(any())).thenReturn(List.of(reference(PERSON)));
 		when(contactRepository.findForUpdateByRegistryPartyIdIn(any())).thenReturn(List.of(reference(OTHER_PERSON)));
-		when(registryPersonRepository.deleteUnreferencedByIdIn(List.of("row-3"))).thenReturn(1);
+		when(registryPersonRepository.findForUpdateByPartyId(third)).thenReturn(Optional.of(RegistryPersonEntity.create().withId("row-3").withPartyId(third)));
+		when(registryPersonRepository.findForUpdateByPartyId(fourth)).thenReturn(Optional.of(RegistryPersonEntity.create().withId("row-4").withPartyId(fourth)));
+		when(registryPersonRepository.findForUpdateByPartyId(gone)).thenReturn(Optional.empty());
+		when(registryPersonRepository.deleteUnreferencedByIdIn(List.of("row-4", "row-3"))).thenReturn(2);
 
-		final var deleted = writer.deleteUnreferencedPersons(List.of(person("row-1", PERSON), person("row-2", OTHER_PERSON), person("row-3", third)));
+		final var deleted = writer.deleteUnreferencedPersons(List.of(person("row-1", PERSON), person("row-2", OTHER_PERSON), person("row-3", third), person("row-4", fourth),
+			person("row-5", gone)));
 
-		assertThat(deleted).isOne();
+		assertThat(deleted).isEqualTo(2);
 		final var order = inOrder(customerRepository, contactRepository, registryPersonRepository);
-		order.verify(customerRepository).findForUpdateByRegistryPartyIdIn(Set.of(PERSON, OTHER_PERSON, third));
-		order.verify(contactRepository).findForUpdateByRegistryPartyIdIn(Set.of(PERSON, OTHER_PERSON, third));
-		order.verify(registryPersonRepository).deleteUnreferencedByIdIn(List.of("row-3"));
+		order.verify(customerRepository).findForUpdateByRegistryPartyIdIn(partyIds);
+		order.verify(contactRepository).findForUpdateByRegistryPartyIdIn(partyIds);
+		order.verify(registryPersonRepository).findForUpdateByPartyId(fourth);
+		order.verify(registryPersonRepository).findForUpdateByPartyId(third);
+		order.verify(registryPersonRepository).findForUpdateByPartyId(gone);
+		order.verify(registryPersonRepository).deleteUnreferencedByIdIn(List.of("row-4", "row-3"));
+		verify(registryPersonRepository, never()).findForUpdateByPartyId(PERSON);
+		verify(registryPersonRepository, never()).findForUpdateByPartyId(OTHER_PERSON);
 	}
 
 	@Test
@@ -98,7 +114,33 @@ class ProtectionRefreshWriterTest {
 
 		assertThat(writer.deleteUnreferencedPersons(List.of(person("row-1", PERSON)))).isZero();
 
+		verify(registryPersonRepository, never()).findForUpdateByPartyId(any());
 		verify(registryPersonRepository, never()).deleteUnreferencedByIdIn(any());
+	}
+
+	/**
+	 * Only the rows that were created are counted, not a row that another transaction created after the persons were
+	 * read.
+	 */
+	@Test
+	void recreatePersonsCountsTheRowsItCreated() {
+		when(protectionService.writePerson(PERSON, MUNICIPALITY_ID, null)).thenReturn(true);
+		when(protectionService.writePerson(OTHER_PERSON, MUNICIPALITY_ID, null)).thenReturn(false);
+
+		assertThat(writer.recreatePersons(CONTEXT, List.of(missingPerson(PERSON), missingPerson(OTHER_PERSON)))).isOne();
+	}
+
+	/**
+	 * An answer that a later call's stored answer rejects is not counted.
+	 */
+	@Test
+	void writePersonsCountsTheRowsThatTookTheAnswer() {
+		final var answer = new RegistryAnswer(NONE, null, null, CALLED);
+		when(protectionService.writePerson(PERSON, MUNICIPALITY_ID, answer)).thenReturn(true);
+		when(protectionService.writePerson(OTHER_PERSON, MUNICIPALITY_ID, answer)).thenReturn(false);
+
+		assertThat(writer.writePersons(CONTEXT, List.of(new PersonAnswer(PERSON, MUNICIPALITY_ID, answer, null), new PersonAnswer(OTHER_PERSON, MUNICIPALITY_ID, answer,
+			null)))).isOne();
 	}
 
 	/**
@@ -139,15 +181,19 @@ class ProtectionRefreshWriterTest {
 	}
 
 	/**
-	 * A company that LegalEntity does not know gets the time of the call, and nothing else is written.
+	 * A company that LegalEntity does not know gets the time of the call, and nothing else is written. A company that has
+	 * been deleted is not counted.
 	 */
 	@Test
 	void aCompanyThatLegalEntityDoesNotKnowOnlyGetsTheTimeOfTheCall() {
 		final var company = customer(MUNICIPALITY_ID, PERSON).withPartyType(ENTERPRISE).withRegistryPartyUnknown(true);
 		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId(MUNICIPALITY_ID, PERSON)).thenReturn(Optional.of(company));
+		when(customerRepository.findForUpdateByMunicipalityIdAndPartyId(MUNICIPALITY_ID, OTHER_PERSON)).thenReturn(Optional.empty());
 
-		writer.writeCompanies(CONTEXT, List.of(CompanyAnswer.notFound(new LockKey(MUNICIPALITY_ID, PERSON), CALLED)));
+		final var written = writer.writeCompanies(CONTEXT, List.of(CompanyAnswer.notFound(new LockKey(MUNICIPALITY_ID, PERSON), CALLED),
+			CompanyAnswer.notFound(new LockKey(MUNICIPALITY_ID, OTHER_PERSON), CALLED)));
 
+		assertThat(written).isEqualTo(new WrittenCompanies(0, 1));
 		assertThat(company.getLegalEntityNotFoundChecked()).isEqualTo(CALLED);
 		assertThat(company.isRegistryPartyUnknown()).isTrue();
 		assertThat(company.getName()).isNull();
@@ -183,6 +229,21 @@ class ProtectionRefreshWriterTest {
 
 	private static PersonReference reference(final String registryPartyId) {
 		return () -> registryPartyId;
+	}
+
+	private static MissingPerson missingPerson(final String partyId) {
+		return new MissingPerson() {
+
+			@Override
+			public String getPartyId() {
+				return partyId;
+			}
+
+			@Override
+			public String getMunicipalityId() {
+				return MUNICIPALITY_ID;
+			}
+		};
 	}
 
 	private static CustomerKey key(final String municipalityId, final String partyId) {

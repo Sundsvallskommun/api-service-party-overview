@@ -2,11 +2,11 @@ package se.sundsvall.partyoverview.service.protection;
 
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -93,19 +93,28 @@ public class ProtectionRefreshWriter {
 	 * persons get rows with {@code UNKNOWN} when they have none.</li>
 	 * </ul>
 	 *
-	 * @param context the context of the nightly check
-	 * @param answers the answers, at most one per customer
+	 * @param  context the context of the nightly check
+	 * @param  answers the answers, at most one per customer
+	 * @return         the number of customers that were written, by whether LegalEntity knew the company
 	 */
-	public void writeCompanies(final LogContext context, final Collection<CompanyAnswer> answers) {
+	public WrittenCompanies writeCompanies(final LogContext context, final Collection<CompanyAnswer> answers) {
 		final var answersByKey = new TreeMap<LockKey, CompanyAnswer>();
 		answers.forEach(answer -> answersByKey.put(answer.key(), answer));
 		final var locked = lock(answersByKey.keySet());
 
 		final var persons = new TreeMap<String, String>();
-		locked.forEach((key, customer) -> writeCompany(context, customer, answersByKey.get(key), persons));
+		var notFound = 0;
+		for (final var entry : locked.entrySet()) {
+			final var answer = answersByKey.get(entry.getKey());
+			writeCompany(context, entry.getValue(), answer, persons);
+			if (answer.isNotFound()) {
+				notFound++;
+			}
+		}
 		persons.forEach((partyId, municipalityId) -> protectionService.writePerson(partyId, municipalityId, null));
 		entityManager.flush();
 		recalculate(context, locked.values());
+		return new WrittenCompanies(locked.size() - notFound, notFound);
 	}
 
 	/**
@@ -122,10 +131,11 @@ public class ProtectionRefreshWriter {
 	 * A person that Citizen has no record for changes no name or address. A sole trader never gets its owner's name or
 	 * address.
 	 *
-	 * @param context the context of the change
-	 * @param answers the answers, at most one per person
+	 * @param  context the context of the change
+	 * @param  answers the answers, at most one per person
+	 * @return         the number of persons whose row took the answer
 	 */
-	public void writePersons(final LogContext context, final Collection<PersonAnswer> answers) {
+	public int writePersons(final LogContext context, final Collection<PersonAnswer> answers) {
 		final var answersByPartyId = new TreeMap<String, PersonAnswer>();
 		answers.forEach(answer -> answersByPartyId.put(answer.partyId(), answer));
 		final var locked = lock(keysPointingAt(answersByPartyId.keySet()));
@@ -145,12 +155,15 @@ public class ProtectionRefreshWriter {
 				writeNameAndAddress(context, customer, answer.citizen());
 			}
 		}
+		return written.size();
 	}
 
 	/**
 	 * Deletes the rows in {@code registry_person} of persons that neither a customer nor a contact row points at. The
-	 * customers and then the contact rows that point at the persons are locked first, also those that another transaction
-	 * is writing, which are waited for, so that the persons' rows are locked last, as everywhere else.
+	 * customers and then the contact rows that point at the persons are locked first, in the order of their index on
+	 * {@code registry_party_id}, also those that another transaction is writing, which are waited for. The rows of the
+	 * persons that nothing points at are then locked in partyId order, as the message flow locks them, so that the
+	 * deletion, which checks the references again, does not wait for any of them.
 	 *
 	 * @param  persons the persons' rows, read as unreferenced without locking them
 	 * @return         the number of rows deleted
@@ -158,12 +171,12 @@ public class ProtectionRefreshWriter {
 	public int deleteUnreferencedPersons(final Collection<PersonKey> persons) {
 		final var partyIds = persons.stream().map(PersonKey::getPartyId).collect(toCollection(TreeSet::new));
 		final var referenced = new HashSet<String>();
-		customerRepository.findForUpdateByRegistryPartyIdIn(partyIds).forEach(customer -> referenced.add(lowerCase(customer.getRegistryPartyId())));
-		contactRepository.findForUpdateByRegistryPartyIdIn(partyIds).forEach(contact -> referenced.add(lowerCase(contact.getRegistryPartyId())));
-		final var ids = persons.stream()
-			.filter(person -> !referenced.contains(lowerCase(person.getPartyId())))
-			.map(PersonKey::getId)
-			.toList();
+		customerRepository.findForUpdateByRegistryPartyIdIn(partyIds).forEach(customer -> referenced.add(customer.getRegistryPartyId()));
+		contactRepository.findForUpdateByRegistryPartyIdIn(partyIds).forEach(contact -> referenced.add(contact.getRegistryPartyId()));
+		final var ids = new ArrayList<String>();
+		partyIds.stream()
+			.filter(partyId -> !referenced.contains(partyId))
+			.forEach(partyId -> registryPersonRepository.findForUpdateByPartyId(partyId).ifPresent(person -> ids.add(person.getId())));
 		return ids.isEmpty() ? 0 : registryPersonRepository.deleteUnreferencedByIdIn(ids);
 	}
 
@@ -171,17 +184,25 @@ public class ProtectionRefreshWriter {
 	 * Creates the rows in {@code registry_person} with {@code UNKNOWN} for persons that customers or contact rows point at
 	 * but that have none, after locking the customers that point at them, whose levels are calculated again.
 	 *
-	 * @param context the context of the nightly check
-	 * @param persons the persons, each with a municipality to create the row with
+	 * @param  context the context of the nightly check
+	 * @param  persons the persons, each with a municipality to create the row with
+	 * @return         the number of rows created, which leaves out a row that another transaction has created since the
+	 *                 persons were read
 	 */
-	public void recreatePersons(final LogContext context, final Collection<MissingPerson> persons) {
+	public int recreatePersons(final LogContext context, final Collection<MissingPerson> persons) {
 		final var municipalities = new TreeMap<String, String>();
 		persons.forEach(person -> municipalities.putIfAbsent(person.getPartyId(), person.getMunicipalityId()));
 		final var locked = lock(keysPointingAt(municipalities.keySet()));
 
-		municipalities.forEach((partyId, municipalityId) -> protectionService.writePerson(partyId, municipalityId, null));
+		var created = 0;
+		for (final var person : municipalities.entrySet()) {
+			if (protectionService.writePerson(person.getKey(), person.getValue(), null)) {
+				created++;
+			}
+		}
 		entityManager.flush();
 		recalculate(context, locked.values());
+		return created;
 	}
 
 	private void writeCompany(final LogContext context, final CustomerEntity customer, final CompanyAnswer answer, final Map<String, String> persons) {
@@ -290,15 +311,20 @@ public class ProtectionRefreshWriter {
 		return locked;
 	}
 
-	private static String lowerCase(final String partyId) {
-		return partyId.toLowerCase(Locale.ROOT);
-	}
-
 	private void recalculate(final LogContext context, final Collection<CustomerEntity> customers) {
 		for (final var customer : customers) {
 			if (protectionService.recalculate(customer)) {
 				technicalLogService.log(context, customer, PROTECTION_CHANGED);
 			}
 		}
+	}
+
+	/**
+	 * The company customers that {@link #writeCompanies} wrote.
+	 *
+	 * @param found    the customers that got LegalEntity's answer with the company
+	 * @param notFound the customers that got {@code legal_entity_not_found_checked}
+	 */
+	public record WrittenCompanies(int found, int notFound) {
 	}
 }

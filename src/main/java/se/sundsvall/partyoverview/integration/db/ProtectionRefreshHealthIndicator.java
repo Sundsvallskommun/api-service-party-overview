@@ -22,6 +22,8 @@ public class ProtectionRefreshHealthIndicator extends AbstractHealthIndicator {
 	private final Duration unhealthyAfter;
 	private final Clock clock;
 
+	// Bound by its key rather than through ProtectionProperties, so that integration does not depend on service. The
+	// value is validated there.
 	public ProtectionRefreshHealthIndicator(final RegistryPersonRepository registryPersonRepository,
 		@Value("${protection.unhealthy-after}") final Duration unhealthyAfter, final Clock clock) {
 		super("The persons that the nightly check has not checked in time could not be counted");

@@ -28,7 +28,7 @@ import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_D
 /**
  * Deletes customers and the contact rows of deleted persons at other customers, and writes the technical log for them
  * (§3.6). Is called in the transaction that has locked the customers, or that locks them through
- * {@link #deletePerson} or {@link #deleteIfUnused(LogContext, String, String)}.
+ * {@link #deletePerson} or {@link #lockAndDeleteIfUnused}.
  */
 @Component
 @Transactional(propagation = MANDATORY)
@@ -95,7 +95,7 @@ public class CustomerDeletion {
 	 * @param  partyId        the customer's partyId
 	 * @return                true if the customer was deleted, and false if it is kept or no longer exists
 	 */
-	public boolean deleteIfUnused(final LogContext context, final String municipalityId, final String partyId) {
+	public boolean lockAndDeleteIfUnused(final LogContext context, final String municipalityId, final String partyId) {
 		lockSourceObjects(municipalityId, partyId);
 		return customerRepository.findForUpdateByMunicipalityIdAndPartyId(municipalityId, partyId)
 			.map(customer -> deleteIfUnused(context, customer))

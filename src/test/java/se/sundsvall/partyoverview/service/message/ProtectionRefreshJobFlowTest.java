@@ -5,8 +5,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.Test;
@@ -33,6 +33,9 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.springframework.boot.health.contributor.Status.DOWN;
 import static org.springframework.boot.health.contributor.Status.UP;
 import static org.springframework.http.HttpStatus.BAD_GATEWAY;
@@ -55,6 +58,9 @@ class ProtectionRefreshJobFlowTest extends AbstractProtectionRefreshFlowTest {
 
 	private static final Status RESTRICTED = new Status("RESTRICTED");
 	private static final Duration HOUR = Duration.ofHours(1);
+	private static final String C1 = "3f2b1c4d-0000-4000-8000-3000000000c1";
+	private static final String C2 = "3f2b1c4d-0000-4000-8000-3000000000c2";
+	private static final String C3 = "3f2b1c4d-0000-4000-8000-3000000000c3";
 	private static final String[] SCHEDULER_HEALTH = {
 		"dept44CompositeScheduler", JOB_NAME
 	};
@@ -142,7 +148,7 @@ class ProtectionRefreshJobFlowTest extends AbstractProtectionRefreshFlowTest {
 
 		assertThat(thrown)
 			.isInstanceOf(IllegalStateException.class)
-			.hasMessage("Batches of the nightly check that failed: 1. They are tried again in the next run");
+			.hasMessage("Failures in the nightly check: 1. What failed is tried again in the next run");
 		assertThat(writes).hasValue(2);
 		Stream.of(P1, P2).forEach(partyId -> {
 			assertThat(registryPerson(partyId)).containsEntry("checked", null);
@@ -150,8 +156,70 @@ class ProtectionRefreshJobFlowTest extends AbstractProtectionRefreshFlowTest {
 		});
 		assertThat(customer(P3)).containsEntry("protection_level", "NONE");
 		assertThat(output)
-			.contains("A batch in the nightly check's pass over persons failed (IllegalStateException) and is skipped until the next run")
+			.contains("A batch in the nightly check's pass over persons failed (IllegalStateException) and is skipped until the next run",
+				"The nightly check wrote Citizen's answers for 1 persons")
 			.doesNotContain("The batch fails", P1, P2);
+	}
+
+	/**
+	 * The first of two customers without content cannot be deleted. It is counted as a customer that failed, and the
+	 * other is still deleted.
+	 */
+	@Test
+	void aCustomerThatFailsInThePassOverCustomersWithoutContentIsSkippedAndTheOthersAreDeleted(final CapturedOutput output) {
+		insertCustomer(MUNICIPALITY_ID, P1, "PRIVATE", NONE, P1);
+		insertCustomer(MUNICIPALITY_ID, P2, "PRIVATE", NONE, P2);
+		final MethodInterceptor failForP1 = invocation -> {
+			if ("lockAndDeleteIfUnused".equals(invocation.getMethod().getName()) && P1.equals(invocation.getArguments()[2])) {
+				throw new IllegalStateException("The deletion fails");
+			}
+			return invocation.proceed();
+		};
+		final var advised = (Advised) customerDeletion;
+		advised.addAdvice(0, failForP1);
+		final Throwable thrown;
+		try {
+			thrown = catchThrowable(this::run);
+		} finally {
+			advised.removeAdvice(failForP1);
+		}
+
+		assertThat(thrown).hasMessage("Failures in the nightly check: 1. What failed is tried again in the next run");
+		assertThat(customer(P1)).isNotNull();
+		assertThat(customer(P2)).isNull();
+		assertThat(output)
+			.contains("A customer in the nightly check's pass over customers without content failed (IllegalStateException) and is skipped until the next run",
+				"The nightly check deleted 1 customers that had nothing left")
+			.doesNotContain("The deletion fails", P1, P2);
+	}
+
+	/**
+	 * LegalEntity and Citizen refuse every call. The companies and the persons are each read in two batches, and each
+	 * pass ends at its first refusal, with one line, while the later passes still run.
+	 */
+	@Test
+	void aRefusalEndsItsPassAndTheLaterPassesRun(final CapturedOutput output) {
+		Stream.of(C1, C2, C3).forEach(partyId -> insertEngagement(insertCompany(partyId, null, true), "errand-" + partyId));
+		insertRegistryPersonWithId("00000000-0000-4000-8000-000000000001", P1, UNKNOWN);
+		insertRegistryPersonWithId("00000000-0000-4000-8000-000000000002", P2, UNKNOWN);
+		insertRegistryPersonWithId("00000000-0000-4000-8000-000000000003", P3, UNKNOWN);
+		Stream.of(P1, P2, P3).forEach(partyId -> {
+			privateCustomer(partyId, UNKNOWN);
+			citizenFailures.put(partyId, new ClientProblem(BAD_GATEWAY, "Citizen answered 401 Unauthorized"));
+		});
+		doThrow(new ClientProblem(BAD_GATEWAY, "LegalEntity answered 403 Forbidden")).when(legalEntityIntegration).getLegalEntity(anyString(), anyString());
+
+		final var thrown = catchThrowable(this::run);
+
+		assertThat(thrown).hasMessage("Failures in the nightly check: 2. What failed is tried again in the next run");
+		verify(legalEntityIntegration).getLegalEntity(anyString(), anyString());
+		assertThat(citizenCalls).hasSize(1);
+		assertThat(citizenAskedFor()).containsExactlyInAnyOrder(P1, P2);
+		assertThat(output.getAll())
+			.containsOnlyOnce("A call in the nightly check's pass over companies was refused (LegalEntity answered 403 Forbidden), "
+				+ "so the rest of the pass is skipped until the next run")
+			.containsOnlyOnce("A call in the nightly check's pass over persons was refused (Citizen answered 401 Unauthorized), "
+				+ "so the rest of the pass is skipped until the next run");
 	}
 
 	/**
@@ -180,7 +248,7 @@ class ProtectionRefreshJobFlowTest extends AbstractProtectionRefreshFlowTest {
 
 		assertThat(thrown)
 			.isInstanceOf(IllegalStateException.class)
-			.hasMessage("Batches of the nightly check that failed: 1. They are tried again in the next run");
+			.hasMessage("Failures in the nightly check: 1. What failed is tried again in the next run");
 		assertThat(customer(COMPANY)).containsEntry("registry_party_unknown", true);
 		assertThat(customer(P1)).containsEntry("protection_level", "NONE");
 		assertThat(output)
@@ -215,7 +283,7 @@ class ProtectionRefreshJobFlowTest extends AbstractProtectionRefreshFlowTest {
 		assertThat(healthEndpoint.healthForPath(SCHEDULER_HEALTH))
 			.isInstanceOfSatisfying(IndicatedHealthDescriptor.class, health -> {
 				assertThat(health.getStatus()).isEqualTo(RESTRICTED);
-				assertThat(health.getDetails()).containsEntry("Reason", "Batches of the nightly check that failed: 1. They are tried again in the next run");
+				assertThat(health.getDetails()).containsEntry("Reason", "Failures in the nightly check: 1. What failed is tried again in the next run");
 			});
 		assertThat(customer(P1)).containsEntry("protection_level", "UNKNOWN");
 
@@ -226,30 +294,43 @@ class ProtectionRefreshJobFlowTest extends AbstractProtectionRefreshFlowTest {
 	}
 
 	/**
-	 * The first attempt's changes are rolled back, so the level is changed and logged once.
+	 * The first attempt writes the batch and then fails on a deadlock. The person's row is read in each attempt's
+	 * transaction: it has the answer after the first attempt's writes, and not before the second attempt's, so the first
+	 * attempt was rolled back, and the level is changed and logged once.
 	 */
 	@Test
-	void aBatchThatFailsOnADeadlockIsRunAgain(final CapturedOutput output) {
+	void aBatchThatFailsOnADeadlockIsRolledBackAndRunAgain(final CapturedOutput output) {
 		privateCustomer(P1, UNKNOWN);
 		insertRegistryPerson(P1, UNKNOWN);
 		citizenLevels.put(P1, SECRECY_MARKING);
-		final var failed = new AtomicBoolean();
-		final MethodInterceptor failOnce = invocation -> {
-			if ("writePersons".equals(invocation.getMethod().getName()) && failed.compareAndSet(false, true)) {
+		final var attempts = new AtomicInteger();
+		final var protectionAfterTheFirstAttempt = new AtomicReference<>();
+		final var protectionWhenRetried = new AtomicReference<>();
+		final MethodInterceptor failTheFirstAttemptAfterItsWrites = invocation -> {
+			if (!"writePersons".equals(invocation.getMethod().getName())) {
+				return invocation.proceed();
+			}
+			if (attempts.incrementAndGet() == 1) {
+				invocation.proceed();
+				protectionAfterTheFirstAttempt.set(registryPerson(P1).get("protection"));
 				throw new CannotAcquireLockException("Deadlock found when trying to get lock");
 			}
+			protectionWhenRetried.set(registryPerson(P1).get("protection"));
 			return invocation.proceed();
 		};
 		final var advised = (Advised) protectionRefreshWriter;
-		advised.addAdvice(0, failOnce);
+		advised.addAdvice(0, failTheFirstAttemptAfterItsWrites);
 		try {
 			run();
 		} finally {
-			advised.removeAdvice(failOnce);
+			advised.removeAdvice(failTheFirstAttemptAfterItsWrites);
 		}
 
-		assertThat(failed).isTrue();
+		assertThat(attempts).hasValue(2);
+		assertThat(protectionAfterTheFirstAttempt).hasValue("SECRECY_MARKING");
+		assertThat(protectionWhenRetried).hasValue("UNKNOWN");
 		assertThat(output).contains("The transaction failed in attempt 1 of 3 (CannotAcquireLockException) and is run again");
+		assertThat(registryPerson(P1)).containsEntry("protection", "SECRECY_MARKING");
 		assertThat(customer(P1)).containsEntry("protection_level", "SECRECY_MARKING");
 		assertThat(outcomes(P1)).containsExactly("PROTECTION_CHANGED");
 	}
@@ -278,7 +359,7 @@ class ProtectionRefreshJobFlowTest extends AbstractProtectionRefreshFlowTest {
 	static Stream<Arguments> citizenFailures() {
 		return Stream.of(
 			arguments(new ClientProblem(BAD_GATEWAY, "Citizen answered 401 Unauthorized"),
-				"A batch in the nightly check's pass over persons failed, since a call was refused (Citizen answered 401 Unauthorized), and is skipped until the next run"),
+				"A call in the nightly check's pass over persons was refused (Citizen answered 401 Unauthorized), so the rest of the pass is skipped until the next run"),
 			arguments(new ServerProblem(BAD_GATEWAY, "Citizen answered 502 Bad Gateway"),
 				"Citizen did not answer in the nightly check's pass over persons. Lookups concerned: 2. They are made again in the next run"));
 	}

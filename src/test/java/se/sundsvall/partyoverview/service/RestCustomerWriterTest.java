@@ -91,9 +91,6 @@ class RestCustomerWriterTest {
 	private EnterpriseProfileService enterpriseProfileService;
 
 	@Mock
-	private CustomerDeletion customerDeletion;
-
-	@Mock
 	private TechnicalLogService technicalLogService;
 
 	@Mock
@@ -101,7 +98,7 @@ class RestCustomerWriterTest {
 
 	private RestCustomerWriter writer() {
 		return new RestCustomerWriter(customerRepository, customerAddressRepository, partyResolver, partyLookup, protectionService,
-			enterpriseProfileService, customerDeletion, technicalLogService, entityManager);
+			enterpriseProfileService, technicalLogService, entityManager);
 	}
 
 	@Test
@@ -306,15 +303,6 @@ class RestCustomerWriterTest {
 		assertThatThrownBy(() -> writer.lock(MUNICIPALITY_ID, PARTY_ID))
 			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> assertThat(problem.getStatus()).isEqualTo(NOT_FOUND));
 		verify(customerRepository, never()).saveAndFlush(any());
-	}
-
-	@Test
-	void deleteIfUnusedDeletesTheCustomerAutomatically() {
-		final var customer = customer(PARTY_ID);
-
-		writer().deleteIfUnused(customer, CONTEXT);
-
-		verify(customerDeletion).deleteIfUnused(CONTEXT, customer);
 	}
 
 	private static Citizen citizen(final ProtectionLevel level) {

@@ -101,8 +101,8 @@ public class ProtectionService {
 	 * @param  partyId        the person's partyId
 	 * @param  municipalityId the municipality that Citizen is called with for the person, used when the row is created
 	 * @param  answer         Citizen's answer, or null when Citizen did not answer
-	 * @return                true if the answer was written, and false if there was none or a later call's answer is
-	 *                        stored
+	 * @return                true if the row was created or took the answer, and false if the row exists and there was no
+	 *                        answer or a later call's answer is stored
 	 */
 	public boolean writePerson(final String partyId, final String municipalityId, final RegistryAnswer answer) {
 		final var existing = registryPersonRepository.findForUpdateByPartyId(partyId);
@@ -115,7 +115,7 @@ public class ProtectionService {
 				apply(person, answer);
 			}
 			registryPersonRepository.saveAndFlush(person);
-			return answer != null;
+			return true;
 		}
 		final var person = existing.get();
 		if (answer != null && (person.getChecked() == null || answer.checked().isAfter(person.getChecked()))) {

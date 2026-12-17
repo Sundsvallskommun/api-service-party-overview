@@ -3,6 +3,8 @@ package se.sundsvall.partyoverview.service.protection;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.Period;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,9 +13,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.IntSupplier;
 import java.util.function.ToIntFunction;
 import java.util.zip.CRC32;
 import org.slf4j.Logger;
@@ -57,17 +59,19 @@ import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRI
  * <li>Tombstones for {@code CUSTOMER} in {@code source_object} are purged 30 days after they became tombstones.</li>
  * <li>Company customers are looked up in LegalEntity when they have {@code registry_party_unknown}, no profile or no
  * name, or, while the change queue is not configured, when it is their night to fetch the profile again. A company is
- * left out while LegalEntity's 404 is younger than {@code protection.legal-entity-not-found-backoff}.</li>
+ * left out until the night that comes {@code protection.legal-entity-not-found-backoff} after the night of
+ * LegalEntity's 404.</li>
  * <li>Rows in {@code registry_person} that neither a customer nor a contact row points at are deleted, and rows that
  * are missing are created with {@code UNKNOWN}.</li>
  * <li>Every row in {@code registry_person} that has not been checked since the run started is looked up in Citizen,
  * with one call per municipality and batch.</li>
  * </ol>
  * Citizen and LegalEntity are called outside the transactions, which {@link DeadlockRetry} runs with READ COMMITTED.
- * When an integration does not answer, what it concerns is left as it is and is checked again the next night. A batch
- * that fails for another reason is logged and skipped, and the other batches still run. A batch that cannot be read
- * ends
- * its pass, and the later passes still run. Nothing that Citizen or LegalEntity answers, and no partyId, is logged.
+ * When an integration does not answer, what it concerns is left as it is and is checked again the next night. A refusal
+ * from an integration, such as Citizen's 401, ends its pass, since every later call would be refused too. A batch that
+ * fails for another reason is logged and skipped, and the other batches still run. A batch that cannot be read ends its
+ * pass. The later passes run in all three cases. Nothing that Citizen or LegalEntity answers, and no partyId, is
+ * logged.
  */
 @Service
 public class ProtectionRefreshService {
@@ -110,8 +114,8 @@ public class ProtectionRefreshService {
 	/**
 	 * Runs the nightly check. Is not to be called in a transaction.
 	 *
-	 * @throws IllegalStateException when a batch failed, after every pass has run, so that the scheduled job's health
-	 *                               shows the failure until a run succeeds
+	 * @throws IllegalStateException when anything in the run failed, after every pass has run, so that the scheduled job's
+	 *                               health shows the failure until a run succeeds
 	 */
 	public void refresh() {
 		final var started = OffsetDateTime.now(systemDefault()).truncatedTo(MICROS);
@@ -125,8 +129,23 @@ public class ProtectionRefreshService {
 		refreshPersons(context, started, failures);
 
 		if (failures.count() > 0) {
-			throw new IllegalStateException("Batches of the nightly check that failed: " + failures.count() + ". They are tried again in the next run");
+			throw new IllegalStateException("Failures in the nightly check: " + failures.count() + ". What failed is tried again in the next run");
 		}
+	}
+
+	/**
+	 * Tells whether a company is still left out after LegalEntity answered 404. The backoff is counted in nights, from
+	 * the date of the 404 in the clock's zone, so that a 404 a few minutes into a run is not still in the backoff on the
+	 * night that the backoff ends.
+	 *
+	 * @param  notFoundChecked when the call that LegalEntity answered 404 started, or null
+	 * @param  night           the night's date
+	 * @param  backoff         {@code protection.legal-entity-not-found-backoff}
+	 * @param  zone            the clock's zone
+	 * @return                 true if the night is before the date of the 404 plus the backoff
+	 */
+	public static boolean isInNotFoundBackoff(final OffsetDateTime notFoundChecked, final LocalDate night, final Period backoff, final ZoneId zone) {
+		return notFoundChecked != null && night.isBefore(notFoundChecked.atZoneSameInstant(zone).toLocalDate().plus(backoff));
 	}
 
 	/**
@@ -148,11 +167,28 @@ public class ProtectionRefreshService {
 		final var pass = "customers without content";
 		final var deleted = forEachBatch(pass, failures,
 			(afterId, limit) -> customerRepository.findUnusedAfter(afterId, ContactSource.REST, ObjectType.CUSTOMER, limit), IdentifiedCustomer::getId,
-			customers -> customers.stream()
-				.mapToInt(customer -> failures.run(pass,
-					() -> Boolean.TRUE.equals(deadlockRetry.execute(() -> customerDeletion.deleteIfUnused(context, customer.getMunicipalityId(), customer.getPartyId()))) ? 1 : 0))
-				.sum());
+			customers -> deleteIfUnused(context, pass, failures, customers));
 		LOG.info("The nightly check deleted {} customers that had nothing left", deleted);
+	}
+
+	/**
+	 * Deletes each customer that still has nothing that keeps it, in its own transaction, so that a customer that fails is
+	 * counted and skipped and the others are still deleted.
+	 *
+	 * @return the number of customers deleted
+	 */
+	private int deleteIfUnused(final LogContext context, final String pass, final Failures failures, final List<IdentifiedCustomer> customers) {
+		var deleted = 0;
+		for (final var customer : customers) {
+			try {
+				if (Boolean.TRUE.equals(deadlockRetry.execute(() -> customerDeletion.lockAndDeleteIfUnused(context, customer.getMunicipalityId(), customer.getPartyId())))) {
+					deleted++;
+				}
+			} catch (final RuntimeException e) {
+				failures.failed(pass, "customer", e);
+			}
+		}
+		return deleted;
 	}
 
 	private void purgeTombstones(final Failures failures) {
@@ -165,35 +201,36 @@ public class ProtectionRefreshService {
 
 	private void refreshCompanies(final LogContext context, final Failures failures) {
 		final var night = LocalDate.now(clock);
-		final var notFoundBefore = ZonedDateTime.now(clock).minus(properties.legalEntityNotFoundBackoff()).toOffsetDateTime();
 		final var noAnswers = new NoAnswers();
-		final var answered = forEachBatch("companies", failures,
+		final var notFound = new AtomicInteger();
+		final var found = forEachBatch("companies", failures,
 			(afterId, limit) -> customerRepository.findStatesByPartyTypeAndIdGreaterThanOrderByIdAsc(ENTERPRISE, afterId, limit), CustomerState::getId,
 			companies -> {
-				final var answers = select(companies, night, notFoundBefore).stream()
+				final var answers = select(companies, night).stream()
 					.map(company -> lookUp(company.state(), company.profile(), noAnswers))
 					.flatMap(Optional::stream)
 					.toList();
-				return answers.isEmpty() ? 0 : deadlockRetry.execute(() -> {
-					protectionRefreshWriter.writeCompanies(context, answers);
-					return answers.size();
-				});
+				if (answers.isEmpty()) {
+					return 0;
+				}
+				final var written = deadlockRetry.execute(() -> protectionRefreshWriter.writeCompanies(context, answers));
+				notFound.addAndGet(written.notFound());
+				return written.found();
 			});
 		noAnswers.log("companies");
-		LOG.info("The nightly check wrote LegalEntity's answers for {} company customers", answered);
+		LOG.info("The nightly check wrote LegalEntity's answers for {} company customers, and marked {} that LegalEntity does not know", found, notFound);
 	}
 
 	/**
 	 * @return the companies to look up, each with whether its profile is to be fetched
 	 */
-	private List<SelectedCompany> select(final List<CustomerState> companies, final LocalDate night, final OffsetDateTime notFoundBefore) {
+	private List<SelectedCompany> select(final List<CustomerState> companies, final LocalDate night) {
 		final var withProfile = enterpriseProfileRepository.findOwnersByCustomerIdIn(companies.stream().map(CustomerState::getId).toList()).stream()
 			.map(ProfileOwner::getCustomerId)
 			.collect(toSet());
 		final var selected = new ArrayList<SelectedCompany>();
 		for (final var state : companies) {
-			final var notFoundChecked = state.getLegalEntityNotFoundChecked();
-			if (notFoundChecked != null && notFoundChecked.isAfter(notFoundBefore)) {
+			if (isInNotFoundBackoff(state.getLegalEntityNotFoundChecked(), night, properties.legalEntityNotFoundBackoff(), clock.getZone())) {
 				continue;
 			}
 			final var profile = !withProfile.contains(state.getId()) || (refetchProfiles && isRefetchNight(state.getId(), night, properties.profileRefreshDays()));
@@ -236,25 +273,20 @@ public class ProtectionRefreshService {
 	}
 
 	private int recreatePersons(final LogContext context, final Failures failures, final BatchReader<MissingPerson> missingPersons) {
-		return forEachBatch("persons that are missing", failures, missingPersons, MissingPerson::getPartyId, persons -> deadlockRetry.execute(() -> {
-			protectionRefreshWriter.recreatePersons(context, persons);
-			return persons.size();
-		}));
+		return forEachBatch("persons that are missing", failures, missingPersons, MissingPerson::getPartyId,
+			persons -> deadlockRetry.execute(() -> protectionRefreshWriter.recreatePersons(context, persons)));
 	}
 
 	private void refreshPersons(final LogContext context, final OffsetDateTime started, final Failures failures) {
 		final var noAnswers = new NoAnswers();
-		final var answered = forEachBatch("persons", failures, (afterId, limit) -> registryPersonRepository.findByIdGreaterThanAndCheckedIsNullOrIdGreaterThanAndCheckedLessThanOrderByIdAsc(afterId, afterId, started, limit),
+		final var written = forEachBatch("persons", failures, (afterId, limit) -> registryPersonRepository.findByIdGreaterThanAndCheckedIsNullOrIdGreaterThanAndCheckedLessThanOrderByIdAsc(afterId, afterId, started, limit),
 			PersonToCheck::getId,
 			persons -> {
 				final var answers = lookUp(persons, noAnswers);
-				return answers.isEmpty() ? 0 : deadlockRetry.execute(() -> {
-					protectionRefreshWriter.writePersons(context, answers);
-					return answers.size();
-				});
+				return answers.isEmpty() ? 0 : deadlockRetry.execute(() -> protectionRefreshWriter.writePersons(context, answers));
 			});
 		noAnswers.log("persons");
-		LOG.info("The nightly check wrote Citizen's answers for {} persons", answered);
+		LOG.info("The nightly check wrote Citizen's answers for {} persons", written);
 	}
 
 	/**
@@ -282,7 +314,8 @@ public class ProtectionRefreshService {
 	 * Goes through a pass in batches of {@code protection.batch-size}, in the order of a unique key, and hands each batch
 	 * that is not empty to the handler, until a batch is not full. Each batch is read after the last key of the batch
 	 * before, so a batch whose handler fails is skipped and not read again. A batch that cannot be read ends the pass,
-	 * since the key to go on from is unknown. Both failures are counted in {@code failures}.
+	 * since the key to go on from is unknown, and so does a refusal from an integration. Every failure is counted in
+	 * {@code failures}.
 	 *
 	 * @param  pass     what the pass goes through, for the log
 	 * @param  failures the run's failures
@@ -305,8 +338,14 @@ public class ProtectionRefreshService {
 				return total;
 			}
 			if (!batch.isEmpty()) {
-				final var read = batch;
-				total += failures.run(pass, () -> handler.applyAsInt(read));
+				try {
+					total += handler.applyAsInt(batch);
+				} catch (final ClientProblem refusal) {
+					failures.refused(pass, refusal);
+					return total;
+				} catch (final RuntimeException e) {
+					failures.failed(pass, "batch", e);
+				}
 				afterKey = keyOf.apply(batch.getLast());
 			}
 		} while (batch.size() == properties.batchSize());
@@ -332,31 +371,31 @@ public class ProtectionRefreshService {
 	}
 
 	/**
-	 * Counts the batches that failed or could not be read, and logs each failure without what it concerns: a refusal from
-	 * Citizen or LegalEntity with its detail, which names only the integration and the status, and any other failure only
-	 * by its class, since its message can hold a partyId.
+	 * Counts the run's failures: the batches, and in the pass over customers without content the customers, that failed,
+	 * the batches that could not be read, and the refusals that ended a pass. Each failure is logged without what it
+	 * concerns: a refusal from Citizen or LegalEntity with its detail, which names only the integration and the status,
+	 * and any other failure only by its class, since its message can hold a partyId.
 	 */
 	private static final class Failures {
 
 		private int count;
 
 		/**
-		 * Runs a batch, and counts and logs it when it fails.
+		 * Counts and logs a batch, or a customer, that failed and is skipped.
 		 *
-		 * @return the batch's count, or zero when it failed
+		 * @param part "batch" or "customer"
 		 */
-		int run(final String pass, final IntSupplier batch) {
-			try {
-				return batch.getAsInt();
-			} catch (final ClientProblem refusal) {
-				count++;
-				LOG.error("A batch in the nightly check's pass over {} failed, since a call was refused ({}), and is skipped until the next run", pass, refusal.getDetail());
-				return 0;
-			} catch (final RuntimeException e) {
-				count++;
-				LOG.warn("A batch in the nightly check's pass over {} failed ({}) and is skipped until the next run", pass, e.getClass().getSimpleName());
-				return 0;
-			}
+		void failed(final String pass, final String part, final RuntimeException failure) {
+			count++;
+			LOG.warn("A {} in the nightly check's pass over {} failed ({}) and is skipped until the next run", part, pass, failure.getClass().getSimpleName());
+		}
+
+		/**
+		 * Counts and logs a refusal from an integration, which ends the pass.
+		 */
+		void refused(final String pass, final ClientProblem refusal) {
+			count++;
+			LOG.error("A call in the nightly check's pass over {} was refused ({}), so the rest of the pass is skipped until the next run", pass, refusal.getDetail());
 		}
 
 		/**

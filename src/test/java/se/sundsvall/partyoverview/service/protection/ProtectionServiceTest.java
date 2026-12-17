@@ -128,10 +128,10 @@ class ProtectionServiceTest {
 	}
 
 	@Test
-	void aMissingRowWithoutAnswerIsUnknownAndUnchecked() {
+	void aMissingRowWithoutAnswerIsCreatedUnknownAndUnchecked() {
 		when(registryPersonRepository.findForUpdateByPartyId(PERSON)).thenReturn(Optional.empty());
 
-		assertThat(service.writePerson(PERSON, "2281", null)).isFalse();
+		assertThat(service.writePerson(PERSON, "2281", null)).isTrue();
 
 		final var captor = ArgumentCaptor.forClass(RegistryPersonEntity.class);
 		verify(registryPersonRepository).saveAndFlush(captor.capture());

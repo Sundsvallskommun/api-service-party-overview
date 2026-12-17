@@ -788,7 +788,8 @@ att ta reda på står i [§13.1].
   vars `legal_entity_not_found_checked` ligger inom intervallet och en vars värde ligger utanför. En enskild firma med
   `registry_party_id` inom intervallet får ingen profil, men ägarens rad i `registry_person` kontrolleras. 5xx
   från LegalEntity ändrar inte `legal_entity_not_found_checked`, och ett svar med företaget sätter den till null
-  ([§5.4]).
+  ([§5.4]). Uppehållet räknas i nätter: med `P7D` tas ett företag vars 404 kom fem minuter in i körningen för sju
+  nätter sedan med igen.
 - När en kund blir skyddad står namn, adresser, egna kontaktuppgifter och profil kvar, och kunden markeras för
   omindexering. Ingen kontaktrad skrivs om ([§5.3]).
 - Alla rader i `registry_person` vars `checked` saknas eller är äldre än körningens start tas med och får
@@ -809,8 +810,12 @@ att ta reda på står i [§13.1].
 - En person vars sista kund raderades under dagen, eller av rensningen av kunder först i körningen, slås inte upp i
   Citizen, och personens rad raderas ([§5.4]).
 - Citizens värden som är längre än kolumnen kortas och loggas på WARN med längden, utan att batchen faller ([§5.4]).
-- En batch som faller på deadlock görs om med `DeadlockRetry` från C2.
+- En batch som faller på deadlock efter sina skrivningar görs om med `DeadlockRetry` från C2, och omkörningen ser inte
+  det första försökets ändringar.
 - En batch där Citizen svarar 5xx lämnar personernas `checked` och kundernas nivå orörda, och övriga batchar körs ändå.
+- En vägran från Citizen eller LegalEntity avslutar passet efter det första anropet, med en rad på ERROR, och de senare
+  passen körs. Testet har företagen och personerna i två batchar var. En kund som inte går att radera i passet över
+  kunder utan innehåll räknas som ett fel, och de andra kunderna raderas ([§5.4]).
 - `ProtectionRefreshHealthIndicator` är `UP` när alla personer har kontrollerats inom `protection.unhealthy-after` och
   `DOWN` när någon inte har det, med antalet i detaljerna men utan partyId. En person utan `checked` räknas från
   `created`. Testet har en person på var sida om gränsen av båda slagen. En person som Citizen saknar post för räknas

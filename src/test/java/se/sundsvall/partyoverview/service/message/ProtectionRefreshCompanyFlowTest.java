@@ -65,16 +65,21 @@ class ProtectionRefreshCompanyFlowTest extends AbstractProtectionRefreshFlowTest
 	private static final String C7 = "3f2b1c4d-0000-4000-8000-0000000000c7";
 	private static final String C8 = "3f2b1c4d-0000-4000-8000-0000000000c8";
 	private static final String C9 = "3f2b1c4d-0000-4000-8000-0000000000c9";
+	private static final String C10 = "3f2b1c4d-0000-4000-8000-0000000000d0";
 	private static final Duration DAY = Duration.ofDays(1);
 
 	/**
-	 * The companies are read in batches of two. A private customer is never looked up in LegalEntity.
+	 * The companies are read in batches of two, on a night when the run starts at 01:00. The backoff is counted in nights,
+	 * so a 404 a few minutes into the run seven nights ago has passed. A private customer is never looked up in
+	 * LegalEntity.
 	 */
 	@Test
 	void theCompaniesAreSelectedByOwnershipProfileNameAndTheBackoffAfter404() {
-		final var now = Instant.now();
+		final var now = LocalDate.of(2026, 12, 17).atTime(1, 0).atZone(STOCKHOLM).toInstant();
+		setClock(now);
 		company(C3, true);
 		setLegalEntityNotFoundChecked(company(C4, true), now.minus(DAY.multipliedBy(8)));
+		setLegalEntityNotFoundChecked(company(C10, true), now.minus(DAY.multipliedBy(7)).plus(Duration.ofMinutes(5)));
 		setNameFromASource(company(C5, false), "Utan profil AB");
 		insertProfile(company(C6, false));
 		setLegalEntityNotFoundChecked(company(C7, true), now.minus(DAY.multipliedBy(6)));
@@ -90,7 +95,7 @@ class ProtectionRefreshCompanyFlowTest extends AbstractProtectionRefreshFlowTest
 
 		run();
 
-		Stream.of(C3, C4, C5, C6).forEach(partyId -> verify(legalEntityIntegration).getLegalEntity(MUNICIPALITY_ID, partyId));
+		Stream.of(C3, C4, C5, C6, C10).forEach(partyId -> verify(legalEntityIntegration).getLegalEntity(MUNICIPALITY_ID, partyId));
 		Stream.of(C7, C8, C9, P1).forEach(partyId -> verify(legalEntityIntegration, never()).getLegalEntity(MUNICIPALITY_ID, partyId));
 		assertThat(transactionActiveOnCalls).containsOnly(false);
 	}
@@ -131,7 +136,8 @@ class ProtectionRefreshCompanyFlowTest extends AbstractProtectionRefreshFlowTest
 			.containsEntry("legal_entity_not_found_checked", null)
 			.containsEntry("registry_party_unknown", false);
 		assertThat(output)
-			.contains("LegalEntity did not answer in the nightly check's pass over companies. Lookups concerned: 1. They are made again in the next run")
+			.contains("LegalEntity did not answer in the nightly check's pass over companies. Lookups concerned: 1. They are made again in the next run",
+				"The nightly check wrote LegalEntity's answers for 1 company customers, and marked 1 that LegalEntity does not know")
 			.doesNotContain(C4);
 	}
 

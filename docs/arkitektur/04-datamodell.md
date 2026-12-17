@@ -91,6 +91,8 @@ både kunden och etiketten ([beslut 73]).
     till sitt meddelande. dept44-starter-rabbitmq loggar id:t för varje meddelande, både hos publiceraren och i
     party-overview, men PII-maskningen maskerar det i loggraderna, eftersom det är ett UUID ([beslut 47], [§12]).
   - `request_id`: `x-request-id`
+- Ett partyId sparas alltid med gemener, i `party_id` och `registry_party_id`. Det görs där partyId:t kommer in i
+  tjänsten, från meddelanden, REST, Citizen och LegalEntity, så koden jämför partyIds exakt.
 - Tidsstämplar är `datetime(6)` i UTC: `@TimeZoneStorage(NORMALIZE)` normaliserar till `hibernate.jdbc.time_zone`, som
   är `UTC` ([beslut 91]). `hibernate.timezone.default_storage` är också `NORMALIZE`, så att en `OffsetDateTime` som
   parameter i en native sats lagras som i entiteterna ([§12]). Tjänsten sätter därför varje tidsstämpel i Java, också i

@@ -89,6 +89,9 @@ class NoteServiceTest {
 	private RestCustomerWriter restCustomerWriter;
 
 	@Mock
+	private CustomerDeletion customerDeletion;
+
+	@Mock
 	private TechnicalLogService technicalLogService;
 
 	@Mock
@@ -112,7 +115,7 @@ class NoteServiceTest {
 	@BeforeEach
 	void setUp() {
 		RequestId.init(REQUEST_ID);
-		service = new NoteService(customerRepository, noteRepository, noteHistoryRepository, restCustomerWriter, technicalLogService, deadlockRetry, JSON_MAPPER,
+		service = new NoteService(customerRepository, noteRepository, noteHistoryRepository, restCustomerWriter, customerDeletion, technicalLogService, deadlockRetry, JSON_MAPPER,
 			validatorFactory.getValidator(), entityManager);
 	}
 
@@ -379,13 +382,13 @@ class NoteServiceTest {
 
 		service.deleteNote(MUNICIPALITY_ID, PARTY_ID.toUpperCase(), NOTE_ID.toUpperCase(), new IfMatch(Set.of("3")), CALLER);
 
-		final var order = inOrder(restCustomerWriter, noteRepository, technicalLogService, entityManager);
+		final var order = inOrder(restCustomerWriter, noteRepository, technicalLogService, entityManager, customerDeletion);
 		order.verify(restCustomerWriter).lock(MUNICIPALITY_ID, PARTY_ID);
 		order.verify(noteRepository).findByIdAndCustomerId(NOTE_ID, customer.getId());
 		order.verify(noteRepository).delete(note);
 		order.verify(entityManager).flush();
 		order.verify(technicalLogService).log(CONTEXT.withObjectId(NOTE_ID), customer, NOTE_DELETED);
-		order.verify(restCustomerWriter).deleteIfUnused(customer, CONTEXT);
+		order.verify(customerDeletion).deleteIfUnused(CONTEXT, customer);
 	}
 
 	@Test

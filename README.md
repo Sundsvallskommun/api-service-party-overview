@@ -232,7 +232,7 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `scheduler.technical-log-retention.*`                                    | The purge's `cron` (`0 0 3 * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT1H`)                                 |
 | `integration.registry-changes.queue`                                     | Empty. Without the change queue the nightly check fetches each company's profile again once per `protection.profile-refresh-interval` |
 | `protection.batch-size`                                                  | `100`. Customers or persons per transaction in the nightly check                                                                      |
-| `protection.legal-entity-not-found-backoff`                              | `P7D`. How long the nightly check leaves a company out after LegalEntity answered 404. A `Period`, not negative                       |
+| `protection.legal-entity-not-found-backoff`                              | `P7D`. Nights the nightly check leaves a company out after LegalEntity answered 404, from the 404's night. A `Period`, not negative   |
 | `protection.profile-refresh-interval`                                    | `P30D`. A whole number of days, at least one                                                                                          |
 | `protection.unhealthy-after`                                             | `PT30H`. How long a person may go unchecked before `protectionRefresh` in `/actuator/health` is `DOWN`                                |
 | `scheduler.protection-refresh.*`                                         | The nightly check's `cron` (`0 0 1 * * *`, in the JVM's time zone), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT3H`) |
@@ -499,15 +499,16 @@ nightly check gives the persons their levels.
 ### The nightly check's alarm
 
 The nightly check runs at 01:00 ([section 5.4][skydd]). It logs a line per pass, a WARN per integration that did not
-answer, and a line per batch that failed, all without partyIds. `protectionRefresh` in `/actuator/health` is `DOWN` when
-a person in `registry_person` has not been checked within `protection.unhealthy-after`, with the number of persons in
-`personsNotCheckedInTime` but no partyIds. It is not in the `liveness` and `readiness` groups, so the service keeps
-taking traffic. After a run where a batch failed, `protection-refresh` under `dept44CompositeScheduler` is `RESTRICTED`
-with the number of failed batches, until a later run succeeds.
+answer, a line per batch that failed, and an ERROR when Citizen or LegalEntity refused a call, which ends that pass, all
+without partyIds. `protectionRefresh` in `/actuator/health` is `DOWN` when a person in `registry_person` has not been
+checked within `protection.unhealthy-after`, with the number of persons in `personsNotCheckedInTime` but no partyIds.
+It is not in the `liveness` and `readiness` groups, so the service keeps taking traffic. After a run where anything
+failed, `protection-refresh` under `dept44CompositeScheduler` is `RESTRICTED` with the number of failures, and so is the
+service's overall status, until a later run succeeds.
 
 1. Read the job's log from the night. `Citizen did not answer in the nightly check's pass over persons` means a
-   timeout, 5xx or an open circuit breaker. `failed, since a call was refused (Citizen answered 401 Unauthorized)` means
-   that the permission in Metakatalogen is missing, as described in [Citizen answers 401](#citizen-answers-401).
+   timeout, 5xx or an open circuit breaker. `was refused (Citizen answered 401 Unauthorized)` means that the permission
+   in Metakatalogen is missing, as described in [Citizen answers 401](#citizen-answers-401).
 2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
 3. Check that the job ran at all: its start and end are logged as `Scheduled method protection-refresh start` and
    `done`. A run that takes longer than `maximum-execution-time` is not stopped, but makes `protection-refresh`
