@@ -136,8 +136,9 @@ resilience4j:
   i `readiness` ([beslut 45]).
 - Lyssnarna använder Spring AMQP:s direct-container ([beslut 68]). Saknas en kö eller AMQP-användaren försöker den igen
   tills de finns. Då markerar dept44-startern inte liveness som `BROKEN`, podden startas inte om, och REST-API:t
-  fungerar. `missing-queues-fatal` sätts till `false` uttryckligen, så att ett annat förval i driftkonfigurationen inte
-  gäller. En kö som saknas larmar i stället via `DeadLetterHealthIndicator` ([§12.1]).
+  fungerar. `missing-queues-fatal` är redan `false` i Spring Boots förval för direct-containern, men sätts
+  uttryckligen, eftersom tjänsten bygger på det. En kö som saknas larmar i stället via `DeadLetterHealthIndicator`
+  ([§12.1]).
 - Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Källornas kö och
   ändringskön ger två lyssnare som kan hålla en databasanslutning var. Poolen är 20 i stället för dept44:s tio, så att
   lyssnarna, de schemalagda jobben och REST får anslutningar samtidigt.
@@ -189,8 +190,9 @@ resilience4j:
   vitlistan körs republish.
 - dept44:s PII-maskning är påslagen med alla kategorier, även `uuid`. Den maskar personnummer, telefonnummer, e-post och
   UUID:n i loggradernas meddelanden, payload-loggen inräknad, men inte i stacktraces. Därför får inga undantag ha
-  personuppgifter i sina meddelanden ([§7.1]). Meddelande-id och request-id är också UUID:n och maskeras i
-  loggraderna, men de finns omaskerade i den tekniska loggen.
+  personuppgifter i sina meddelanden ([§7.1]). Meddelande-id är också ett UUID och maskeras i loggradernas
+  meddelanden, men det finns omaskerat i den tekniska loggen. Request-id står i ett eget fält, som maskningen inte
+  rör, och ett meddelandes loggrader hittas med det.
 - Noteringarnas bilagor är högst 50 MB och lagras i MariaDB ([beslut 79]):
   - `max_allowed_packet` i party-overviews databas är minst 128 MB i varje miljö. Förvalet är 16 MB. Drivrutinen kan
     skicka filen som text, och då kan den bli upp till dubbelt så stor ([§13.2]).
@@ -209,9 +211,14 @@ resilience4j:
   `rabbitListeners` visar en container som försöker igen som `UP`. Det är indikatorn som visar att en kö saknas.
 - Indikatorn finns bara när RabbitMQ är påslaget (`@ConditionalOnBooleanProperty("dept44.rabbitmq.enabled")`, [§9]).
   Med `dept44.rabbitmq.enabled=false` finns ingen `ConnectionFactory`, och tjänsten ska ändå starta (C1).
-- Indikatorn blir `DOWN`, med köernas namn och antal i detaljerna, när någon kö inte är tom. Spring Boot Admin
-  notifierar då till Slack, som för andra statusändringar.
+- Indikatorn blir `DOWN`, med köernas namn och antal i detaljerna, när någon dead letter-kö inte är tom. Spring Boot
+  Admin notifierar då till Slack, som för andra statusändringar.
 - En dead letter-kö som saknas ger också `DOWN`, eftersom det är ett fel i topologin.
+- Vägrar brokern kontrollen av en kö av ett annat skäl, t.ex. för att read saknas (403), står kön med felkoden i
+  detaljerna. Indikatorn kontrollerar på lyssnarnas anslutning, som dept44:s egen kontroll av RabbitMQ, och öppnar
+  ingen anslutning för publicering.
+- Kan indikatorn inte ansluta, t.ex. när AMQP-användaren saknas eller brokern inte svarar, är den `DOWN` med
+  felet.
 - Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
 - T1 och T3 verifierar att AMQP-användaren får göra en passiv deklaration av sina köer och dead letter-köer. Det kräver
   en rättighet på kön, och från RabbitMQ 4.3.1 räcker read, så användaren har read på dem ([§3.2]).

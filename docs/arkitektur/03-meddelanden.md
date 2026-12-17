@@ -28,7 +28,7 @@ Kuvertet följer CloudEvents 1.0 i AMQP-bindningens binära läge ([beslut 62]),
 
 Lyssnaren kontrollerar ett meddelande i den här ordningen:
 
-1. Saknas `cloudEvents:source` dead-letteras meddelandet.
+1. Saknas `cloudEvents:source`, eller är den tom, dead-letteras meddelandet.
 2. Är `cloudEvents:source` inte en källa i `integration.sources` ackar lyssnaren meddelandet utan att tillämpa det,
    kontrollera de andra headrarna eller läsa kroppen. Källans namn loggas på WARN första gången efter start, tvättat
    och för högst 100 källor ([§12], [beslut 17], [beslut 116]).
@@ -485,8 +485,10 @@ dept44-starter-rabbitmq klassar felen (`TransientFailures`):
 | Dubblerad nyckel från en rad som en annan transaktion skapade samtidigt                                                                                                            | Omförsök i `DeadlockRetry`, som då hittar raden ([beslut 92]). Kommer den i sista försöket efter ett låsfel gör startern om meddelandet ([§3.6])                                                                                                                                      |
 | Annan `DataIntegrityViolationException`, eller en dubblerad nyckel i alla tre försöken                                                                                             | Dead letter direkt. Det är en bugg.                                                                                                                                                                                                                                                   |
 
-Ett meddelande som misslyckas rullas tillbaka helt och syns inte i den tekniska loggen. Det syns i starterns WARN-rad
-och i dead letter-kön.
+Ett meddelande som misslyckas rullas tillbaka helt och syns inte i den tekniska loggen. Det syns i dead letter-kön och
+i loggraderna med meddelandets request-id: starterns rad med kö och utfall, och en WARN med orsaken. När lyssnaren
+själv avvisar meddelandet, för headrarna eller kroppen, står orsaken i stacktracen till Spring AMQP:s WARN, och
+containern skriver dessutom en ERROR med samma stacktrace men utan request-id ([§12]).
 
 Omförsöken görs i lyssnarens tråd. Källornas kö har en konsument, med single-active-consumer, så under ett omförsök står
 kön still för alla källor ([§13.3]). Ändringskön har en egen konsument i en direct-container, och startern kör varje

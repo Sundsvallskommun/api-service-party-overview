@@ -1,0 +1,37 @@
+{
+	"operation": "UPDATE",
+	"objectType": "ASSET",
+	"municipalityId": "2281",
+	"objectId": "asset-1",
+	"version": 1,
+	"sourceModified": "2026-12-16T10:00:00Z",
+	"activities": [
+		{
+			"type": "CREATED",
+			"occurredAt": "2026-12-16T10:00:00Z"
+		}
+	],
+	"object": {
+		"reference": "ASSET-1",
+		"title": "Parkeringstillstånd",
+		"status": "ACTIVE"
+	},
+	"parties": [
+		{
+			"partyId": "d1000000-0000-4000-8000-000000000004",
+			"partyType": "PRIVATE",
+			"roles": [
+				"APPLICANT"
+			],
+			"name": "Ali Asset",
+			"addresses": [
+				{
+					"type": "POSTAL_ADDRESS",
+					"street": "Storgatan 1",
+					"postalCode": "85230",
+					"city": "Sundsvall"
+				}
+			]
+		}
+	]
+}

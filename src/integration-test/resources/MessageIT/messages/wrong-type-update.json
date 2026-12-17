@@ -1,0 +1,23 @@
+{
+	"operation": "UPDATE",
+	"objectType": "CUSTOMER",
+	"municipalityId": "2281",
+	"version": 1,
+	"sourceModified": "2026-12-16T10:00:00Z",
+	"parties": [
+		{
+			"partyId": "0Pje2c9rTEiIF7k0nY0x1w==",
+			"partyType": "PRIVATE",
+			"roles": [],
+			"name": "Kurt Kund",
+			"addresses": [
+				{
+					"type": "POSTAL_ADDRESS",
+					"street": "Storgatan 1",
+					"postalCode": "85230",
+					"city": "Sundsvall"
+				}
+			]
+		}
+	]
+}

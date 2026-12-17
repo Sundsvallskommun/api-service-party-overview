@@ -22,6 +22,9 @@ import static org.springframework.core.env.StandardEnvironment.SYSTEM_ENVIRONMEN
 
 class SourcePropertiesTest {
 
+	private static final String QUEUE = "integration.queue=q";
+	private static final String SUFFIX = "integration.dead-letter-suffix=.dlq";
+
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()
 		.withUserConfiguration(Config.class);
 
@@ -30,41 +33,67 @@ class SourcePropertiesTest {
 	}
 
 	@Test
-	void bindsTheSourcesInApplicationYml() {
+	void bindsTheQueueAndTheSourcesInApplicationYml() {
 		// The junit profile replaces the default profile, so a local application-default.yml is not read
 		runner.withPropertyValues("spring.profiles.active=junit")
 			.withInitializer(new ConfigDataApplicationContextInitializer())
-			.run(context -> assertThat(context.getBean(SourceProperties.class).sources()).containsExactlyInAnyOrderEntriesOf(Map.of(
-				"SUPPORT_MANAGEMENT", "api-fabriken.party-overview.support-management",
-				"PARTY_ASSETS", "api-fabriken.party-overview.party-assets",
-				"CONTRACT", "api-fabriken.party-overview.contract",
-				"CASE_DATA", "api-fabriken.party-overview.case-data",
-				"BYGGR", "api-fabriken.party-overview.byggr")));
+			.run(context -> {
+				final var properties = context.getBean(SourceProperties.class);
+				assertThat(properties.queue()).isEqualTo("api-fabriken.party-overview.crm-object");
+				assertThat(properties.sources()).containsExactly("SUPPORT_MANAGEMENT", "PARTY_ASSETS", "CONTRACT", "CASE_DATA", "BYGGR");
+				assertThat(properties.deadLetterSuffix()).isEqualTo(".dlq");
+			});
+	}
+
+	@Test
+	void failsWithoutQueue() {
+		runner.withPropertyValues("integration.sources[0]=CONTRACT", SUFFIX)
+			.run(context -> assertThatTheValidationError(context)
+				.extracting(FieldError::getField, FieldError::getCode)
+				.containsExactly("queue", "NotBlank"));
+	}
+
+	@Test
+	void failsForABlankQueue() {
+		final var queue = "  ";
+		// TestPropertyValues trims values, so the queue comes from a property source of its own
+		runner.withPropertyValues("integration.sources[0]=CONTRACT", SUFFIX)
+			.withInitializer(context -> context.getEnvironment().getPropertySources()
+				.addFirst(new MapPropertySource("queue", Map.of("integration.queue", queue))))
+			.run(context -> assertThatTheValidationError(context)
+				.extracting(FieldError::getField, FieldError::getCode, FieldError::getRejectedValue)
+				.containsExactly("queue", "NotBlank", queue));
 	}
 
 	@Test
 	void failsWithoutSources() {
-		runner.run(context -> assertThatTheValidationError(context)
-			.extracting(FieldError::getField, FieldError::getCode)
-			.containsExactly("sources", "NotEmpty"));
+		runner.withPropertyValues(QUEUE, SUFFIX)
+			.run(context -> assertThatTheValidationError(context)
+				.extracting(FieldError::getField, FieldError::getCode)
+				.containsExactly("sources", "NotEmpty"));
 	}
 
 	@Test
-	void failsForASourceWithoutQueue() {
-		final var queue = "  ";
-		// TestPropertyValues trims values, so the queue comes from a property source of its own
-		runner.withInitializer(context -> context.getEnvironment().getPropertySources()
-			.addFirst(new MapPropertySource("queue", Map.of("integration.sources.CONTRACT", queue))))
+	void failsWithoutDeadLetterSuffix() {
+		runner.withPropertyValues(QUEUE, "integration.sources[0]=CONTRACT")
 			.run(context -> assertThatTheValidationError(context)
-				.extracting(FieldError::getField, FieldError::getCode, FieldError::getRejectedValue)
-				.containsExactly("sources[CONTRACT]", "NotBlank", queue));
+				.extracting(FieldError::getField, FieldError::getCode)
+				.containsExactly("deadLetterSuffix", "NotBlank"));
+	}
+
+	@Test
+	void failsForTheSameSourceTwice() {
+		runner.withPropertyValues(QUEUE, SUFFIX, "integration.sources[0]=CONTRACT", "integration.sources[1]=CASE_DATA", "integration.sources[2]=CONTRACT")
+			.run(context -> assertThatTheValidationError(context)
+				.extracting(FieldError::getField, FieldError::getDefaultMessage)
+				.containsExactly("withoutDuplicates", "The same source cannot be listed twice"));
 	}
 
 	@Test
 	void bindsANameOf64Characters() {
 		final var source = "A".repeat(64);
-		runner.withPropertyValues("integration.sources." + source + "=q1")
-			.run(context -> assertThat(context.getBean(SourceProperties.class).sources()).containsOnlyKeys(source));
+		runner.withPropertyValues(QUEUE, SUFFIX, "integration.sources[0]=" + source)
+			.run(context -> assertThat(context.getBean(SourceProperties.class).sources()).containsExactly(source));
 	}
 
 	@ParameterizedTest
@@ -72,7 +101,7 @@ class SourcePropertiesTest {
 		"LEGAL_ENTITY", "REST"
 	})
 	void failsForAReservedName(final String source) {
-		runner.withPropertyValues("integration.sources.CONTRACT=q1", "integration.sources." + source + "=q2")
+		runner.withPropertyValues(QUEUE, SUFFIX, "integration.sources[0]=CONTRACT", "integration.sources[1]=" + source)
 			.run(context -> assertThatTheValidationError(context)
 				.extracting(FieldError::getField, FieldError::getDefaultMessage)
 				.containsExactly("withoutReservedNames", "LEGAL_ENTITY and REST are reserved for the contact rows and cannot name a source"));
@@ -83,38 +112,31 @@ class SourcePropertiesTest {
 		"rest", "Legal_Entity", "1A", "_A"
 	})
 	void failsForANameThatIsNotUpperCase(final String source) {
-		runner.withPropertyValues("integration.sources." + source + "=q1")
+		runner.withPropertyValues(QUEUE, SUFFIX, "integration.sources[0]=" + source)
 			.run(context -> assertThatTheValidationError(context)
 				.extracting(FieldError::getField, FieldError::getCode)
-				.containsExactly("sources[" + source + "]", "Pattern"));
+				.containsExactly("sources[0]", "Pattern"));
 	}
 
 	@Test
 	void failsForANameOver64Characters() {
 		final var source = "A".repeat(65);
-		runner.withPropertyValues("integration.sources." + source + "=q1")
+		runner.withPropertyValues(QUEUE, SUFFIX, "integration.sources[0]=" + source)
 			.run(context -> assertThatTheValidationError(context)
 				.extracting(FieldError::getField, FieldError::getCode)
-				.containsExactly("sources[" + source + "]", "Pattern"));
+				.containsExactly("sources[0]", "Pattern"));
 	}
 
 	@Test
-	void failsForASourceFromAnEnvironmentVariable() {
-		// Spring Boot lower-cases map keys bound from environment variables
-		runner.withInitializer(context -> context.getEnvironment().getPropertySources()
-			.replace(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, new SystemEnvironmentPropertySource(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
-				Map.of("INTEGRATION_SOURCES_BYGGR", "q1"))))
-			.run(context -> assertThatTheValidationError(context)
-				.extracting(FieldError::getField, FieldError::getCode)
-				.containsExactly("sources[byggr]", "Pattern"));
-	}
-
-	@Test
-	void failsForTwoSourcesWithTheSameQueue() {
-		runner.withPropertyValues("integration.sources.CONTRACT=q1", "integration.sources.CASE_DATA=Q1")
-			.run(context -> assertThatTheValidationError(context)
-				.extracting(FieldError::getField, FieldError::getDefaultMessage)
-				.containsExactly("withoutSharedQueues", "Two sources cannot have the same queue, in any letter case"));
+	void acceptsASourceFromAnEnvironmentVariable() {
+		runner.withPropertyValues(SUFFIX)
+			.withInitializer(context -> context.getEnvironment().getPropertySources()
+				.replace(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, new SystemEnvironmentPropertySource(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+					Map.of("INTEGRATION_SOURCES_0", "BYGGR", "INTEGRATION_QUEUE", "q"))))
+			.run(context -> {
+				assertThat(context).hasNotFailed();
+				assertThat(context.getBean(SourceProperties.class).sources()).containsExactly("BYGGR");
+			});
 	}
 
 	private static ObjectAssert<FieldError> assertThatTheValidationError(final AssertableApplicationContext context) {

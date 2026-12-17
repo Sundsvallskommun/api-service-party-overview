@@ -1,0 +1,32 @@
+{
+	"request": {
+		"method": "POST",
+		"urlPath": "/citizen/2281/guid/batch",
+		"queryParameters": {
+			"ShowClassified": {
+				"equalTo": "true"
+			}
+		},
+		"bodyPatterns": [
+			{
+				"equalToJson": [
+					"191212121212"
+				]
+			}
+		]
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "application/json"
+		},
+		"status": 200,
+		"jsonBody": [
+			{
+				"personNumber": "191212121212",
+				"personId": "d1000000-0000-4000-8000-000000000003",
+				"success": true
+			}
+		]
+	},
+	"name": "citizen"
+}

@@ -2003,7 +2003,8 @@ meddelandet utan att tillämpa det, kontrollera de andra headrarna eller läsa k
 WARN första gången efter start, tvättat med dept44:s `LogUtils.sanitizeForLogging` och kortat till 64 tecken, den
 längsta tillåtna längden för ett källnamn ([§12]). Lyssnaren minns högst 100 okända namn sedan start. När gränsen är
 nådd loggar den det en gång på WARN och loggar sedan inga fler okända källor förrän podden startas om. Ett meddelande
-som saknar `cloudEvents:source` dead-letteras, som när en annan obligatorisk header saknas.
+som saknar `cloudEvents:source`, eller har ett tomt värde, dead-letteras, som när en annan obligatorisk header saknas.
+En publicerare vars källnamn blev tomt syns då i dead letter-kön i stället för att tappa sina meddelanden.
 
 **Valdes bort:**
 
@@ -2015,15 +2016,17 @@ som saknar `cloudEvents:source` dead-letteras, som när en annan obligatorisk he
 
 **Skäl:** party-overviews kö binder `#` och får alla källors meddelanden ([beslut 112]). En publicerare som bara en
 annan konsument vill ha skulle annars fylla party-overviews dead letter-kö. När den är full stannar kön, och
-publiceringarna på exchangen nackas ([§13.3]). Dess meddelanden kan följa en senare version av kontraktet, t.ex. med
-ett nytt enum-värde, så kroppen läses inte förrän källan är känd. Brokern kan inte sortera på källa, eftersom källan
-bara står i en header. En regel skulle binda alla konsumenter till party-overviews källor, och en lista måste ändras i
+publiceringarna på exchangen nackas ([§13.3]). Dess meddelanden kan följa en senare version av kontraktet, t.ex. med ett
+nytt enum-värde, så kroppen läses inte förrän källan är känd. Brokern kan inte sortera på källa, eftersom källan bara
+står i en header. En regel skulle binda alla konsumenter till party-overviews källor, och en lista måste ändras i
 party-overview för varje ny publicerare. En WARN per meddelande skulle fylla loggen med andra konsumenters trafik.
-Headern kontrolleras inte, och CloudEvents tillåter en källa per objekt, t.ex. `/errands/123`. Utan tak skulle varje
-sådant meddelande ge en WARN, och mängden skulle växa så länge podden körs. Ett värde som loggas som det är kan med en
-radbrytning se ut som en egen loggrad. Priset är att en källa med ett felstavat namn, eller som publicerar innan dess
-rad är driftsatt, tappar sina meddelanden, och att det bara syns som en WARN ([§13.3]). Den syns inte alls om 100 andra
-okända namn redan har loggats sedan start.
+dept44-starterns loggrad på INFO skrivs ändå för varje meddelande, också för ett som hoppas över, med producentens
+`X-Sent-By` i MDC-fältet `sent_by`, som PII-maskningen inte rör ([§13.3]). Headern kontrolleras inte, och CloudEvents
+tillåter en källa per objekt, t.ex. `/errands/123`. Utan tak skulle varje sådant meddelande ge en WARN, och mängden
+skulle växa så länge podden körs. Ett värde som loggas som det är kan med en radbrytning se ut som en egen loggrad.
+Priset är att en källa med ett felstavat namn, eller som publicerar innan dess rad är driftsatt, tappar sina
+meddelanden, och att det bara syns som en WARN ([§13.3]). Den syns inte alls om 100 andra okända namn redan har loggats
+sedan start.
 
 ## Beslut 117: En källa pausas med en brytare för relayn
 

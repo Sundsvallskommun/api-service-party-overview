@@ -1,0 +1,23 @@
+{
+	"operation": "UPDATE",
+	"objectType": "CUSTOMER",
+	"municipalityId": "2281",
+	"version": 1,
+	"sourceModified": "2026-12-16T10:00:00Z",
+	"parties": [
+		{
+			"partyId": "d1000000-0000-4000-8000-000000000007",
+			"partyType": "PRIVATE",
+			"roles": [],
+			"name": "Okänd Källa",
+			"addresses": [
+				{
+					"type": "POSTAL_ADDRESS",
+					"street": "Storgatan 1",
+					"postalCode": "85230",
+					"city": "Sundsvall"
+				}
+			]
+		}
+	]
+}

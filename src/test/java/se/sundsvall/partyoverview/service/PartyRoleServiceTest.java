@@ -1,7 +1,6 @@
 package se.sundsvall.partyoverview.service;
 
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +59,7 @@ class PartyRoleServiceTest {
 
 	@BeforeEach
 	void setup() {
-		service = new PartyRoleService(partyRoleRepositoryMock, new DeadlockRetry(transactionManagerMock), new SourceProperties(Map.of(SOURCE, "queue")));
+		service = new PartyRoleService(partyRoleRepositoryMock, new DeadlockRetry(transactionManagerMock), new SourceProperties("queue", List.of(SOURCE), ".dlq"));
 	}
 
 	@Test

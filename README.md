@@ -208,6 +208,8 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker                                               |
 | `integration.queue`                                                      | The sources' queue, `api-fabriken.party-overview.crm-object`                                                                          |
 | `integration.sources`                                                    | The names of the sources, as in `cloudEvents:source`. See below                                                                       |
+| `integration.dead-letter-suffix`                                         | `.dlq`. A queue's dead letter queue is the queue's name and the suffix                                                                |
+| `spring.rabbitmq.listener.type`                                          | `direct`, so that a missing queue or AMQP user is retried without a restart                                                           |
 | `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                                                                |
 | `spring.datasource.*`                                                    | The database                                                                                                                          |
 | `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                                                                       |
@@ -435,6 +437,11 @@ a message, so read the roles right before you replace them.
 An object with the role is updated at its next change in the source, or when the source publishes all its objects again.
 The activities in the messages that came before the role was classified are not recovered.
 
+At the first deployment in each environment, the roles of `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`, `CASE_DATA`
+and `BYGGR` are set before the listeners are switched on. `dept44.rabbitmq.enabled` is on in `application.yml`, so
+deploy the first time with it set to `false` in the deployment configuration, set the roles, and then remove the
+setting. A message that is applied without roles gives no customer, and each of its roles is saved as `UNCLASSIFIED`.
+
 The roles of a new source are set after its row in `integration.sources` is deployed, since `PUT` gives 400 for it until
 then, but before the source starts to publish.
 
@@ -524,6 +531,36 @@ bound to it with `#`. The queue is a quorum queue with `x-single-active-consumer
 policy. The topology is declared in the rabbitmq-topology repository, and the AMQP user's password is in the secret
 `api-fabriken-party-overview-user-credentials`. The queue, the policy and the reasons are in [section 3.2][topologi].
 
+### Dead letters
+
+A message that breaks the contract, or that keeps failing, ends up in the dead letter queue
+`api-fabriken.party-overview.crm-object.dlq`. `deadLetter` in `/actuator/health` is then `DOWN`, with the dead letter
+queue's name and its number of messages, and Spring Boot Admin alerts in Slack. It is also `DOWN` when the queue or the
+dead letter queue is missing, with the queue's name and `missing`, with the reply code when the broker refuses the
+check for another reason, such as a missing read permission, and with the error when it cannot connect, for example
+when the AMQP user is missing. It is not part of `liveness` or `readiness`, so the service keeps taking
+traffic. The rules are in [section 12.1][dead-letters].
+
+1. Read the dead letters and fix the cause. Find the reason in the log lines with the message's request id, which is
+   not masked: the starter's line gives the queue and what became of the message, and a WARN gives the reason. The
+   message's id is masked in the log. When the service rejected the message itself, for a header or the body, the
+   reason is in that WARN's stack trace, and the container also logs an ERROR with the same stack trace but without
+   the request id. No line has the body.
+2. Check each `CUSTOMER UPDATE` that has been in the dead letter queue for more than 30 days. A deleted customer's
+   tombstone is kept for 30 days, so after that an older `CUSTOMER UPDATE` creates the customer again. If the
+   customer's technical log has a later `CUSTOMER_DELETED`, delete the message.
+3. Move the messages back to the queue, with "Move messages" in RabbitMQ Management or a shovel. The dead letter queue
+   holds every source's messages, and all of them are moved. A message that is still wrong is dead-lettered again, and
+   the version check keeps an old message from overwriting a newer one.
+
+The dead letters hold personal data: legalIds, names, addresses and contact channels. Read them in RabbitMQ only, and
+never copy a message into a ticket, a chat or an e-mail.
+
+To delete one source's messages, read them out with a script that filters on `cloudEvents:source`. The script acks the
+messages it deletes, and never rejects the ones it keeps with `basic.reject`: the dead letter queue has only
+rabbitmq-topology's base policy, and so the quorum queue's default `delivery-limit: 20`. A message that has been
+rejected 20 times is deleted.
+
 ## OpenSearch
 
 Each environment has an OpenSearch 3.6 container of its own until a real cluster exists ([decision 38][beslut-38]). It
@@ -573,6 +610,7 @@ Copyright (c) 2026 Sundsvalls kommun
 [topologi]: docs/arkitektur/03-meddelanden.md#32-topologi
 [kundradering]: docs/arkitektur/03-meddelanden.md#36-kundradering
 [teknisk-logg]: docs/arkitektur/08-teknisk-logg.md#82-radering-av-den-tekniska-loggen
+[dead-letters]: docs/arkitektur/12-drift.md#121-larm-för-dead-letter-köer
 [partsroller]: docs/arkitektur/05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [skydd]: docs/arkitektur/05-synlighet-och-kunddata.md#54-skyddad-identitet
 [rest-api]: docs/arkitektur/06-rest-api.md

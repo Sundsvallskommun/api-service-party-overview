@@ -39,6 +39,7 @@ import se.sundsvall.partyoverview.service.model.PartyChange;
 
 import static java.time.ZoneId.systemDefault;
 import static java.util.Objects.requireNonNullElse;
+import static se.sundsvall.dept44.util.LogUtils.sanitizeForLogging;
 import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
 import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRISE;
 import static se.sundsvall.partyoverview.integration.db.model.PartyType.PRIVATE;
@@ -98,7 +99,7 @@ public class MessageService {
 	/**
 	 * Applies a message about an errand, an asset, a contract or a customer. Must not be called in a transaction.
 	 *
-	 * @param  source                   the source, from the queue the message came on
+	 * @param  source                   the source, from the message's {@code cloudEvents:source}
 	 * @param  messageId                the message's {@code message-id}
 	 * @param  message                  the message, which is validated
 	 * @throws IllegalArgumentException if the message is about a contact setting
@@ -194,8 +195,8 @@ public class MessageService {
 				final var partyIds = party.partyType() == PRIVATE ? personPartyIds : enterprisePartyIds;
 				Optional.ofNullable(partyIds.get(party.legalId())).ifPresentOrElse(
 					partyId -> mapped.add(party.withPartyId(partyId)),
-					() -> LOG.warn("A party of the object {} from {} is skipped, since its legalId is not known or has the wrong format", change.objectId(),
-						change.source()));
+					() -> LOG.warn("A party of the object {} from {} is skipped, since its legalId is not known or has the wrong format",
+						sanitizeForLogging(change.objectId()), change.source()));
 			}
 		}
 		return mapped;
@@ -205,7 +206,7 @@ public class MessageService {
 		if (missingRoles.isEmpty()) {
 			return;
 		}
-		missingRoles.forEach(role -> LOG.warn("{} has no classification of the role '{}' in party_role", change.source(), role));
+		missingRoles.forEach(role -> LOG.warn("{} has no classification of the role '{}' in party_role", change.source(), sanitizeForLogging(role)));
 		final var namespaceKey = requireNonNullElse(change.namespace(), "");
 		deadlockRetry.execute(() -> {
 			missingRoles.stream()

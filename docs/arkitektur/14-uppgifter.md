@@ -1018,7 +1018,7 @@ att ta reda på står i [§13.1].
   källornas namn. `PartyRoleService` slår upp källan i listan. C1:s regler om källornas köer och om miljövariabler tas
   bort, med sina tester i `SourcePropertiesTest`.
 - En strikt `JsonMapper` som lyssnaren läser kroppen med efter headrarna, utan typomvandling och med egna
-  deserialiserare för `OffsetDateTime` och `UUID` ([§9]).
+  deserialiserare för `OffsetDateTime`, `LocalDate` och `UUID` ([§9]).
 - `DeadLetterHealthIndicator` enligt [§12.1].
 - `spring.rabbitmq.listener` (`type: direct`, `direct.missing-queues-fatal: false` och `direct.consumers-per-queue: 1`)
   och `integration.dead-letter-suffix` i `application.yml`, enligt [§12].
@@ -1031,7 +1031,7 @@ att ta reda på står i [§13.1].
   bygger) går hela vägen från kön, och resultatet syns i läs-API:t från C7 ([§10]).
 - Ett ogiltigt meddelande hamnar i sin dead letter-kö, och likaså ett meddelande utan `message-id` ([§3.1]).
 - Ett meddelande som saknar `cloudEvents:specversion`, `cloudEvents:id`, `cloudEvents:source` eller `cloudEvents:type`
-  hamnar i sin dead letter-kö ([§3.1]).
+  hamnar i sin dead letter-kö, och likaså ett med ett tomt `cloudEvents:source` ([§3.1]).
 - Headrarna kontrolleras mot [§3.1], och ett meddelande som bryter mot dem dead-letteras: `message-id` är ett UUID,
   `cloudEvents:id` är samma värde, `cloudEvents:specversion` är `1.0` och `cloudEvents:type` är `objectType` och
   `operation` från kroppen, med gemener och punkt emellan. Varje regel har ett eget testfall.
@@ -1044,21 +1044,23 @@ att ta reda på står i [§13.1].
   testfall ([beslut 116]).
 - Ett meddelande som flyttas tillbaka från dead letter-kön till kön, med könamnet som routing key, tillämpas
   ([beslut 80]).
-- Kroppen läses utan att Jackson omvandlar typer, och ett värde av fel typ dead-letteras ([§3.7]): `version` som
-  sträng eller med decimaler, ett tal i ett datum- eller tidpunktsfält, en sträng med bara siffror i ett
-  tidpunktsfält, ett tal där kontraktet har en sträng och ett partyId som inte är ett UUID med 36 tecken och
-  bindestreck, t.ex. `1-2-3-4-5` eller en tom sträng. Jacksons standardläsning tar emot ett UUID i base64 med 24
-  tecken och i URL-säker base64 med 22 tecken, så de två fallen ingår. Varje fall har ett eget testfall.
+- Kroppen läses utan att Jackson omvandlar typer, och ett värde av fel typ dead-letteras ([§3.7]): `version` som sträng
+  eller med decimaler, ett tal i ett datum- eller tidpunktsfält, en sträng med bara siffror i ett tidpunktsfält, ett
+  datum som array eller med klockslag, ett tal där kontraktet har en sträng och ett partyId som inte är ett UUID med 36
+  tecken och bindestreck, t.ex. `1-2-3-4-5` eller en tom sträng. Jacksons standardläsning tar emot ett UUID i base64 med
+  24 tecken och i URL-säker base64 med 22 tecken, så de två fallen ingår. Varje fall har ett eget testfall. Skälet anger
+  fältets sökväg och vilken typ det ska ha, men inte värdet ([§9]).
 - Ett okänt fält i kroppen ignoreras, och meddelandet tillämpas ([§3.1]).
 - Varje meddelande får starterns loggrad och request-id, även med containrar som registreras via
   `RabbitListenerConfigurer`.
 - Det finns ingen `@ConditionalOnProperty` på lyssnaren och ingen `@EnableRabbit`.
-- `DeadLetterHealthIndicator` finns i `/actuator/health` när RabbitMQ är påslaget. Den är `DOWN` med kö och antal i
-  detaljerna när en dead letter-kö har meddelanden eller saknas, eller när en huvudkö saknas, och `UP` annars. Den
-  ingår inte i `liveness` eller `readiness`.
+- `DeadLetterHealthIndicator` finns i `/actuator/health` när RabbitMQ är påslaget. Den är `DOWN` med köns namn och antal
+  i detaljerna när en dead letter-kö har meddelanden, med köns namn och `missing` när en kö saknas, med felkoden när
+  brokern vägrar kontrollen av en kö av ett annat skäl, och `UP` annars. Den ingår inte i `liveness` eller `readiness`.
 - Saknas en kö när tjänsten startar, startar den ändå. REST-API:t svarar, liveness blir aldrig `BROKEN`, och
   `DeadLetterHealthIndicator` är `DOWN` med köns namn. När kön skapas börjar lyssnaren konsumera utan omstart. Samma
-  sak gäller när AMQP-användaren saknas ([§12]).
+  sak gäller när AMQP-användaren saknas, men då är `DeadLetterHealthIndicator` `DOWN` med brokerns fel, eftersom den
+  inte kan ansluta ([§12]).
 - Med `dept44.rabbitmq.enabled=false` finns ingen `DeadLetterHealthIndicator`, och tjänsten startar.
 - Tjänsten startar inte om `integration.queue` saknas, om `integration.sources` är tom eller om samma källa står två
   gånger. Den startar inte heller om en källas namn har annat än versaler A till Z, siffror och understreck, inte börjar
