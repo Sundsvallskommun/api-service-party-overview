@@ -2,7 +2,7 @@ asyncapi: 3.0.0
 info:
   title: api-partyoverview
   version: "2.0"
-  description: "The messages party-overview receives from its sources. party-overview owns this contract, and each source maps its own model to it. A source publishes on a topic exchange of its own, named after the service in kebab case, e.g. api-fabriken.support-management. The routing key is <objectType>.<operation> in lower case, e.g. errand.update. The AMQP property message-id is required and is a UUID, and content-type is application/json. The envelope follows CloudEvents 1.0 in the binary mode of the AMQP binding. A message that breaks the contract is dead-lettered."
+  description: "The messages party-overview receives from its sources. party-overview owns this contract, and each source maps its own model to it. Every source publishes on the shared topic exchange api-fabriken.crm-object, which no service owns, and sends its own name in cloudEvents:source. The routing key is <objectType>.<operation> in lower case, e.g. errand.update. The AMQP property message-id is required and is a UUID, and content-type is application/json. The envelope follows CloudEvents 1.0 in the binary mode of the AMQP binding. A message that breaks the contract is dead-lettered."
 defaultContentType: application/json
 channels:
   errandUpdate:
@@ -14,6 +14,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
   errandDelete:
@@ -25,6 +26,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
   assetUpdate:
@@ -36,6 +38,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
   assetDelete:
@@ -47,6 +50,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
   contractUpdate:
@@ -58,6 +62,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
   contractDelete:
@@ -69,6 +74,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
   customerUpdate:
@@ -80,6 +86,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
   customerDelete:
@@ -91,6 +98,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
   contactSettingUpdate:
@@ -102,6 +110,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
   contactSettingDelete:
@@ -113,6 +122,7 @@ channels:
       amqp:
         is: routingKey
         exchange:
+          name: api-fabriken.crm-object
           type: topic
         bindingVersion: 0.3.0
 operations:
@@ -194,7 +204,7 @@ components:
             description: "The id of the message, the same as the AMQP property message-id"
           cloudEvents:source:
             type: string
-            description: "The source, e.g. SUPPORT_MANAGEMENT, PARTY_ASSETS, CONTRACT, CASE_DATA or CONTACT_SETTINGS. It must be the source of the exchange the message is published on"
+            description: "The source, e.g. SUPPORT_MANAGEMENT, PARTY_ASSETS, CONTRACT, CASE_DATA or CONTACT_SETTINGS. party-overview skips a message from a source it is not configured with"
           cloudEvents:type:
             type: string
             description: "The routing key, e.g. errand.update"

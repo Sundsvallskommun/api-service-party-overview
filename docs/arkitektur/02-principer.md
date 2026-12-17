@@ -33,9 +33,9 @@ Del av [arkitekturen för party-overview](README.md).
    historik.
 6. **Skyddad identitet syns alltid.** Uppgifterna om en kund eller kontaktperson med skyddade personuppgifter sparas,
    och skyddsnivån visas i varje svar och varje sökträff, så att konsumenten kan pröva ett utlämnande ([§5.4]).
-7. **Ingen över-engineering.** Det finns en lyssnarklass för källornas köer (med en container per kö) och en för
-   ändringskön, en tabell för alla engagemangstyper och inga generiska ramverk. Kod, kommentarer och javadoc beskriver
-   vad koden gör, inte hur den kom till.
+7. **Ingen över-engineering.** Det finns en lyssnarklass för källornas kö och en för ändringskön, en tabell för alla
+   engagemangstyper och inga generiska ramverk. Kod, kommentarer och javadoc beskriver vad koden gör, inte hur den kom
+   till.
 
 [§3.6]: 03-meddelanden.md#36-kundradering
 [§4.3]: 04-datamodell.md#43-tabellerna
