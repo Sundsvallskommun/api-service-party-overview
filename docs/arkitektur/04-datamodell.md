@@ -612,14 +612,14 @@ Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Rela
 
 **`search_reindex_job`**: reindexeringsjobben ([§6.2]).
 
-|        Kolumn         |     Typ      |  Null  |                      Anmärkning                      |
-|-----------------------|--------------|--------|------------------------------------------------------|
-| `id`                  | varchar(36)  | nej    | PK                                                   |
-| `status`              | varchar(16)  | nej    | `RUNNING`, `COMPLETED`, `FAILED` eller `INTERRUPTED` |
-| `heartbeat`           | datetime(6)  | nej    | Skrivs en gång i minuten medan jobbet pågår          |
-| `finished`            | datetime(6)  | ja     | När jobbet avslutades                                |
-| `created_by`          | varchar(255) | nej    | Anroparen från `X-Sent-By`                           |
-| `created`, `modified` | datetime(6)  | nej/ja | `created` är när jobbet tog låset                    |
+|        Kolumn         |     Typ      |  Null  |                                 Anmärkning                                 |
+|-----------------------|--------------|--------|----------------------------------------------------------------------------|
+| `id`                  | varchar(36)  | nej    | PK                                                                         |
+| `status`              | varchar(16)  | nej    | `RUNNING`, `COMPLETED`, `FAILED` eller `INTERRUPTED`                       |
+| `heartbeat`           | datetime(6)  | nej    | Skrivs fem gånger per `search.reindex.lock-at-most-for` medan jobbet pågår |
+| `finished`            | datetime(6)  | ja     | När jobbet avslutades                                                      |
+| `created_by`          | varchar(255) | nej    | Anroparen från `X-Sent-By`                                                 |
+| `created`, `modified` | datetime(6)  | nej/ja | `created` är när jobbet tog låset                                          |
 
 Index: `idx_search_reindex_job_created (created)`, för listan med det senaste jobbet först och för raderingen av äldre
 jobb.
@@ -628,7 +628,8 @@ jobb.
 
 ## 4.4 Flyway
 
-- Allt står i `V1_0__create_tables.sql`, också alla index. Kommande ändringar blir `V1_<n>__<beskrivning>.sql`.
+- Grundschemat står i `V1_0__create_tables.sql`, också alla dess index. Därefter kommer ändringarna som
+  `V1_<n>__<beskrivning>.sql`: `V1_1__create_search_reindex_job.sql` skapar `search_reindex_job` ([§6.2]).
 - Skripten går att köra flera gånger. Tabeller skapas med `create table if not exists`, med index, unika nycklar och FK
   i tabellens `create table`. Senare skript använder `if not exists` och `if exists` på varje sats, till exempel
   `alter table … add column if not exists` och `create index if not exists`.

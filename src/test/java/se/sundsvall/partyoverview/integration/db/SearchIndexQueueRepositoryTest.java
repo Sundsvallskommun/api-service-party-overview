@@ -7,12 +7,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.QueuedCustomer;
 import se.sundsvall.partyoverview.integration.db.model.SearchIndexQueueEntity;
 
 import static java.time.OffsetDateTime.now;
@@ -21,6 +23,7 @@ import static java.time.temporal.ChronoUnit.SECONDS;
 import static java.util.UUID.randomUUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.hibernate.exception.ConstraintViolationException.ConstraintKind.UNIQUE;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
@@ -164,5 +167,102 @@ class SearchIndexQueueRepositoryTest {
 
 		assertThatThrownBy(() -> searchIndexQueueRepository.mark(customerId, false)).isInstanceOf(IllegalTransactionStateException.class);
 		assertThat(searchIndexQueueRepository.findById(customerId)).isEmpty();
+	}
+
+	@Test
+	void theRelayReadsTheOldestRowsWithFewerAttemptsPerPriority() {
+		searchIndexQueueRepository.deleteAll();
+		insert("b", 0, 0, false, "2026-01-02 00:00:00");
+		insert("a", 0, 0, false, "2026-01-03 00:00:00");
+		insert("c", 4, 4, false, "2026-01-01 00:00:00");
+		insert("d", 0, 5, false, "2026-01-01 00:00:00");
+		insert("e", 2, 0, true, "2026-01-04 00:00:00");
+
+		assertThat(searchIndexQueueRepository.findByPrioritizedAndAttemptsLessThanOrderByCreated(false, 5, Limit.of(10)))
+			.extracting(QueuedCustomer::getCustomerId, QueuedCustomer::getVersion)
+			.containsExactly(tuple("c", 4L), tuple("b", 0L), tuple("a", 0L));
+		assertThat(searchIndexQueueRepository.findByPrioritizedAndAttemptsLessThanOrderByCreated(false, 5, Limit.of(2)))
+			.extracting(QueuedCustomer::getCustomerId)
+			.containsExactly("c", "b");
+		assertThat(searchIndexQueueRepository.findByPrioritizedAndAttemptsLessThanOrderByCreated(true, 5, Limit.of(10)))
+			.extracting(QueuedCustomer::getCustomerId, QueuedCustomer::getVersion)
+			.containsExactly(tuple("e", 2L));
+	}
+
+	@Test
+	void aRowIsDeletedOnlyWithTheVersionThatWasRead() {
+		insert("a", 3, 0, false, "2026-01-01 00:00:00");
+
+		assertThat(searchIndexQueueRepository.deleteByCustomerIdAndVersion("a", 2)).isZero();
+		assertThat(searchIndexQueueRepository.deleteByCustomerIdAndVersion("a", 3)).isOne();
+		assertThat(searchIndexQueueRepository.existsById("a")).isFalse();
+	}
+
+	@Test
+	void anAttemptIsCountedOnlyWithTheVersionThatWasRead() {
+		insert("a", 3, 1, false, "2026-01-01 00:00:00");
+
+		assertThat(searchIndexQueueRepository.incrementAttempts("a", 2)).isZero();
+		assertThat(searchIndexQueueRepository.incrementAttempts("a", 3)).isOne();
+		entityManager.clear();
+
+		assertThat(searchIndexQueueRepository.findById("a").orElseThrow().getAttempts()).isEqualTo(2);
+	}
+
+	@Test
+	void failedRowsAreTheRowsWithFiveAttempts() {
+		searchIndexQueueRepository.deleteAll();
+		insert("a", 0, 4, false, "2026-01-01 00:00:00");
+		assertThat(searchIndexQueueRepository.existsByAttemptsGreaterThanEqual(SearchIndexQueueRepository.MAX_ATTEMPTS)).isFalse();
+
+		insert("b", 0, 5, false, "2026-01-01 00:00:00");
+		assertThat(searchIndexQueueRepository.existsByAttemptsGreaterThanEqual(SearchIndexQueueRepository.MAX_ATTEMPTS)).isTrue();
+	}
+
+	@Test
+	void theQueueIsDeletedInBatches() {
+		searchIndexQueueRepository.deleteAll();
+		insert("a", 0, 0, false, "2026-01-01 00:00:00");
+		insert("b", 0, 5, true, "2026-01-01 00:00:00");
+		insert("c", 0, 0, false, "2026-01-01 00:00:00");
+
+		assertThat(searchIndexQueueRepository.deleteSome(2)).isEqualTo(2);
+		assertThat(searchIndexQueueRepository.deleteSome(2)).isOne();
+		assertThat(searchIndexQueueRepository.count()).isZero();
+	}
+
+	@Test
+	void markFailedAddsACustomerWithFiveAttempts() {
+		final var customerId = randomUUID().toString();
+
+		searchIndexQueueRepository.markFailed(customerId);
+		entityManager.clear();
+
+		final var stored = searchIndexQueueRepository.findById(customerId).orElseThrow();
+		assertThat(stored.getAttempts()).isEqualTo(SearchIndexQueueRepository.MAX_ATTEMPTS);
+		assertThat(stored.getVersion()).isZero();
+		assertThat(stored.isPrioritized()).isFalse();
+	}
+
+	@Test
+	void markFailedLeavesALaterMarkForTheRelay() {
+		insert("a", 3, 0, true, "2026-01-01 00:00:00");
+		final var created = searchIndexQueueRepository.findById("a").orElseThrow().getCreated();
+		entityManager.clear();
+
+		searchIndexQueueRepository.markFailed("a");
+		entityManager.flush();
+		entityManager.clear();
+
+		final var stored = searchIndexQueueRepository.findById("a").orElseThrow();
+		assertThat(stored.getAttempts()).isZero();
+		assertThat(stored.getVersion()).isEqualTo(3);
+		assertThat(stored.isPrioritized()).isTrue();
+		assertThat(stored.getCreated()).isAtSameInstantAs(created);
+	}
+
+	private void insert(final String customerId, final long version, final int attempts, final boolean prioritized, final String created) {
+		jdbcTemplate.update("insert into search_index_queue (customer_id, version, attempts, prioritized, created) values (?, ?, ?, ?, ?)", customerId, version, attempts,
+			prioritized, created);
 	}
 }

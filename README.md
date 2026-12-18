@@ -236,6 +236,17 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `protection.profile-refresh-interval`                                    | `P30D`. A whole number of days, at least one                                                                                          |
 | `protection.unhealthy-after`                                             | `PT30H`. How long a person may go unchecked before `protectionRefresh` in `/actuator/health` is `DOWN`                                |
 | `scheduler.protection-refresh.*`                                         | The nightly check's `cron` (`0 0 1 * * *`, in the JVM's time zone), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT3H`) |
+| `spring.jpa.properties.hibernate.search.enabled`                         | `false`. `true` turns the customer search on, with `backend.uris`. See [OpenSearch](#opensearch)                                      |
+| `spring.jpa.properties.hibernate.search.backend.uris`                    | The environment's OpenSearch, e.g. `http://<opensearch-service>:9200`                                                                 |
+| `spring.jpa.properties.hibernate.search.backend.version`                 | `opensearch:3.6`, with `version_check.enabled: false`, so that the service starts without asking OpenSearch                           |
+| `spring.jpa.properties.hibernate.search.backend.connection_timeout`      | `2000` milliseconds                                                                                                                   |
+| `spring.jpa.properties.hibernate.search.backend.read_timeout`            | `10000` milliseconds                                                                                                                  |
+| `spring.jpa.properties.hibernate.search.indexing.listeners.enabled`      | `false`. Only the relay and the reindexing write to the index                                                                         |
+| `spring.jpa.properties.hibernate.search.schema_management.strategy`      | `none`. The service creates the index after the start, and a reindexing creates it anew                                               |
+| `search.relay.batch-size`                                                | `500`. Rows of the search index queue per batch                                                                                       |
+| `search.relay.maximum-run-time`                                          | `PT4M`. A run of the relay ends after this long. Must be shorter than `scheduler.search-index-relay.shedlock-lock-at-most-for`        |
+| `search.reindex.lock-at-most-for`                                        | `PT5M`, at least `PT30S`. How long the reindexing's lock outlives a pod that dies                                                     |
+| `scheduler.search-index-relay.*`                                         | The relay's `cron` (`*/10 * * * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT5M`)                              |
 
 `integration.sources` is the list of sources that party-overview applies. A source name has only upper case letters A to
 Z, digits and underscores, starts with a letter and has at most 64 characters. The service does not start if
@@ -361,6 +372,7 @@ commit;
 - The person's row in `registry_person` stays, and must not be deleted by the partyId here. The row is shared by the
   person's customers and contact rows in every municipality, and the nightly check deletes it when nothing points at it
   any longer ([section 5.4][skydd]).
+- The search index is not told of the deletion. Run a reindexing afterwards, as described in [Reindexing](#reindexing).
 
 ## The technical log
 
@@ -528,8 +540,8 @@ policy. The topology is declared in the rabbitmq-topology repository, and the AM
 
 Each environment has an OpenSearch 3.6 container of its own until a real cluster exists ([decision 38][beslut-38]). It
 is set up as SupportManagement's: `opensearch-chart` in the service's deployment chart, with the chart and its image
-from Quay. The service reaches it on port 9200 in its own namespace, but does not use it until the customer search is
-built ([section 6.2][sok]).
+from Quay. The service reaches it on port 9200 in its own namespace. The customer search and its index are described
+in [section 6.2][sok].
 
 - The security plugin is off, so there is no login. The container has no route, and the network policies let only pods
   in the service's namespace reach port 9200.
@@ -544,6 +556,81 @@ oc port-forward -n <namespace> svc/<opensearch-service> 9200:9200
 curl -s localhost:9200
 curl -s 'localhost:9200/_cluster/settings?include_defaults=true&filter_path=**.max_clause_count'
 ```
+
+### The search index
+
+- The search is off by default. With it off the service needs no OpenSearch, `POST /search/reindex-jobs` answers 503,
+  and the jobs can still be read.
+- Every change to a customer marks it in `search_index_queue`, in the same transaction. The relay writes the marked
+  customers to the index right after the commit, and every 10 seconds as a safety net. Hibernate Search's automatic
+  indexing is off.
+- When OpenSearch cannot be reached, or answers with a timeout, 5xx, 429 or a cluster block, the relay stops and leaves
+  the queue as it is. Its next run tries again.
+- `openSearch` in `/actuator/health` is `DOWN` when OpenSearch does not answer, the cluster is red, the index is
+  missing, or a customer could not be indexed in five attempts. The details give the type of an error, never
+  OpenSearch's message. It is not in the `readiness` group, so the service keeps taking traffic.
+
+To turn the search on in an environment:
+
+1. Set `spring.jpa.properties.hibernate.search.enabled` to `true` and `backend.uris` to the environment's OpenSearch,
+   and deploy.
+2. The service creates the index after the start, with up to six attempts ten seconds apart. Until the index exists,
+   `openSearch` is `DOWN` with the detail `index`, and the relay leaves the queue as it is.
+3. Start a reindexing, as described below, to fill the index from the database.
+
+### A document that OpenSearch rejects
+
+The relay writes a batch of customers with an explicit indexing plan and the `writeSync` strategy, and deletes their
+rows in the queue only when the write succeeded. A spike in `SearchIndexIT` verified that this works with OpenSearch
+3.6 and Hibernate Search 8.4.2: when OpenSearch rejects a document in the bulk request, for example with
+`400 document_parsing_exception` for a value that does not fit the mapping, `execute()` throws a `SearchException` with
+`HSEARCH400008`. The rejection is not swallowed.
+
+- The relay then writes the batch's customers one by one. A customer whose document is rejected on its own, or cannot
+  be built, gets `attempts + 1`. The others are written and leave the queue. The run then ends, and the next run goes
+  on with the queue.
+- After five attempts the relay skips the customer, and `openSearch` is `DOWN`. The log has a WARN per attempt, with
+  the error's type and code but not its message. The customers are found with:
+
+  ```sql
+  select customer_id, attempts, created from search_index_queue where attempts >= 5;
+  ```
+- When the cause is fixed, run a reindexing. A later change to the customer also marks it again, with `attempts = 0`.
+
+### Reindexing
+
+A reindexing drops the index and builds it anew from the database. Run it:
+
+- when the search is turned on for the first time
+- after a version of the service that changes the index's mapping
+- after a customer is deleted directly in the database
+- after OpenSearch has lost its index, for example when its pod has restarted
+- after a reindexing that ended with `FAILED` or `INTERRUPTED`
+- when customers could not be indexed in five attempts, and the cause is fixed
+
+```bash
+curl -si -X POST -H 'X-Sent-By: <ad-account>; type=adAccount' <service-url>/search/reindex-jobs
+curl -s <service-url>/search/reindex-jobs/<jobId>
+curl -s <service-url>/search/reindex-jobs
+```
+
+- `202` gives the job, with `RUNNING`, and its `Location`. The job runs in the pod that took the call, and the answer
+  comes right away. `X-Sent-By` is required and saved as `createdBy`.
+- `409` means that a job runs, or that the relay kept its lock for more than about five seconds. Try again later.
+- `503` means that the search is off.
+
+While the job runs, the relay pauses, since the job holds the relay's lock. The relay catches up with the changes made
+during the job when the job ends. The search finds only the customers indexed so far. The job empties the queue when
+it starts, also of customers that had failed five times, since it reads every customer from the database.
+
+|    Status     |                                                                                                                  Meaning                                                                                                                   |
+|---------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `RUNNING`     | The job runs. It writes a heartbeat five times per `search.reindex.lock-at-most-for`, once a minute by default.                                                                                                                            |
+| `COMPLETED`   | The index is built. A customer that could not be indexed is put back in the queue with `attempts = 5`, so `openSearch` is `DOWN` until the cause is fixed. The log has a WARN per such customer.                                           |
+| `FAILED`      | An error stopped the job, for example OpenSearch or the database stopped answering. The log has an ERROR with the error's type. The queue is emptied and the index may be half built, so run it again.                                     |
+| `INTERRUPTED` | The pod stopped while the job ran: its heartbeat is older than `search.reindex.lock-at-most-for`. The index may be half built, so run it again once the lock has expired, at most `search.reindex.lock-at-most-for` after the pod stopped. |
+
+The ten latest ended jobs are kept, and older ones are deleted when a job starts.
 
 ## API documentation
 

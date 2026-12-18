@@ -14,6 +14,7 @@ import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
@@ -21,6 +22,9 @@ class SearchIndexMarkerTest {
 
 	@Mock
 	private SearchIndexQueueRepository searchIndexQueueRepository;
+
+	@Mock
+	private SearchIndexRelayTrigger searchIndexRelayTrigger;
 
 	@InjectMocks
 	private SearchIndexMarker marker;
@@ -46,14 +50,18 @@ class SearchIndexMarkerTest {
 		verifyNoInteractions(searchIndexQueueRepository);
 
 		TransactionSynchronizationUtils.triggerBeforeCommit(false);
+		verifyNoInteractions(searchIndexRelayTrigger);
 		final var order = inOrder(searchIndexQueueRepository);
 		order.verify(searchIndexQueueRepository).mark("a", true);
 		order.verify(searchIndexQueueRepository).mark("b", true);
 		order.verify(searchIndexQueueRepository).mark("c", false);
 		order.verifyNoMoreInteractions();
 
+		TransactionSynchronizationUtils.triggerAfterCommit();
 		TransactionSynchronizationUtils.triggerAfterCompletion(TransactionSynchronization.STATUS_COMMITTED);
 		assertThat(TransactionSynchronizationManager.hasResource(marker)).isFalse();
+		// Once per transaction
+		verify(searchIndexRelayTrigger).runAfterCommit();
 	}
 
 	@Test
@@ -63,7 +71,7 @@ class SearchIndexMarkerTest {
 		marker.mark("a", true);
 		TransactionSynchronizationUtils.triggerAfterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
 
-		verifyNoInteractions(searchIndexQueueRepository);
+		verifyNoInteractions(searchIndexQueueRepository, searchIndexRelayTrigger);
 		assertThat(TransactionSynchronizationManager.hasResource(marker)).isFalse();
 	}
 

@@ -1,0 +1,130 @@
+package se.sundsvall.partyoverview.service.search;
+
+import jakarta.persistence.EntityManagerFactory;
+import java.net.ConnectException;
+import java.time.Duration;
+import org.hibernate.search.mapper.orm.Search;
+import org.hibernate.search.mapper.orm.mapping.SearchMapping;
+import org.hibernate.search.mapper.orm.schema.management.SearchSchemaManager;
+import org.hibernate.search.util.common.SearchException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class SearchSchemaInitializerTest {
+
+	@Mock
+	private EntityManagerFactory entityManagerFactory;
+
+	@Mock
+	private SearchAvailability availability;
+
+	private SearchSchemaManager schemaManager;
+
+	private MockedStatic<Search> search;
+
+	private SearchSchemaInitializer initializer;
+
+	@BeforeEach
+	void setup() {
+		final var mapping = mock(SearchMapping.class, RETURNS_DEEP_STUBS);
+		schemaManager = mock(SearchSchemaManager.class);
+		search = mockStatic(Search.class);
+		search.when(() -> Search.mapping(entityManagerFactory)).thenReturn(mapping);
+		when(mapping.scope(Object.class).schemaManager()).thenReturn(schemaManager);
+		initializer = new SearchSchemaInitializer(entityManagerFactory, availability, Duration.ZERO);
+	}
+
+	@AfterEach
+	void tearDown() {
+		search.close();
+	}
+
+	@Test
+	void createsTheIndex() {
+		assertThat(initializer.createOrUpdateSchema()).isTrue();
+
+		verify(schemaManager).createOrUpdate();
+	}
+
+	@Test
+	void triesAgainWhileOpenSearchIsNotThere() {
+		doThrow(new SearchException("HSEARCH400588: Call failed", new ConnectException("Connection refused")))
+			.doThrow(new SearchException("HSEARCH400590: timeout"))
+			.doNothing()
+			.when(schemaManager).createOrUpdate();
+
+		assertThat(initializer.createOrUpdateSchema()).isTrue();
+
+		verify(schemaManager, times(3)).createOrUpdate();
+	}
+
+	@Test
+	void givesUpAfterTheLastAttempt() {
+		doThrow(new SearchException("HSEARCH400588: Call failed", new ConnectException("Connection refused"))).when(schemaManager).createOrUpdate();
+
+		assertThat(initializer.createOrUpdateSchema()).isFalse();
+
+		verify(schemaManager, times(SearchSchemaInitializer.ATTEMPTS)).createOrUpdate();
+	}
+
+	@Test
+	void doesNotTryAgainWhenOpenSearchRefusesTheMapping() {
+		doThrow(new IllegalStateException("wrapped", new SearchException("""
+			HSEARCH400007: Elasticsearch request failed
+			Request: PUT /customer-000001/_mapping
+			Response: 400 'Bad Request' from 'localhost:9200' with body {"error":{"type":"illegal_argument_exception"}}""")))
+			.when(schemaManager).createOrUpdate();
+
+		assertThat(initializer.createOrUpdateSchema()).isFalse();
+
+		verify(schemaManager).createOrUpdate();
+	}
+
+	@Test
+	void stopsWhenInterruptedBetweenTheAttempts() {
+		final var pausing = new SearchSchemaInitializer(entityManagerFactory, availability, Duration.ofSeconds(10));
+		doThrow(new SearchException("HSEARCH400588: Call failed", new ConnectException("Connection refused"))).when(schemaManager).createOrUpdate();
+		Thread.currentThread().interrupt();
+
+		assertThat(pausing.createOrUpdateSchema()).isFalse();
+
+		assertThat(Thread.interrupted()).isTrue();
+		verify(schemaManager).createOrUpdate();
+	}
+
+	@Test
+	void doesNothingAtTheStartWhenTheSearchIsTurnedOff() {
+		initializer.onApplicationReady();
+
+		verify(availability).isEnabled();
+		search.verifyNoInteractions();
+	}
+
+	@Test
+	void createsTheIndexOnAThreadOfItsOwnAtTheStart() {
+		when(availability.isEnabled()).thenReturn(true);
+		doNothing().when(schemaManager).createOrUpdate();
+
+		assertThatNoException().isThrownBy(initializer::onApplicationReady);
+	}
+}

@@ -1,0 +1,146 @@
+package se.sundsvall.partyoverview.service.search;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Limit;
+import org.springframework.stereotype.Component;
+import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
+import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
+import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.QueuedCustomer;
+
+import static se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.MAX_ATTEMPTS;
+
+/**
+ * Writes the customers in {@code search_index_queue} to the search index, and removes their rows (§6.2).
+ * <p>
+ * The prioritized rows are taken before the others, and the oldest first in both. A row is deleted after its customer
+ * has been written, unless the customer has been marked again since the row was read. When OpenSearch or the database
+ * cannot be used, the run stops and the rows are left as they are. When a batch fails for another reason, its rows are
+ * written one by one, and a row that fails on its own gets one more attempt counted. A row with
+ * {@value SearchIndexQueueRepository#MAX_ATTEMPTS} attempts is left alone until the customer is marked again.
+ */
+@Component
+public class SearchIndexRelay {
+
+	/** The ShedLock lock that the relay's runs and the reindexing share, so that only one of them writes at a time. */
+	public static final String LOCK_NAME = "search-index-relay";
+
+	private static final Logger LOG = LoggerFactory.getLogger(SearchIndexRelay.class);
+
+	private final SearchIndexQueueRepository searchIndexQueueRepository;
+	private final SearchIndexWriter searchIndexWriter;
+	private final SearchAvailability searchAvailability;
+	private final DeadlockRetry deadlockRetry;
+	private final SearchProperties searchProperties;
+	private final Clock clock;
+
+	/**
+	 * @param  lockAtMostFor         how long the relay's lock lasts
+	 * @throws IllegalStateException if {@code search.relay.maximum-run-time} is not shorter than the lock, since the
+	 *                               difference is the time that the last batch has to be written while the lock is held
+	 */
+	public SearchIndexRelay(final SearchIndexQueueRepository searchIndexQueueRepository, final SearchIndexWriter searchIndexWriter, final SearchAvailability searchAvailability,
+		final DeadlockRetry deadlockRetry, final SearchProperties searchProperties, final Clock clock,
+		@Value("${scheduler.search-index-relay.shedlock-lock-at-most-for}") final Duration lockAtMostFor) {
+		if (searchProperties.relay().maximumRunTime().compareTo(lockAtMostFor) >= 0) {
+			throw new IllegalStateException("search.relay.maximum-run-time must be shorter than scheduler.search-index-relay.shedlock-lock-at-most-for");
+		}
+		this.searchIndexQueueRepository = searchIndexQueueRepository;
+		this.searchIndexWriter = searchIndexWriter;
+		this.searchAvailability = searchAvailability;
+		this.deadlockRetry = deadlockRetry;
+		this.searchProperties = searchProperties;
+		this.clock = clock;
+	}
+
+	/**
+	 * Writes batches of the queue until it is empty, a batch has a row that failed, OpenSearch or the database cannot be
+	 * used, the run has gone on for {@code search.relay.maximum-run-time}, or the thread is interrupted, which is checked
+	 * between the writes. Does nothing when the search is turned off. The caller must hold the lock {@value #LOCK_NAME}.
+	 */
+	public void run() {
+		if (!searchAvailability.isEnabled()) {
+			return;
+		}
+		final var deadline = clock.instant().plus(searchProperties.relay().maximumRunTime());
+		final var batchSize = searchProperties.relay().batchSize();
+		while (canGoOn(deadline)) {
+			final var batch = nextBatch(batchSize);
+			if (batch.isEmpty() || !relay(batch, deadline) || batch.size() < batchSize) {
+				return;
+			}
+		}
+		if (Thread.currentThread().isInterrupted()) {
+			LOG.info("The relay stopped when interrupted, with rows left in the queue");
+		} else {
+			LOG.info("The relay stopped after {} with rows left in the queue", searchProperties.relay().maximumRunTime());
+		}
+	}
+
+	private boolean canGoOn(final Instant deadline) {
+		return clock.instant().isBefore(deadline) && !Thread.currentThread().isInterrupted();
+	}
+
+	private List<QueuedCustomer> nextBatch(final int batchSize) {
+		final var batch = new ArrayList<>(searchIndexQueueRepository.findByPrioritizedAndAttemptsLessThanOrderByCreated(true, MAX_ATTEMPTS, Limit.of(batchSize)));
+		if (batch.size() < batchSize) {
+			batch.addAll(searchIndexQueueRepository.findByPrioritizedAndAttemptsLessThanOrderByCreated(false, MAX_ATTEMPTS, Limit.of(batchSize - batch.size())));
+		}
+		return batch;
+	}
+
+	/**
+	 * @return true if every row of the batch was written, and false if the run is to stop
+	 */
+	private boolean relay(final List<QueuedCustomer> batch, final Instant deadline) {
+		try {
+			searchIndexWriter.write(batch.stream().map(QueuedCustomer::getCustomerId).toList());
+			delete(batch);
+			LOG.debug("Wrote {} customers to the search index", batch.size());
+			return true;
+		} catch (final SearchIndexOutageException e) {
+			LOG.warn("The relay stopped, and the queue is left as it is: {}", e.getMessage());
+			return false;
+		} catch (final SearchIndexRejectedException _) {
+			relayOneByOne(batch, deadline);
+			return false;
+		}
+	}
+
+	private void relayOneByOne(final List<QueuedCustomer> batch, final Instant deadline) {
+		for (final var row : batch) {
+			if (!canGoOn(deadline)) {
+				return;
+			}
+			try {
+				searchIndexWriter.write(List.of(row.getCustomerId()));
+				delete(List.of(row));
+			} catch (final SearchIndexOutageException e) {
+				LOG.warn("The relay stopped, and the queue is left as it is: {}", e.getMessage());
+				return;
+			} catch (final SearchIndexRejectedException e) {
+				LOG.warn("Customer {} could not be written to the search index: {}", row.getCustomerId(), e.getMessage());
+				deadlockRetry.execute(() -> searchIndexQueueRepository.incrementAttempts(row.getCustomerId(), row.getVersion()));
+			}
+		}
+	}
+
+	/**
+	 * Deletes the rows in the order of the customers' ids, as the marks lock them, so that the two never wait for each
+	 * other in a circle.
+	 */
+	private void delete(final List<QueuedCustomer> rows) {
+		final var sorted = rows.stream().sorted(Comparator.comparing(QueuedCustomer::getCustomerId)).toList();
+		deadlockRetry.execute(() -> {
+			sorted.forEach(row -> searchIndexQueueRepository.deleteByCustomerIdAndVersion(row.getCustomerId(), row.getVersion()));
+			return null;
+		});
+	}
+}

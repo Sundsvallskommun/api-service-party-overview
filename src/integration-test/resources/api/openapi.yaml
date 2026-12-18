@@ -21,6 +21,8 @@ tags:
 - name: Customers
   description: "The municipality's customers, with their own details and nothing from\
     \ their engagements"
+- name: Search index
+  description: The jobs that rebuild the customers' search index from the database
 - name: Technical log
   description: "What has happened to each customer, read per party and deleted per\
     \ party or for the municipality by age"
@@ -380,6 +382,96 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "503":
           description: Citizen or LegalEntity did not answer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /search/reindex-jobs:
+    get:
+      tags:
+      - Search index
+      summary: Get the reindexing jobs
+      description: "Returns the saved jobs, the latest first and not paged: the ten\
+        \ latest ended jobs and any running one. Readable also when the search is\
+        \ not turned on."
+      operationId: getReindexJobs
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ReindexJob"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    post:
+      tags:
+      - Search index
+      summary: Start a reindexing
+      description: "Starts a job that drops the search index and builds it anew from\
+        \ the database, and answers before the job is done. Until the job is done,\
+        \ the search finds only the customers indexed so far. The relay pauses while\
+        \ the job runs, and catches up afterwards. Needed when the search is turned\
+        \ on for the first time, after a changed mapping and after a deletion directly\
+        \ in the database. createdBy is the value in X-Sent-By."
+      operationId: createReindexJob
+      parameters:
+      - name: X-Sent-By
+        in: header
+        description: "The caller, saved as createdBy"
+        required: true
+        schema:
+          type: string
+        example: joe01doe; type=adAccount
+      responses:
+        "202":
+          description: Accepted
+          headers:
+            Location:
+              description: The job
+              style: simple
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReindexJob"
+        "409":
+          description: "A reindexing is running, or the relay is writing to the index"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: The search is not turned on in this environment
           content:
             application/problem+json:
               schema:
@@ -1345,6 +1437,48 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /search/reindex-jobs/{jobId}:
+    get:
+      tags:
+      - Search index
+      summary: Get a reindexing job
+      description: Returns the job. Readable also when the search is not turned on.
+      operationId: getReindexJob
+      parameters:
+      - name: jobId
+        in: path
+        description: The job's id
+        required: true
+        schema:
+          type: string
+        example: 7d4c2b1a-3e5f-4a6b-8c7d-9e0f1a2b3c4d
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReindexJob"
+        "404":
+          description: Not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api-docs:
     get:
       tags:
@@ -1969,6 +2103,51 @@ components:
           description: The name of the code
           examples:
           - Verksamheter som utövas av huvudkontor
+    ReindexJob:
+      type: object
+      description: A job that rebuilds the search index from the database
+      properties:
+        id:
+          type: string
+          description: The job's id
+          examples:
+          - 7d4c2b1a-3e5f-4a6b-8c7d-9e0f1a2b3c4d
+          readOnly: true
+        status:
+          type: string
+          description: "RUNNING while the index is rebuilt, COMPLETED when it is done,\
+            \ also when some customers could not be indexed, FAILED when an error\
+            \ stopped it, and INTERRUPTED when it stopped without finishing, as when\
+            \ its pod died"
+          enum:
+          - RUNNING
+          - COMPLETED
+          - FAILED
+          - INTERRUPTED
+          examples:
+          - RUNNING
+          readOnly: true
+        created:
+          type: string
+          format: date-time
+          description: When the job started
+          examples:
+          - 2026-12-18T10:15:30.123+01:00
+          readOnly: true
+        createdBy:
+          type: string
+          description: "The caller that started the job, from X-Sent-By"
+          examples:
+          - joe01doe
+          readOnly: true
+        finished:
+          type: string
+          format: date-time
+          description: "When the job ended. For an interrupted job, the last time\
+            \ it was known to run. Missing while the job runs"
+          examples:
+          - 2026-12-18T10:19:02.456+01:00
+          readOnly: true
     NotePatch:
       type: object
       description: "A JSON Merge Patch of a note (RFC 7396). A member that is missing\
