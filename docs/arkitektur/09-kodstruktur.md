@@ -36,8 +36,12 @@ se.sundsvall.partyoverview
 │  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileReader (läser profilen
 │  │                            och arbetsställena), EnterpriseSniCodes (räknar fram företagets SNI-koder ur
 │  │                            arbetsställenas), SniClassificationService (skriver och läser SNI-trädet)
-│  ├─ search/                   CustomerSearchService, SearchIndexMarker, SearchIndexRelay,
-│  │                            SearchReindexService, SearchAvailability, SearchSchemaInitializer
+│  ├─ search/                   CustomerSearchService, SearchIndexMarker, SearchIndexRelay, SearchIndexRelayTrigger
+│  │                            (relayn efter commit), SearchIndexWriter (skriver en omgång kunder med writeSync),
+│  │                            SearchFailures (avgör avbrott eller avvisat dokument och beskriver felet utan
+│  │                            meddelanden), SearchIndexOutageException, SearchIndexRejectedException,
+│  │                            SearchReindexService, ReindexFailureHandler (MassIndexers fel per kund),
+│  │                            SearchAvailability, SearchSchemaInitializer, SearchProperties (search.* i §12)
 │  ├─ mapper/
 │  ├─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty, LogContext, ContactProtection,
 │  │                            FetchedProfile, OfficerContact, RegistryAnswer, ContactLevel, Contacts, NewCustomer,
@@ -53,7 +57,10 @@ se.sundsvall.partyoverview
 │  ├─ db/                       repositories, DeadlockRetry (§3.6), UnclassifiedRoleHealthIndicator (§12.2),
 │  │  │                         ProtectionRefreshHealthIndicator (§12.3)
 │  │  ├─ model/                 entiteter, AbstractHistoryEntity, AbstractAssignedIdEntity, inbäddade typer, enums
-│  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
+│  │  └─ search/                CustomerDocument (dokumentets fält som en ren funktion av raderna),
+│  │                            CustomerDocumentReader (läser raderna med projektioner), CustomerDocumentBinder,
+│  │                            SearchAnalysisConfigurer, OpenSearchHealthIndicator, OpenSearchClient (Hibernate
+│  │                            Searchs REST-klient och indexets skrivnamn)
 │  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (kön och källorna),
 │  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration
 │  ├─ citizen/                  CitizenClient, CitizenIntegration, CitizenMapper, model/, configuration/

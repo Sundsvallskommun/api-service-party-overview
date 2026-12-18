@@ -1,0 +1,80 @@
+package se.sundsvall.partyoverview.service.search;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import org.hibernate.search.mapper.pojo.massindexing.MassIndexingEntityFailureContext;
+import org.hibernate.search.mapper.pojo.massindexing.MassIndexingFailureContext;
+import org.hibernate.search.mapper.pojo.massindexing.MassIndexingFailureHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Takes the failures of a reindexing (§6.2). A customer that cannot be indexed is put in the queue as failed, and does
+ * not fail the job. Any other failure, and a customer that fails because OpenSearch or the database cannot be used,
+ * fails the job. Safe for MassIndexer's threads.
+ * <p>
+ * Only the failures' exception types and codes are logged, since their messages can quote values of the documents.
+ */
+final class ReindexFailureHandler implements MassIndexingFailureHandler {
+
+	private static final Logger LOG = LoggerFactory.getLogger(ReindexFailureHandler.class);
+
+	private final Consumer<String> markFailed;
+	private final AtomicBoolean failed = new AtomicBoolean();
+	private final AtomicLong failedCustomers = new AtomicLong();
+
+	/**
+	 * @param markFailed puts a customer in the queue as failed, in a transaction of its own
+	 */
+	ReindexFailureHandler(final Consumer<String> markFailed) {
+		this.markFailed = markFailed;
+	}
+
+	@Override
+	public void handle(final MassIndexingFailureContext context) {
+		fail("The reindexing failed ({})", context.throwable());
+	}
+
+	@Override
+	public void handle(final MassIndexingEntityFailureContext context) {
+		final var references = context.failingEntityReferences();
+		if (SearchFailures.isOutage(context.throwable()) || references.isEmpty()) {
+			fail("The reindexing failed, since OpenSearch or the database could not be used or a failure named no customer ({})", context.throwable());
+			return;
+		}
+		for (final var reference : references) {
+			final var customerId = String.valueOf(reference.id());
+			try {
+				markFailed.accept(customerId);
+				failedCustomers.incrementAndGet();
+				LOG.warn("Customer {} could not be indexed, and is put in the queue as failed ({})", customerId, SearchFailures.describe(context.throwable()));
+			} catch (final RuntimeException e) {
+				fail("Customer " + customerId + " could not be indexed nor put in the queue as failed ({})", e);
+			}
+		}
+	}
+
+	/**
+	 * @return true if a failure other than a customer that could not be indexed occurred
+	 */
+	boolean failed() {
+		return failed.get();
+	}
+
+	/**
+	 * @return the number of customers that could not be indexed and were put in the queue
+	 */
+	long failedCustomers() {
+		return failedCustomers.get();
+	}
+
+	/**
+	 * Fails the job, and logs only the first such failure, since an outage fails every batch after it.
+	 */
+	private void fail(final String message, final Throwable throwable) {
+		if (failed.compareAndSet(false, true)) {
+			LOG.warn(message, SearchFailures.describe(throwable));
+		}
+	}
+}

@@ -124,13 +124,13 @@ class NoteFlowTest extends AbstractMessageFlowTest {
 	@BeforeEach
 	void setupCitizen() {
 		lenient().when(citizenIntegration.getCitizen(anyString(), anyString()))
-			.thenAnswer(invocation -> Optional.ofNullable(citizens.get(invocation.<String>getArgument(1))));
-		lenient().when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenAnswer(invocation -> {
+			.thenAnswer(recorded(invocation -> Optional.ofNullable(citizens.get(invocation.<String>getArgument(1)))));
+		lenient().when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenAnswer(recorded(invocation -> {
 			final Collection<String> partyIds = invocation.getArgument(1);
 			final var answer = new LinkedHashMap<String, Citizen>();
 			partyIds.stream().filter(citizens::containsKey).forEach(partyId -> answer.put(partyId, citizens.get(partyId)));
 			return answer;
-		});
+		}));
 	}
 
 	@Test

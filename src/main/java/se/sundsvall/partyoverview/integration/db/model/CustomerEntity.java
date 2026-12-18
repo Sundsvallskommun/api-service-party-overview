@@ -13,16 +13,29 @@ import java.time.OffsetDateTime;
 import java.util.Objects;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.search.engine.backend.types.Projectable;
+import org.hibernate.search.engine.backend.types.Sortable;
+import org.hibernate.search.mapper.pojo.bridge.mapping.annotation.TypeBinderRef;
+import org.hibernate.search.mapper.pojo.mapping.definition.annotation.FullTextField;
+import org.hibernate.search.mapper.pojo.mapping.definition.annotation.Indexed;
+import org.hibernate.search.mapper.pojo.mapping.definition.annotation.KeywordField;
+import org.hibernate.search.mapper.pojo.mapping.definition.annotation.TypeBinding;
+import se.sundsvall.partyoverview.integration.db.search.CustomerDocumentBinder;
 
 import static jakarta.persistence.EnumType.STRING;
 import static java.time.OffsetDateTime.now;
 import static java.time.ZoneId.systemDefault;
 import static java.time.temporal.ChronoUnit.MILLIS;
 import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
+import static se.sundsvall.partyoverview.integration.db.search.SearchAnalysisConfigurer.NAME_SORT;
+import static se.sundsvall.partyoverview.integration.db.search.SearchAnalysisConfigurer.TEXT;
 
 /**
- * A customer: one per municipality and partyId.
+ * A customer: one per municipality and partyId. Indexed in the search index {@code customer} by the relay and the
+ * reindexing, never when the entity changes (§6.2).
  */
+@Indexed(index = "customer")
+@TypeBinding(binder = @TypeBinderRef(type = CustomerDocumentBinder.class))
 @Entity
 @Table(name = "customer",
 	uniqueConstraints = @UniqueConstraint(name = "uq_customer_municipality_id_party_id", columnNames = {
@@ -37,9 +50,11 @@ public class CustomerEntity {
 	@Id
 	@UuidGenerator
 	@Column(name = "id", length = 36)
+	@KeywordField(name = "id", sortable = Sortable.YES)
 	private String id;
 
 	@Column(name = "municipality_id", length = 8, nullable = false)
+	@KeywordField
 	private String municipalityId;
 
 	@Column(name = "party_id", length = 36, nullable = false)
@@ -47,9 +62,12 @@ public class CustomerEntity {
 
 	@Enumerated(STRING)
 	@Column(name = "party_type", columnDefinition = "varchar(16)", nullable = false)
+	@KeywordField
 	private PartyType partyType;
 
 	@Column(name = "name", length = 255)
+	@FullTextField(analyzer = TEXT)
+	@KeywordField(name = "name_sort", normalizer = NAME_SORT, sortable = Sortable.YES)
 	private String name;
 
 	@TimeZoneStorage(NORMALIZE)
@@ -58,6 +76,7 @@ public class CustomerEntity {
 
 	@Enumerated(STRING)
 	@Column(name = "protection_level", columnDefinition = "varchar(32)", nullable = false)
+	@KeywordField(projectable = Projectable.YES)
 	private ProtectionLevel protectionLevel;
 
 	@Column(name = "registry_party_id", length = 36)

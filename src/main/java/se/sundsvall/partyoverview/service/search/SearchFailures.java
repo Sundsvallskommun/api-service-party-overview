@@ -1,0 +1,140 @@
+package se.sundsvall.partyoverview.service.search;
+
+import java.io.IOException;
+import java.sql.SQLNonTransientConnectionException;
+import java.sql.SQLRecoverableException;
+import java.sql.SQLTransientException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.hibernate.exception.JDBCConnectionException;
+import org.hibernate.exception.LockAcquisitionException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.transaction.CannotCreateTransactionException;
+
+/**
+ * Tells a failure to write to the search index that is an outage, after which the same write may succeed, from one
+ * that is the document's own (§6.2).
+ * <p>
+ * An outage is an OpenSearch that cannot be reached, a timeout, a 5xx, a 429 or a {@code cluster_block_exception},
+ * also for a single document in a bulk request, and a database that cannot be reached or fails transiently. Anything
+ * else, such as a mapping error or an exception while the document is built, is the document's own.
+ * <p>
+ * Hibernate Search writes OpenSearch's answer in its messages, and the answer to a rejected document can quote a value
+ * of the document. Only the status codes, the error types and Hibernate Search's message codes are therefore read from
+ * the messages, and {@link #describe} gives nothing else.
+ */
+final class SearchFailures {
+
+	private static final Pattern RESPONSE_STATUS = Pattern.compile("^(\\d{3}) '");
+	private static final Pattern ITEM_STATUS = Pattern.compile("\"status\"\\s*+:\\s*+(\\d{3})");
+	private static final Pattern ERROR_TYPE = Pattern.compile("\"type\"\\s*+:\\s*+\"(\\w++)\"");
+	private static final Pattern MESSAGE_CODE = Pattern.compile("HSEARCH\\d{6}");
+	private static final String RESPONSE = "Response: ";
+	private static final String CLUSTER_BLOCK = "cluster_block_exception";
+	private static final Set<String> TIMEOUT_CODES = Set.of(
+		"HSEARCH400590", // the request took longer than the request timeout
+		"HSEARCH400010"); // OpenSearch answered 408
+	private static final int TOO_MANY_REQUESTS = 429;
+	private static final int REQUEST_TIMEOUT = 408;
+	private static final int SERVER_ERROR = 500;
+	private static final List<Class<? extends Throwable>> OUTAGES = List.of(
+		IOException.class,
+		TransientDataAccessException.class,
+		DataAccessResourceFailureException.class,
+		CannotCreateTransactionException.class,
+		SQLTransientException.class,
+		SQLRecoverableException.class,
+		SQLNonTransientConnectionException.class,
+		JDBCConnectionException.class,
+		LockAcquisitionException.class);
+
+	private SearchFailures() {}
+
+	/**
+	 * @param  failure a failure to write to the search index
+	 * @return         true if the failure, or any of its causes or suppressed exceptions, is an outage
+	 */
+	static boolean isOutage(final Throwable failure) {
+		for (final var throwable : chain(failure)) {
+			if (OUTAGES.stream().anyMatch(type -> type.isInstance(throwable))) {
+				return true;
+			}
+			final var message = throwable.getMessage();
+			if (message != null && (message.contains(CLUSTER_BLOCK) || TIMEOUT_CODES.stream().anyMatch(message::contains)
+				|| statuses(message).stream().anyMatch(SearchFailures::isOutageStatus))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @param  failure a failure to write to the search index
+	 * @return         the exception types, Hibernate Search's message codes, OpenSearch's status codes and error types of
+	 *                 the failure and its causes, without any value from the document
+	 */
+	static String describe(final Throwable failure) {
+		final var parts = new LinkedHashSet<String>();
+		for (final var throwable : chain(failure)) {
+			parts.add(throwable.getClass().getSimpleName());
+			final var message = throwable.getMessage();
+			if (message != null) {
+				MESSAGE_CODE.matcher(message).results().forEach(code -> parts.add(code.group()));
+				statuses(message).forEach(status -> parts.add("status " + status));
+				ERROR_TYPE.matcher(response(message)).results().forEach(type -> parts.add(type.group(1)));
+			}
+		}
+		return String.join(", ", parts);
+	}
+
+	private static boolean isOutageStatus(final int status) {
+		return status >= SERVER_ERROR || status == TOO_MANY_REQUESTS || status == REQUEST_TIMEOUT;
+	}
+
+	/**
+	 * The status codes in OpenSearch's answer: the status of the response, or of the documents in a bulk response.
+	 */
+	private static List<Integer> statuses(final String message) {
+		final var response = response(message);
+		final var statuses = new ArrayList<Integer>();
+		RESPONSE_STATUS.matcher(response).results().forEach(status -> statuses.add(Integer.parseInt(status.group(1))));
+		ITEM_STATUS.matcher(response).results().forEach(status -> statuses.add(Integer.parseInt(status.group(1))));
+		return statuses;
+	}
+
+	/**
+	 * The part of a Hibernate Search message that is OpenSearch's answer, so that nothing is read from the request.
+	 */
+	private static String response(final String message) {
+		final var start = message.indexOf(RESPONSE);
+		return start < 0 ? "" : message.substring(start + RESPONSE.length());
+	}
+
+	/**
+	 * The failure, its causes and their suppressed exceptions, each once.
+	 */
+	private static List<Throwable> chain(final Throwable failure) {
+		final var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+		final var pending = new ArrayDeque<Throwable>();
+		final var chain = new ArrayList<Throwable>();
+		pending.add(failure);
+		while (!pending.isEmpty()) {
+			final var throwable = pending.poll();
+			if (seen.add(throwable)) {
+				chain.add(throwable);
+				if (throwable.getCause() != null) {
+					pending.add(throwable.getCause());
+				}
+				pending.addAll(List.of(throwable.getSuppressed()));
+			}
+		}
+		return chain;
+	}
+}

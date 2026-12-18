@@ -1,8 +1,13 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 import se.sundsvall.partyoverview.integration.db.model.SearchIndexQueueEntity;
 
@@ -10,6 +15,89 @@ import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;
 
 public interface SearchIndexQueueRepository extends JpaRepository<SearchIndexQueueEntity, String> {
+
+	/**
+	 * The number of failed attempts after which the relay leaves a row alone and the health of the search is DOWN.
+	 */
+	int MAX_ATTEMPTS = 5;
+
+	/**
+	 * Reads the oldest rows that the relay is to try, with {@code prioritized} as given and fewer than
+	 * {@link #MAX_ATTEMPTS} attempts, the oldest first. The equality on {@code prioritized} lets the query read
+	 * {@code idx_search_index_queue_prioritized_created} in order, without sorting.
+	 *
+	 * @param  prioritized whether to read the prioritized rows or the others
+	 * @param  attempts    the number of attempts that the rows have fewer than
+	 * @param  limit       the most rows to read
+	 * @return             the rows, without locking them
+	 */
+	List<QueuedCustomer> findByPrioritizedAndAttemptsLessThanOrderByCreated(boolean prioritized, int attempts, Limit limit);
+
+	/**
+	 * Deletes a row whose customer has been written to the index, unless it has been marked again since it was read.
+	 * Must be called in a transaction.
+	 *
+	 * @param  customerId the customer's id
+	 * @param  version    the version that was read
+	 * @return            1 if the row was deleted, and 0 if it has a newer mark or is gone
+	 */
+	@Modifying
+	@Query("delete from SearchIndexQueueEntity q where q.customerId = :customerId and q.version = :version")
+	int deleteByCustomerIdAndVersion(String customerId, long version);
+
+	/**
+	 * Counts a failed attempt on a row, unless it has been marked again since it was read, which resets its attempts.
+	 * Must be called in a transaction.
+	 *
+	 * @param  customerId the customer's id
+	 * @param  version    the version that was read
+	 * @return            1 if the row was updated, and 0 if it has a newer mark or is gone
+	 */
+	@Modifying
+	@Query("update SearchIndexQueueEntity q set q.attempts = q.attempts + 1 where q.customerId = :customerId and q.version = :version")
+	int incrementAttempts(String customerId, long version);
+
+	/**
+	 * @param  attempts a number of attempts
+	 * @return          true if any row has at least that many failed attempts
+	 */
+	boolean existsByAttemptsGreaterThanEqual(int attempts);
+
+	/**
+	 * Deletes some of the rows, so that the whole queue can be deleted in batches whose locks are held for a short time.
+	 * Must be called in a transaction.
+	 *
+	 * @param  limit the most rows to delete
+	 * @return       the number of rows deleted
+	 */
+	@Modifying
+	@NativeQuery("delete from search_index_queue limit :limit")
+	int deleteSome(int limit);
+
+	/**
+	 * Puts a customer that the reindexing could not index in the queue with {@link #MAX_ATTEMPTS} attempts, so that the
+	 * relay leaves it alone and the health of the search is DOWN until the customer is marked again. A customer that is
+	 * already in the queue is left as it is: the reindexing emptied the queue when it started, so the row is a later mark,
+	 * which the relay tries. Joins the caller's transaction, and a duplicate key is handled as for {@link #mark}.
+	 *
+	 * @param customerId the customer's id
+	 */
+	@Transactional(propagation = MANDATORY)
+	default void markFailed(final String customerId) {
+		if (findForUpdateByCustomerId(customerId).isEmpty()) {
+			saveAndFlush(SearchIndexQueueEntity.create().withCustomerId(customerId).withAttempts(MAX_ATTEMPTS));
+		}
+	}
+
+	/**
+	 * A row of the queue as the relay reads it.
+	 */
+	interface QueuedCustomer {
+
+		String getCustomerId();
+
+		long getVersion();
+	}
 
 	/**
 	 * Reads the customer's row in the queue and locks it until the transaction ends ({@code SELECT … FOR UPDATE}).

@@ -52,7 +52,7 @@ search:
     batch-size: 500
     maximum-run-time: PT4M       # under relayns shedlock-lock-at-most-for (§6.2)
   reindex:
-    lock-at-most-for: PT5M       # förlängs av KeepAliveLockProvider medan ombyggnaden pågår
+    lock-at-most-for: PT5M       # minst PT30S. Förlängs av KeepAliveLockProvider medan ombyggnaden pågår
 scheduler:
   protection-refresh:
     cron: "0 0 1 * * *"          # inte 02:00, som saknas natten då sommartiden börjar (§12.3)
@@ -118,6 +118,8 @@ spring:
               enabled: false
             connection_timeout: 2000
             read_timeout: 10000
+            analysis:
+              configurer: class:se.sundsvall.partyoverview.integration.db.search.SearchAnalysisConfigurer
           indexing:
             listeners:
               enabled: false
