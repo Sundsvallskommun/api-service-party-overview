@@ -2,13 +2,19 @@ package se.sundsvall.partyoverview.integration.db;
 
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.MissingPerson;
+import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.PersonReference;
 import se.sundsvall.partyoverview.integration.db.model.ContactEntity;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
+
+import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
 public interface ContactRepository extends JpaRepository<ContactEntity, String> {
 
@@ -49,6 +55,34 @@ public interface ContactRepository extends JpaRepository<ContactEntity, String> 
 	 * @return            true if the customer has a contact row from the source
 	 */
 	boolean existsByCustomerIdAndSource(String customerId, String source);
+
+	/**
+	 * Reads the persons that contact rows point at with {@code registry_party_id} but that have no row in
+	 * {@code registry_person}, in partyId order, without locking anything.
+	 *
+	 * @param  afterPartyId the partyId that the persons come after, or the empty string from the start
+	 * @param  limit        the most persons to read
+	 * @return              each person with one of the municipalities of the customers whose rows point at it
+	 */
+	// An anti-join, since MariaDB may run NOT EXISTS by reading the whole table in every batch
+	@Query("""
+		select c.registryPartyId as partyId, min(c.customer.municipalityId) as municipalityId
+		from ContactEntity c
+		left join RegistryPersonEntity p on p.partyId = c.registryPartyId
+		where c.registryPartyId > :afterPartyId and p.id is null
+		group by c.registryPartyId
+		order by c.registryPartyId""")
+	List<MissingPerson> findMissingPersonsAfter(String afterPartyId, Limit limit);
+
+	/**
+	 * Locks the contact rows that point at persons in {@code registry_person}, at every customer, until the transaction
+	 * ends ({@code SELECT … FOR UPDATE}). A row that another transaction has written but not committed is waited for.
+	 *
+	 * @param  registryPartyIds the persons' partyIds
+	 * @return                  the person that each locked row points at
+	 */
+	@Lock(PESSIMISTIC_WRITE)
+	List<PersonReference> findForUpdateByRegistryPartyIdIn(Collection<String> registryPartyIds);
 
 	/**
 	 * Reads the contact rows that persons have at other customers in a municipality, from the sources' objects, without

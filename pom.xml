@@ -65,6 +65,8 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
+					<!-- dept44's argLine with 1 GB instead of 256 MB, since the cached Spring test contexts need more -->
+					<argLine>-Dfile.encoding=${project.encoding} -Xmx1g ${mockito.agent} ${surefireArgLine}</argLine>
 					<systemPropertyVariables>
 						<user.timezone>Asia/Tokyo</user.timezone>
 					</systemPropertyVariables>

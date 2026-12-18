@@ -75,6 +75,7 @@ public class NoteService {
 	private final NoteRepository noteRepository;
 	private final NoteHistoryRepository noteHistoryRepository;
 	private final RestCustomerWriter restCustomerWriter;
+	private final CustomerDeletion customerDeletion;
 	private final TechnicalLogService technicalLogService;
 	private final DeadlockRetry deadlockRetry;
 	private final JsonMapper jsonMapper;
@@ -82,12 +83,13 @@ public class NoteService {
 	private final EntityManager entityManager;
 
 	public NoteService(final CustomerRepository customerRepository, final NoteRepository noteRepository, final NoteHistoryRepository noteHistoryRepository,
-		final RestCustomerWriter restCustomerWriter, final TechnicalLogService technicalLogService, final DeadlockRetry deadlockRetry, final JsonMapper jsonMapper,
-		final Validator validator, final EntityManager entityManager) {
+		final RestCustomerWriter restCustomerWriter, final CustomerDeletion customerDeletion, final TechnicalLogService technicalLogService,
+		final DeadlockRetry deadlockRetry, final JsonMapper jsonMapper, final Validator validator, final EntityManager entityManager) {
 		this.customerRepository = customerRepository;
 		this.noteRepository = noteRepository;
 		this.noteHistoryRepository = noteHistoryRepository;
 		this.restCustomerWriter = restCustomerWriter;
+		this.customerDeletion = customerDeletion;
 		this.technicalLogService = technicalLogService;
 		this.deadlockRetry = deadlockRetry;
 		this.jsonMapper = jsonMapper;
@@ -240,7 +242,7 @@ public class NoteService {
 			noteRepository.delete(note);
 			entityManager.flush();
 			technicalLogService.log(context.withObjectId(note.getId()), customer, NOTE_DELETED);
-			restCustomerWriter.deleteIfUnused(customer, context);
+			customerDeletion.deleteIfUnused(context, customer);
 			return null;
 		});
 	}

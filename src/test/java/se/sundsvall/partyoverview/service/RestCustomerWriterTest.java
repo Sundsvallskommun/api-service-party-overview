@@ -17,13 +17,10 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
-import se.sundsvall.partyoverview.integration.db.ContactRepository;
-import se.sundsvall.partyoverview.integration.db.ContactRepository.ContactRow;
 import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository.CustomerKey;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
-import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
@@ -46,7 +43,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -83,9 +79,6 @@ class RestCustomerWriterTest {
 	private CustomerAddressRepository customerAddressRepository;
 
 	@Mock
-	private ContactRepository contactRepository;
-
-	@Mock
 	private PartyResolver partyResolver;
 
 	@Mock
@@ -98,17 +91,14 @@ class RestCustomerWriterTest {
 	private EnterpriseProfileService enterpriseProfileService;
 
 	@Mock
-	private CustomerDeletion customerDeletion;
-
-	@Mock
 	private TechnicalLogService technicalLogService;
 
 	@Mock
 	private EntityManager entityManager;
 
 	private RestCustomerWriter writer() {
-		return new RestCustomerWriter(customerRepository, customerAddressRepository, contactRepository, partyResolver, partyLookup, protectionService,
-			enterpriseProfileService, customerDeletion, technicalLogService, entityManager);
+		return new RestCustomerWriter(customerRepository, customerAddressRepository, partyResolver, partyLookup, protectionService,
+			enterpriseProfileService, technicalLogService, entityManager);
 	}
 
 	@Test
@@ -313,33 +303,6 @@ class RestCustomerWriterTest {
 		assertThatThrownBy(() -> writer.lock(MUNICIPALITY_ID, PARTY_ID))
 			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> assertThat(problem.getStatus()).isEqualTo(NOT_FOUND));
 		verify(customerRepository, never()).saveAndFlush(any());
-	}
-
-	@Test
-	void deleteIfUnusedKeepsACustomerThatHasSomethingLeft() {
-		final var customer = customer(PARTY_ID);
-		when(customerDeletion.isUnused(customer)).thenReturn(false);
-
-		writer().deleteIfUnused(customer, CONTEXT);
-
-		verify(customerDeletion, never()).removeContactRows(any(), any(), any());
-		verify(customerDeletion, never()).delete(any(), any());
-		verifyNoInteractions(contactRepository);
-	}
-
-	@Test
-	void deleteIfUnusedDeletesTheCustomerAndThePersonsRowsFromTheSources() {
-		final var customer = customer(PARTY_ID);
-		final var rows = List.of(mock(ContactRow.class));
-		when(customerDeletion.isUnused(customer)).thenReturn(true);
-		when(contactRepository.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNotAndSourceNotIn(PARTY_ID, MUNICIPALITY_ID, PARTY_ID, ContactSource.ALL))
-			.thenReturn(rows);
-
-		writer().deleteIfUnused(customer, CONTEXT);
-
-		final var order = inOrder(customerDeletion);
-		order.verify(customerDeletion).removeContactRows(CONTEXT, MUNICIPALITY_ID, rows);
-		order.verify(customerDeletion).delete(CONTEXT, List.of(customer));
 	}
 
 	private static Citizen citizen(final ProtectionLevel level) {

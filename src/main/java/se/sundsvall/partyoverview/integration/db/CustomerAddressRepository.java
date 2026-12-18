@@ -22,6 +22,17 @@ public interface CustomerAddressRepository extends JpaRepository<CustomerAddress
 	void deleteAllByCustomerIdExceptTypes(String customerId, Collection<AddressType> keptTypes);
 
 	/**
+	 * Deletes the customer's addresses of some types with one statement, which runs after the pending changes are written.
+	 * Must be called in a transaction.
+	 *
+	 * @param customerId the customer's id
+	 * @param types      the types whose addresses are deleted, never empty
+	 */
+	@Modifying(flushAutomatically = true)
+	@Query("delete from CustomerAddressEntity a where a.customer.id = :customerId and a.address.addressType in :types")
+	void deleteAllByCustomerIdAndTypes(String customerId, Collection<AddressType> types);
+
+	/**
 	 * @param  customerId the customer's id
 	 * @return            the customer's addresses, by street and then by id
 	 */

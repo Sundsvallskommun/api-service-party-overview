@@ -113,7 +113,7 @@ class ProtectionServiceTest {
 	void aMissingRowIsCreatedWithTheAnswer() {
 		when(registryPersonRepository.findForUpdateByPartyId(PERSON)).thenReturn(Optional.empty());
 
-		service.writePerson(PERSON, "2281", new RegistryAnswer(SECRECY_MARKING, "J", null, CHECKED));
+		assertThat(service.writePerson(PERSON, "2281", new RegistryAnswer(SECRECY_MARKING, "J", null, CHECKED))).isTrue();
 
 		final var captor = ArgumentCaptor.forClass(RegistryPersonEntity.class);
 		verify(registryPersonRepository).saveAndFlush(captor.capture());
@@ -128,10 +128,10 @@ class ProtectionServiceTest {
 	}
 
 	@Test
-	void aMissingRowWithoutAnswerIsUnknownAndUnchecked() {
+	void aMissingRowWithoutAnswerIsCreatedUnknownAndUnchecked() {
 		when(registryPersonRepository.findForUpdateByPartyId(PERSON)).thenReturn(Optional.empty());
 
-		service.writePerson(PERSON, "2281", null);
+		assertThat(service.writePerson(PERSON, "2281", null)).isTrue();
 
 		final var captor = ArgumentCaptor.forClass(RegistryPersonEntity.class);
 		verify(registryPersonRepository).saveAndFlush(captor.capture());
@@ -144,9 +144,9 @@ class ProtectionServiceTest {
 		final var person = RegistryPersonEntity.create().withPartyId(PERSON).withProtection(NONE).withChecked(CHECKED);
 		when(registryPersonRepository.findForUpdateByPartyId(PERSON)).thenReturn(Optional.of(person));
 
-		service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED.minusSeconds(1)));
-		service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED));
-		service.writePerson(PERSON, "2281", null);
+		assertThat(service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED.minusSeconds(1)))).isFalse();
+		assertThat(service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED))).isFalse();
+		assertThat(service.writePerson(PERSON, "2281", null)).isFalse();
 
 		assertThat(person.getProtection()).isEqualTo(NONE);
 		assertThat(person.getProtectedNr()).isNull();
@@ -163,7 +163,7 @@ class ProtectionServiceTest {
 		final var person = RegistryPersonEntity.create().withPartyId(PERSON).withProtection(NONE).withChecked(CHECKED);
 		when(registryPersonRepository.findForUpdateByPartyId(PERSON)).thenReturn(Optional.of(person));
 
-		service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED.plusNanos(500)));
+		assertThat(service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED.plusNanos(500)))).isFalse();
 
 		assertThat(person.getProtection()).isEqualTo(NONE);
 		assertThat(person.getChecked()).isEqualTo(CHECKED);
@@ -174,12 +174,12 @@ class ProtectionServiceTest {
 		final var person = RegistryPersonEntity.create().withPartyId(PERSON).withProtection(UNKNOWN);
 		when(registryPersonRepository.findForUpdateByPartyId(PERSON)).thenReturn(Optional.of(person));
 
-		service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED));
+		assertThat(service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED))).isTrue();
 		assertThat(person.getProtection()).isEqualTo(PROTECTED_REGISTRATION);
 		assertThat(person.getProtectedNr()).isEqualTo("J");
 		assertThat(person.getChecked()).isEqualTo(CHECKED);
 
-		service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED.plusSeconds(1)));
+		assertThat(service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, null, "J", CHECKED.plusSeconds(1)))).isTrue();
 		assertThat(person.getChecked()).isEqualTo(CHECKED.plusSeconds(1));
 		service.writePerson(PERSON, "2281", new RegistryAnswer(PROTECTED_REGISTRATION, "J", "J", CHECKED.plusSeconds(2)));
 		assertThat(person.getClassified()).isEqualTo("J");

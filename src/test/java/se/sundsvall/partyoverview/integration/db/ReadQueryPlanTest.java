@@ -12,6 +12,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -31,9 +33,9 @@ import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ASSET;
 
 /**
  * Checks with EXPLAIN that the read API's queries, and the recalculation of a customer's protection level, use the
- * indexes of §4.3, for a customer with thousands of engagements. The statements are the ones the repositories send,
- * recorded by {@link RecordingStatementInspector}, and
- * the data is committed and analyzed so that the optimizer sees realistic statistics.
+ * indexes of §4.3, for a customer with thousands of engagements and hundreds of notes. The statements are the ones the
+ * repositories send, recorded by {@link RecordingStatementInspector}, and the data is committed and analyzed so that
+ * the optimizer sees realistic statistics.
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector=se.sundsvall.partyoverview.integration.db.RecordingStatementInspector")
 @AutoConfigureTestDatabase(replace = NONE)
@@ -47,6 +49,7 @@ class ReadQueryPlanTest {
 	private static final int OTHER_ENGAGEMENTS = 200;
 	private static final int OTHER_OWN_CONTACTS = 3_000;
 	private static final int HISTORY_PER_ENGAGEMENT = 3;
+	private static final int NOTES = 600;
 	private static final List<String> NAMESPACES = List.of("NS1", "NS2");
 
 	private final String customerId = UUID.randomUUID().toString();
@@ -61,6 +64,9 @@ class ReadQueryPlanTest {
 
 	@Autowired
 	private EngagementHistoryRepository engagementHistoryRepository;
+
+	@Autowired
+	private NoteRepository noteRepository;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -81,12 +87,15 @@ class ReadQueryPlanTest {
 		// Every customer has its own rows, so the rows without engagement are many in all, as in production
 		insertOwnContacts(otherCustomerId, OTHER_OWN_CONTACTS);
 		insertHistory(engagementIds, HISTORY_PER_ENGAGEMENT);
-		jdbcTemplate.execute("analyze table customer, engagement, engagement_history, contact, contact_channel");
+		insertNotes(customerId);
+		insertNotes(otherCustomerId);
+		jdbcTemplate.execute("analyze table customer, engagement, engagement_history, contact, contact_channel, note");
 	}
 
 	@AfterAll
 	void deleteData() {
 		for (final var id : List.of(customerId, otherCustomerId)) {
+			jdbcTemplate.update("delete from note where customer_id = ?", id);
 			jdbcTemplate.update("delete from contact_channel where contact_id in (select id from contact where customer_id = ?)", id);
 			jdbcTemplate.update("delete from contact where customer_id = ?", id);
 			jdbcTemplate.update("delete from engagement where customer_id = ?", id);
@@ -99,14 +108,18 @@ class ReadQueryPlanTest {
 		RecordingStatementInspector.clear();
 	}
 
-	@Test
-	void engagementListUsesTheIndexOnCustomerAndSourceModified() {
-		read(() -> engagementRepository.findByCustomerId(customerId, PageRequest.of(1, 20, Sort.by(Order.desc("sourceModified"), Order.desc("id")))));
+	@ParameterizedTest
+	@CsvSource({
+		"sourceModified, idx_engagement_customer_id_source_modified",
+		"sourceCreated, idx_engagement_customer_id_source_created"
+	})
+	void engagementListUsesTheIndexOnCustomerAndTheSortProperty(final String property, final String index) {
+		read(() -> engagementRepository.findByCustomerId(customerId, PageRequest.of(1, 20, Sort.by(Order.desc(property), Order.desc("id")))));
 
 		final var plan = explain(selectWithOrderBy("engagement"), customerId, 20, 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
-			assertThat(row).containsEntry("key", "idx_engagement_customer_id_source_modified");
+			assertThat(row).containsEntry("key", index);
 			assertThat(row.get("Extra")).asString().doesNotContain("filesort");
 		});
 	}
@@ -115,27 +128,63 @@ class ReadQueryPlanTest {
 	 * One engagement in ten is an asset. The index on the type is for a type that the customer has few of, and with half
 	 * of each type, reading the customer's index in order costs nearly as little, so the optimizer can choose either.
 	 */
-	@Test
-	void engagementListOfATypeUsesTheIndexOnCustomerTypeAndSourceModified() {
-		read(() -> engagementRepository.findByCustomerIdAndObjectType(customerId, ASSET, PageRequest.of(0, 20, Sort.by(Order.asc("sourceModified"), Order.asc("id")))));
+	@ParameterizedTest
+	@CsvSource({
+		"sourceModified, idx_engagement_customer_id_object_type_source_modified",
+		"sourceCreated, idx_engagement_customer_id_object_type_source_created"
+	})
+	void engagementListOfATypeUsesTheIndexOnCustomerTypeAndTheSortProperty(final String property, final String index) {
+		read(() -> engagementRepository.findByCustomerIdAndObjectType(customerId, ASSET, PageRequest.of(0, 20, Sort.by(Order.asc(property), Order.asc("id")))));
 
 		final var plan = explain(selectWithOrderBy("engagement"), customerId, "ASSET", 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
-			assertThat(row).containsEntry("key", "idx_engagement_customer_id_object_type_source_modified");
+			assertThat(row).containsEntry("key", index);
+			assertThat(row.get("Extra")).asString().doesNotContain("filesort");
+		});
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+		"sourceModified, idx_engagement_customer_id_source_modified",
+		"sourceCreated, idx_engagement_customer_id_source_created"
+	})
+	void engagementListWithNamespacesUsesTheIndexOnCustomerAndTheSortProperty(final String property, final String index) {
+		read(() -> engagementRepository.findByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
+			PageRequest.of(1, 20, Sort.by(Order.desc(property), Order.desc("id")))));
+
+		final var plan = explain(selectWithOrderBy("engagement"), customerId, "NS1", "NS2", customerId, 20, 20);
+
+		assertThat(plan).singleElement().satisfies(row -> {
+			assertThat(row).containsEntry("key", index);
 			assertThat(row.get("Extra")).asString().doesNotContain("filesort");
 		});
 	}
 
 	@Test
-	void engagementListWithNamespacesUsesTheIndexOnCustomerAndSourceModified() {
-		read(() -> engagementRepository.findByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
-			PageRequest.of(1, 20, Sort.by(Order.desc("sourceModified"), Order.desc("id")))));
+	void noteListUsesTheIndexOnCustomerAndCreated() {
+		read(() -> noteRepository.findIdsByCustomerId(customerId, PageRequest.of(1, 20, Sort.by(Order.desc("created"), Order.desc("id")))));
 
-		final var plan = explain(selectWithOrderBy("engagement"), customerId, "NS1", "NS2", customerId, 20, 20);
+		final var plan = explain(selectWithOrderBy("note"), customerId, 20, 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
-			assertThat(row).containsEntry("key", "idx_engagement_customer_id_source_modified");
+			assertThat(row).containsEntry("key", "idx_note_customer_id_created");
+			assertThat(row.get("Extra")).asString().doesNotContain("filesort");
+		});
+	}
+
+	/**
+	 * A note in four is in a namespace that the filter leaves out, and the index is read in order until the page is full.
+	 */
+	@Test
+	void noteListWithNamespacesUsesTheIndexOnCustomerAndCreated() {
+		read(() -> noteRepository.findIdsByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
+			PageRequest.of(1, 20, Sort.by(Order.desc("created"), Order.desc("id")))));
+
+		final var plan = explain(selectWithOrderBy("note"), customerId, "NS1", "NS2", customerId, 20, 20);
+
+		assertThat(plan).singleElement().satisfies(row -> {
+			assertThat(row).containsEntry("key", "idx_note_customer_id_created");
 			assertThat(row.get("Extra")).asString().doesNotContain("filesort");
 		});
 	}
@@ -250,11 +299,12 @@ class ReadQueryPlanTest {
 		final var ids = IntStream.range(0, count).mapToObj(_ -> UUID.randomUUID().toString()).toList();
 		final var start = LocalDateTime.of(2026, 1, 1, 0, 0);
 		jdbcTemplate.batchUpdate("""
-			insert into engagement (id, customer_id, municipality_id, namespace, object_type, source, object_id, source_modified, party_protection, created)
-			values (?, ?, ?, ?, ?, 'SUPPORT_MANAGEMENT', ?, ?, ?, now(6))""",
+			insert into engagement (id, customer_id, municipality_id, namespace, object_type, source, object_id, source_created, source_modified, party_protection,
+				created)
+			values (?, ?, ?, ?, ?, 'SUPPORT_MANAGEMENT', ?, ?, ?, ?, now(6))""",
 			IntStream.range(0, count).mapToObj(i -> new Object[] {
-				ids.get(i), customer, MUNICIPALITY_ID, i % 3 == 0 ? null : "NS" + (i % 3), i % 10 == 0 ? "ASSET" : "ERRAND", ids.get(i), Timestamp.valueOf(start.plusMinutes(i)),
-				i % 50 == 0 ? "SECRECY_MARKING" : null
+				ids.get(i), customer, MUNICIPALITY_ID, i % 3 == 0 ? null : "NS" + (i % 3), i % 10 == 0 ? "ASSET" : "ERRAND", ids.get(i), Timestamp.valueOf(start.minusMinutes(i)),
+				Timestamp.valueOf(start.plusMinutes(i)), i % 50 == 0 ? "SECRECY_MARKING" : null
 			}).toList());
 		final var contacts = new ArrayList<Object[]>();
 		for (final var engagementId : ids) {
@@ -284,6 +334,19 @@ class ReadQueryPlanTest {
 					UUID.randomUUID().toString(), engagementId, Timestamp.valueOf(start.plusMinutes(i))
 				}))
 				.toList());
+	}
+
+	/**
+	 * Inserts the customer's notes, one in four in each of NS1, NS2 and NS3 and one in four global.
+	 */
+	private void insertNotes(final String customer) {
+		final var start = LocalDateTime.of(2026, 1, 1, 0, 0);
+		jdbcTemplate.batchUpdate("""
+			insert into note (id, customer_id, namespace, body, created, created_by, version)
+			values (?, ?, ?, 'A note', ?, 'someone', 0)""",
+			IntStream.range(0, NOTES).mapToObj(i -> new Object[] {
+				UUID.randomUUID().toString(), customer, i % 4 == 0 ? null : "NS" + (i % 4), Timestamp.valueOf(start.plusMinutes(i))
+			}).toList());
 	}
 
 	private void insertOwnContacts(final String customer, final int count) {

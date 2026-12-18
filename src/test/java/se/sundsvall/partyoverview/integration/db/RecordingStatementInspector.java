@@ -45,4 +45,14 @@ public class RecordingStatementInspector implements StatementInspector {
 			.filter(sql -> sql.strip().toLowerCase().startsWith("select") && sql.toLowerCase().matches("(?s).*\\bfrom\\s+" + table + "\\s.*"))
 			.toList();
 	}
+
+	/**
+	 * @param  table a table
+	 * @return       the statements since the last {@link #clear()} that delete from the table
+	 */
+	public static List<String> deletesFrom(final String table) {
+		return statements().stream()
+			.filter(sql -> sql.toLowerCase().matches("(?s)\\s*delete\\s+from\\s+" + table + "\\b.*"))
+			.toList();
+	}
 }

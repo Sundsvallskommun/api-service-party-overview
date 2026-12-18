@@ -392,7 +392,8 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   - företagskunder som saknar företagsprofil, och så länge ändringskön inte är konfigurerad även de vars natt för
     omhämtning det är. Den avgörs av kundens id: en hash av id:t modulo antalet dagar i
     `protection.profile-refresh-interval` (förval `P30D`) är lika med körningens dagnummer modulo samma tal. Profilen
-    hämtas från LegalEntity ([§5.5], [beslut 59]). En profil som inte gick att hämta på sin natt hämtas nästa gång.
+    hämtas från LegalEntity ([§5.5], [beslut 59]). En profil som inte gick att hämta på sin natt hämtas på nästa natt
+    för omhämtning ([§13.3]).
   - företagskunder vars `name_address_source_modified` är null, vars namn och adresser hämtas från LegalEntity
 - Kunderna gås igenom med keyset på `id` i batchar om `protection.batch-size` (förval 100), så att en batch som
   misslyckas inte väljs igen i samma körning. Urvalet går i primärnyckelns ordning utan eget index, så en körning läser
@@ -403,8 +404,10 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   samma natt. Är kunden inte en enskild firma sätts `registry_party_unknown` till falskt, och kunden har inget
   `registry_party_id`.
 - Svarar LegalEntity 404 sätts `legal_entity_not_found_checked` till tidpunkten då anropet startade, och ett svar med
-  företaget sätter den till null. LegalEntity anropas sedan inte för kunden förrän
-  `protection.legal-entity-not-found-backoff` (förval `P7D`) har gått ([beslut 64]). Ett företag med
+  företaget sätter den till null. LegalEntity anropas sedan inte för kunden förrän den natt då
+  `protection.legal-entity-not-found-backoff` (förval `P7D`) har gått, räknat i nätter från datumet för 404:an i
+  tjänstens tidszon ([beslut 64]). Med `P7D` anropas LegalEntity igen den sjunde natten efter, också när den nattens
+  körning startar några minuter tidigare på dygnet än anropet som gav 404. Ett företag med
   `registry_party_unknown`, ett företag utan profil eller namn, och ett företag vars profil ska hämtas om, tas inte med
   under tiden. En enskild firmas ägare kontrolleras ändå, eftersom ägarens rad i `registry_person` gås igenom som andra
   personers, men profilen hämtas inte. 5xx, en timeout eller en öppen circuit breaker ändrar inte
@@ -418,11 +421,17 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   aldrig ägarens namn eller adress från Citizen, bara sina egna från LegalEntity. Ifyllnaden loggas som
   `NAME_ADDRESS_FILLED`, och kunden markeras för omindexering ([§8.1]).
 - Därefter raderas de rader i `registry_person` som varken någon kund eller någon kontaktrad pekar på, i batchar om
-  `protection.batch-size`. Rensningen görs före genomgången av `registry_person`, så att Citizen inte anropas för en
-  person som har förlorat sin sista kund under dagen eller i körningens första steg. Sedan skapas en rad med `UNKNOWN`
-  för varje `registry_party_id` på en kund eller en kontaktrad som saknar rad. Det händer när ett meddelande skrev
-  kunden eller kontaktraden samtidigt som raden rensades. Kunderna som pekar på personen låses innan raden skapas, som
-  ovan, och deras nivå räknas om. Genomgången nedan ger raden folkbokföringens nivå samma natt.
+  `protection.batch-size`. Varje batch låser först kunderna och sedan kontaktraderna som pekar på batchens personer,
+  med `FOR UPDATE`, och väntar då ut ett meddelande som skriver dem. Tabellerna låses i samma ordning som i
+  meddelandeflödet ([§3.3]), men raderna inom en tabell i ordningen i indexet på `registry_party_id`. Låser ett
+  meddelande två av dem i omvänd ordning blir det en deadlock, och batchen görs om ([§3.6]). Därefter låses raderna för
+  de personer som inget pekar på, en i taget i partyId-ordning, som i meddelandeflödet. Raderingen väntar alltså aldrig
+  på en persons rad, och den kontrollerar igen att ingen kund eller kontaktrad pekar på raden, så en rad som ett
+  meddelande har hunnit peka på står kvar. Rensningen görs före genomgången av `registry_person`, så att Citizen
+  inte anropas för en person som har förlorat sin sista kund under dagen eller i körningens första steg. Sedan skapas
+  en rad med `UNKNOWN` för varje `registry_party_id` på en kund eller en kontaktrad som saknar rad. Det händer när ett
+  meddelande skrev kunden eller kontaktraden samtidigt som raden rensades. Kunderna som pekar på personen låses innan
+  raden skapas, som ovan, och deras nivå räknas om. Genomgången nedan ger raden folkbokföringens nivå samma natt.
 - Sedan gås `registry_person` igenom med keyset på `id`, i batchar om `protection.batch-size`. De rader vars `checked`
   saknas eller är äldre än körningens start tas med. Citizen anropas en gång per kommun i batchen, med radernas
   `municipality_id`. Svaren skrivs med ordningsvakten i en transaktion per batch, med låsningen ovan: först kunderna som
@@ -441,6 +450,14 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   inte `name_address_source_modified`. Det loggas som `CITIZEN_ADDRESS_UPDATED`, och kunden markeras för
   omindexering ([§8.1]).
 - Ändringskön startar samma kontroll direkt för en person som har ändrats ([§5.5]).
+- Vägrar Citizen eller LegalEntity ett anrop, t.ex. med 401 för att behörigheten i Metakatalogen saknas, avslutas
+  passet, eftersom varje senare anrop också skulle vägras. Det loggas en gång på ERROR, med integrationen och statusen,
+  och de svar som batchen redan har hämtat skrivs inte. En batch som faller av ett annat skäl än att en
+  integration inte svarar eller vägrar loggas utan det den gäller och hoppas över, och övriga batchar körs. I passet
+  över kunder utan innehåll gäller det en enskild kund. En batch som inte går att läsa, t.ex. för att anslutningen till
+  databasen bryts, avslutar sitt pass. De senare passen körs i alla tre fallen. Körningen slutar sedan med ett fel med
+  antalet fel, så att jobbets health-indikator i dept44 är `RESTRICTED` tills en senare körning lyckas ([§12.3],
+  [beslut 97]).
 - En person som inte har kontrollerats i tid larmar, oavsett varför kontrollen uteblev ([§12.3], [beslut 97]).
 
 ## 5.5 Företagsuppgifter

@@ -16,11 +16,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
-import se.sundsvall.partyoverview.integration.db.ContactRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
-import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileService;
@@ -62,27 +60,22 @@ public class RestCustomerWriter {
 
 	private final CustomerRepository customerRepository;
 	private final CustomerAddressRepository customerAddressRepository;
-	private final ContactRepository contactRepository;
 	private final PartyResolver partyResolver;
 	private final PartyLookup partyLookup;
 	private final ProtectionService protectionService;
 	private final EnterpriseProfileService enterpriseProfileService;
-	private final CustomerDeletion customerDeletion;
 	private final TechnicalLogService technicalLogService;
 	private final EntityManager entityManager;
 
 	public RestCustomerWriter(final CustomerRepository customerRepository, final CustomerAddressRepository customerAddressRepository,
-		final ContactRepository contactRepository, final PartyResolver partyResolver, final PartyLookup partyLookup, final ProtectionService protectionService,
-		final EnterpriseProfileService enterpriseProfileService, final CustomerDeletion customerDeletion, final TechnicalLogService technicalLogService,
-		final EntityManager entityManager) {
+		final PartyResolver partyResolver, final PartyLookup partyLookup, final ProtectionService protectionService,
+		final EnterpriseProfileService enterpriseProfileService, final TechnicalLogService technicalLogService, final EntityManager entityManager) {
 		this.customerRepository = customerRepository;
 		this.customerAddressRepository = customerAddressRepository;
-		this.contactRepository = contactRepository;
 		this.partyResolver = partyResolver;
 		this.partyLookup = partyLookup;
 		this.protectionService = protectionService;
 		this.enterpriseProfileService = enterpriseProfileService;
-		this.customerDeletion = customerDeletion;
 		this.technicalLogService = technicalLogService;
 		this.entityManager = entityManager;
 	}
@@ -214,26 +207,6 @@ public class RestCustomerWriter {
 	public CustomerEntity lock(final String municipalityId, final String partyId) {
 		return customerRepository.findForUpdateByMunicipalityIdAndPartyId(municipalityId, partyId)
 			.orElseThrow(() -> Problem.notFound(CUSTOMER_NOT_FOUND));
-	}
-
-	/**
-	 * Deletes the customer when the write has left it with nothing that keeps it (§3.6), and the person's contact rows
-	 * from the sources' objects at other customers in the municipality. The rows of the officers from LegalEntity and of
-	 * the contact persons from REST are kept. Is to be called last in the transaction, since the persistence context is
-	 * cleared when the customer is deleted.
-	 *
-	 * @param customer the customer, locked
-	 * @param context  the context of the write, without an object
-	 */
-	@Transactional(propagation = MANDATORY)
-	public void deleteIfUnused(final CustomerEntity customer, final LogContext context) {
-		if (!customerDeletion.isUnused(customer)) {
-			return;
-		}
-		customerDeletion.removeContactRows(context, customer.getMunicipalityId(), contactRepository
-			.findRowsByPartyIdAndCustomerMunicipalityIdAndCustomerPartyIdNotAndSourceNotIn(customer.getPartyId(), customer.getMunicipalityId(),
-				customer.getPartyId(), ContactSource.ALL));
-		customerDeletion.delete(context, List.of(customer));
 	}
 
 	private CustomerEntity create(final PreparedCustomer prepared, final LogContext context) {

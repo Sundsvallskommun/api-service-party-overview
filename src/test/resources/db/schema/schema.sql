@@ -393,8 +393,14 @@
     create index idx_engagement_customer_id_source_modified 
        on engagement (customer_id, source_modified);
 
+    create index idx_engagement_customer_id_source_created 
+       on engagement (customer_id, source_created);
+
     create index idx_engagement_customer_id_object_type_source_modified 
        on engagement (customer_id, object_type, source_modified);
+
+    create index idx_engagement_customer_id_object_type_source_created 
+       on engagement (customer_id, object_type, source_created);
 
     create index idx_engagement_customer_id_party_protection 
        on engagement (customer_id, party_protection);
@@ -420,8 +426,8 @@
     alter table if exists label 
        add constraint uq_label_municipality_id_namespace_key_name_key unique (municipality_id, namespace_key, name_key);
 
-    create index idx_note_customer_id_namespace_created 
-       on note (customer_id, namespace, created);
+    create index idx_note_customer_id_created 
+       on note (customer_id, created);
 
     create index idx_note_attachment_note_id_created 
        on note_attachment (note_id, created);
@@ -432,6 +438,9 @@
     alter table if exists party_role 
        add constraint uq_party_role_municipality_id_source_namespace_key_role_key unique (municipality_id, source, namespace_key, role_key);
 
+    create index idx_registry_person_checked_created 
+       on registry_person (checked, created);
+
     alter table if exists registry_person 
        add constraint uq_registry_person_party_id unique (party_id);
 
@@ -440,6 +449,9 @@
 
     create index idx_sni_classification_parent_code 
        on sni_classification (parent_code);
+
+    create index idx_source_object_object_type_deleted 
+       on source_object (object_type, deleted);
 
     alter table if exists source_object 
        add constraint uq_source_object_municipality_id_object_type_object_id_source unique (municipality_id, object_type, object_id, source);

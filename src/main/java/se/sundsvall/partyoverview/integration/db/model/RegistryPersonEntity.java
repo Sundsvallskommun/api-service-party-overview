@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -25,7 +26,8 @@ import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
  */
 @Entity
 @Table(name = "registry_person",
-	uniqueConstraints = @UniqueConstraint(name = "uq_registry_person_party_id", columnNames = "party_id"))
+	uniqueConstraints = @UniqueConstraint(name = "uq_registry_person_party_id", columnNames = "party_id"),
+	indexes = @Index(name = "idx_registry_person_checked_created", columnList = "checked, created"))
 public class RegistryPersonEntity {
 
 	@Id

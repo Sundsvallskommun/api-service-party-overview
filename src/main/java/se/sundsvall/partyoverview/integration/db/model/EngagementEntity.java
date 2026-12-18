@@ -37,7 +37,9 @@ import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
 	}),
 	indexes = {
 		@Index(name = "idx_engagement_customer_id_source_modified", columnList = "customer_id, source_modified"),
+		@Index(name = "idx_engagement_customer_id_source_created", columnList = "customer_id, source_created"),
 		@Index(name = "idx_engagement_customer_id_object_type_source_modified", columnList = "customer_id, object_type, source_modified"),
+		@Index(name = "idx_engagement_customer_id_object_type_source_created", columnList = "customer_id, object_type, source_created"),
 		@Index(name = "idx_engagement_customer_id_party_protection", columnList = "customer_id, party_protection")
 	})
 public class EngagementEntity {

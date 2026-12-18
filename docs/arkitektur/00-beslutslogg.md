@@ -882,9 +882,9 @@ Primärnycklarna är UUID version 4 från `@UuidGenerator`, som i organisationen
 
 ## Beslut 64: Den nattliga kontrollen väntar efter 404 från LegalEntity
 
-När LegalEntity svarar 404 för en kund i den nattliga kontrollen anropas LegalEntity inte för kunden igen förrän
-`protection.legal-entity-not-found-backoff` har gått, med förvalet en vecka ([§5.4]). Kontrollen mot Citizen påverkas
-inte.
+När LegalEntity svarar 404 för en kund i den nattliga kontrollen anropas LegalEntity inte för kunden igen förrän den
+natt då `protection.legal-entity-not-found-backoff` har gått, räknat i nätter från natten för 404:an, med förvalet en
+vecka ([§5.4]). Kontrollen mot Citizen påverkas inte.
 
 **Valdes bort:**
 
@@ -1537,26 +1537,31 @@ skulle dölja både det och de allvarligare felen. Den nattliga kontrollen av sk
 ## Beslut 97: Den nattliga kontrollen har ett eget larm
 
 `ProtectionRefreshHealthIndicator` är `DOWN` när någon person i `registry_person` inte har kontrollerats mot
-folkbokföringen inom `protection.unhealthy-after`, 30 timmar som förval ([§12.3]).
+folkbokföringen inom `protection.unhealthy-after`, 30 timmar som förval ([§12.3]). Dessutom kastar jobbet ett undantag i
+slutet av en körning där något har misslyckats, så att dess egen indikator i dept44 och tjänstens samlade status är
+`RESTRICTED` tills en senare körning lyckas ([§5.4]).
 
 **Valdes bort:**
 
-- Att lita på den status som dept44 ger det schemalagda jobbet.
-- Att jobbet kastar ett undantag i slutet om någon batch har misslyckats.
+- Att bara lita på den status som dept44 ger det schemalagda jobbet.
+- Att bara ha indikatorn, utan undantaget.
 - Att jobbet kör om misslyckade batchar i slutet av körningen.
-- `RESTRICTED`, som för oklassade partsroller ([beslut 96]).
+- `RESTRICTED` för indikatorn, som för oklassade partsroller ([beslut 96]).
 
 **Skäl:** Den som får skyddad identitet visas som oskyddad tills kontrollen har körts, så det måste märkas om den inte
-fungerar. dept44 ger jobbet `RESTRICTED` bara när det kastar ett undantag eller tar för lång tid. En batch som
-misslyckas loggas, och resten körs vidare ([§7.2]), så jobbet skulle se friskt ut också när alla batchar faller, t.ex.
-för att behörigheten till Citizen saknas. Ett undantag i slutet av jobbet skulle visa det, men inte att jobbet aldrig
-startar. Statusen finns dessutom bara i minnet i den pod som körde jobbet. Åldern på den senaste kontrollen visar alla
-de felen, och också en enskild batch som faller. Det är ett fel som ska åtgärdas, inte något som väntar på ett beslut,
-så indikatorn är `DOWN` och larmar också medan en partsroll är oklassad. Nackdelen är att det räcker att en batch faller
-en natt för att tjänsten ska vara `DOWN` till nästa natt. Under tiden larmar inte ett annat fel som också ger `DOWN`,
-t.ex. ett dead letter. Det accepteras. Blir det ett problem kan jobbet köra om de misslyckade batcharna. Ett företag där
-det inte gick att avgöra vem som äger det har ingen person att kontrollera och omfattas inte. Det har `UNKNOWN` och
-hanteras som skyddat ([§5.4]).
+fungerar. dept44 ger jobbet `RESTRICTED` bara när det kastar ett undantag eller tar för lång tid. Ett fel loggas, och
+resten av körningen fortsätter ([§7.2]), så utan undantaget skulle jobbet se friskt ut också när alla batchar faller,
+t.ex. för att behörigheten till Citizen saknas. Undantaget visar däremot inte att jobbet aldrig startar, och statusen
+finns bara i minnet i den pod som körde jobbet. Åldern på den senaste kontrollen visar alla de felen, i varje pod, och
+också en enskild batch som faller. Det är ett fel som ska åtgärdas, inte något som väntar på ett beslut, så indikatorn
+är `DOWN` och larmar också medan en partsroll är oklassad. Indikatorn ser bara passet över `registry_person`. Ett fel i
+de andra passen, t.ex. att LegalEntity vägrar eller att en kund inte går att radera, ändrar inget `checked` och syns
+bara genom undantaget. Undantaget syns också direkt efter körningen, medan indikatorn larmar först när gränsen har
+passerats. Nackdelen är att det räcker att något faller en natt för att tjänsten ska vara `RESTRICTED` från körningens
+slut, och `DOWN` när gränsen har passerats, till nästa lyckade körning. Under tiden larmar inte ett annat fel som ger
+samma status, t.ex. en oklassad partsroll eller ett dead letter. Det accepteras. Blir det ett problem kan jobbet köra om
+de misslyckade batcharna. Ett företag där det inte gick att avgöra vem som äger det har ingen person att kontrollera och
+omfattas inte. Det har `UNKNOWN` och hanteras som skyddat ([§5.4]).
 
 ## Beslut 98: En sida skrivs ut som Spring Datas PagedModel
 

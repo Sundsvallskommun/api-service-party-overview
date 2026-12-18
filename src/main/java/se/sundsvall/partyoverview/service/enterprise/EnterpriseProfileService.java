@@ -78,14 +78,16 @@ public class EnterpriseProfileService {
 	 * Writes the company's profile, unless the stored profile was fetched at the same time or later. Must be called in a
 	 * transaction that has locked the customer.
 	 *
-	 * @param customer       the company, locked
-	 * @param fetchedProfile the profile, with its officers and when it was fetched
+	 * @param  customer       the company, locked
+	 * @param  fetchedProfile the profile, with its officers and when it was fetched
+	 * @return                true if the profile was written or replaced, and false if only {@code fetched} moved or
+	 *                        nothing changed
 	 */
-	public void write(final CustomerEntity customer, final FetchedProfile fetchedProfile) {
+	public boolean write(final CustomerEntity customer, final FetchedProfile fetchedProfile) {
 		final var fetched = fetchedProfile.fetched();
 		final var stored = enterpriseProfileRepository.findById(customer.getId());
 		if (stored.isPresent() && !fetched.isAfter(stored.get().getFetched())) {
-			return;
+			return false;
 		}
 
 		final var profile = normalize(fetchedProfile.profile());
@@ -93,7 +95,7 @@ public class EnterpriseProfileService {
 		final var contentHash = contentHash(profile, officers);
 		if (stored.isPresent() && contentHash.equals(stored.get().getContentHash())) {
 			stored.get().setFetched(fetched);
-			return;
+			return false;
 		}
 
 		final EnterpriseProfileEntity entity;
@@ -108,6 +110,7 @@ public class EnterpriseProfileService {
 		}
 		writeChildren(entity, profile);
 		contactRepository.saveAll(officers.stream().map(officer -> toContact(customer, officer)).toList());
+		return true;
 	}
 
 	private void writeChildren(final EnterpriseProfileEntity entity, final EnterpriseProfile profile) {

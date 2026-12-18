@@ -140,7 +140,8 @@ Fel från Citizen hanteras olika beroende på var anropet görs:
        inte går att avgöra ([§5.3]).
 - *I uppslaget via REST:* 503 ([§6.1]).
 - *I den nattliga kontrollen:* en batch som misslyckas loggas, och dess kunder och personer tas med nästa natt. När
-  det är en batch med personer går larmet samma förmiddag ([§12.3]).
+  det är en batch med personer går larmet samma förmiddag ([§12.3]). En vägran, t.ex. 401, avslutar passet med en rad
+  på ERROR, och passets övriga kunder eller personer tas också med nästa natt ([§5.4]).
 - *401:* betyder att behörigheten i Metakatalogen saknas. Det är ett konfigurationsfel. I meddelandeflödet blir det en
   `ClientProblem`, och meddelandet dead-letteras så att larmet går ([§12.1]). Via REST blir det 502 ([§6.1]).
   README beskriver åtgärden: registrera behörigheten och flytta sedan tillbaka meddelandena.

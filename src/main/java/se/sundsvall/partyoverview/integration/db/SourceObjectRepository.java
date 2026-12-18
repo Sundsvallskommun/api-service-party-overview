@@ -1,9 +1,14 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
 
@@ -61,4 +66,38 @@ public interface SourceObjectRepository extends JpaRepository<SourceObjectEntity
 	 * @return                the number of committed rows, and of rows that this transaction has written
 	 */
 	long countByMunicipalityIdAndObjectTypeAndObjectId(String municipalityId, ObjectType objectType, String objectId);
+
+	/**
+	 * Reads, without locking them, the ids of the next tombstones of an object type in id order that have been tombstones
+	 * since before a point in time: counted from {@code modified}, or from {@code created} for a row that has never been
+	 * changed.
+	 *
+	 * @param  objectType the object type
+	 * @param  before     the point in time
+	 * @param  afterId    the id that the rows come after, or the empty string from the start
+	 * @param  limit      the most rows to read
+	 * @return            the rows' ids
+	 */
+	// JPQL for the parenthesised OR, which a derived query could only state by repeating three of the parameters
+	@Query("""
+		select s.id from SourceObjectEntity s
+		where s.objectType = :objectType and s.deleted = true and s.id > :afterId
+		and (s.modified < :before or (s.modified is null and s.created < :before))
+		order by s.id""")
+	List<String> findTombstoneIdsAfter(ObjectType objectType, OffsetDateTime before, String afterId, Limit limit);
+
+	/**
+	 * Deletes the rows among the ids that are still tombstones since before a point in time when the statement runs, as
+	 * {@link #findTombstoneIdsAfter} selects them, with one statement. Must be called in a transaction.
+	 *
+	 * @param  ids    the rows' ids
+	 * @param  before the point in time
+	 * @return        the number of rows deleted
+	 */
+	@Modifying
+	@Query("""
+		delete from SourceObjectEntity s
+		where s.id in :ids and s.deleted = true
+		and (s.modified < :before or (s.modified is null and s.created < :before))""")
+	int deleteTombstonesByIdIn(Collection<String> ids, OffsetDateTime before);
 }

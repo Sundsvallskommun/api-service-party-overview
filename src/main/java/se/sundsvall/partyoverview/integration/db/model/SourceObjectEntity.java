@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -27,7 +28,8 @@ import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
 @Table(name = "source_object",
 	uniqueConstraints = @UniqueConstraint(name = "uq_source_object_municipality_id_object_type_object_id_source", columnNames = {
 		"municipality_id", "object_type", "object_id", "source"
-	}))
+	}),
+	indexes = @Index(name = "idx_source_object_object_type_deleted", columnList = "object_type, deleted"))
 public class SourceObjectEntity {
 
 	@Id

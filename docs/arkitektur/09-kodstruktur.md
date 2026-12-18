@@ -21,14 +21,18 @@ se.sundsvall.partyoverview
 │  │                            ContactPersonService, TechnicalLogService, PartyRoleService, LabelService (katalogen
 │  │                            och kundens etiketter), PartyResolver (avgör partytypen för ett partyId med Citizen
 │  │                            och LegalEntity, §7.2), PartyLookup (Citizens och LegalEntitys svar för en ny kund,
-│  │                            i meddelandeflödet och via REST), RestCustomerWriter (låser eller skapar kunden när
-│  │                            ett anrop skapar den, och raderar den när den inte har något kvar, §7.2),
-│  │                            CustomerDeletion (vad som håller kvar en kund och raderingen av den, §3.6),
-│  │                            TechnicalLogProperties (lagringstiden och batchstorleken i technical-log, §8.2)
+│  │                            i meddelandeflödet, via REST och i den nattliga kontrollen), RestCustomerWriter
+│  │                            (låser eller skapar kunden när ett anrop skapar den, och raderar den när den inte har
+│  │                            något kvar, §7.2), CustomerDeletion (vad som håller kvar en kund och raderingen av den,
+│  │                            §3.6), TechnicalLogProperties (lagringstiden och batchstorleken i technical-log, §8.2)
 │  ├─ message/                  MessageService (ingen tx), MessageWriter (tx via DeadlockRetry), PartyClassifier och
 │  │                            RoleClassifications (klassar parterna, §5.3), PreparedMessage (meddelandet med svaren
 │  │                            från Citizen och LegalEntity), VersionDecision (versionsmatrisen, §3.4)
-│  ├─ protection/               ProtectionService (räknar om kundens skyddsnivå och skriver personer i registry_person)
+│  ├─ protection/               ProtectionService (räknar om kundens skyddsnivå och skriver personer i registry_person),
+│  │                            ProtectionRefreshService (den nattliga kontrollens pass, ingen tx, §5.4),
+│  │                            ProtectionRefreshWriter (batcharnas transaktioner, med kunderna låsta först),
+│  │                            CompanyAnswer och PersonAnswer (LegalEntitys och Citizens svar i en batch),
+│  │                            ProtectionProperties (protection.* i §12)
 │  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileReader (läser profilen
 │  │                            och arbetsställena), EnterpriseSniCodes (räknar fram företagets SNI-koder ur
 │  │                            arbetsställenas), SniClassificationService (skriver och läser SNI-trädet)
