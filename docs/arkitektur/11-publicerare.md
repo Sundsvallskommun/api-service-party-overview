@@ -231,15 +231,17 @@ och ingen RabbitMQ idag. Analysen är gjord på `origin/main` (2026-10-19).
   saknas på flera ställen och Camundas anrop inte får ändras. Camunda skriver via REST-API:t och täcks därför.
   Schedulers, noteringar, beslut, fastigheter och bilagor publiceras inte.
 - **Vem:** `Identifier`: `AD_ACCOUNT` eller `PARTY_ID`. Annars `SYSTEM`.
+- **Aktiviteter:** `CREATED` när ärendet skapas, `DELETED` när det raderas och `UPDATED` vid varje annan
+  publiceringspunkt, också när bara status eller en part ändras.
 - **Radering:** Bara hård radering finns, och den publiceras som `DELETE`. Ärendet finns inte kvar när relayn körs, så
   versionen sparas på outbox-raden ([§11.1]). Det finns ingen restore.
 - **Version:** `ErrandEntity.version` (`@Version int`, skickas som long). Publiceringspunkten sätter `updated` på
   ärendet, så att både versionen och `sourceModified` ändras även när bara en part ändras. Det verifieras med ett IT.
 - **Envelope:** `objectId` = `ErrandEntity.id`, ett `Long` som skickas som sträng och som Casedatas
-  `GET …/errands/{errandId}` tar, `reference` = `errandNumber`, `title` = `case_type.display_name` följt av
-  `caseTitleAddition`, `category` = `caseType`, `status` = `status.statusType`, `sourceCreated` = `created`,
-  `sourceModified` = `updated` (annars `created`), `namespace`. `externalCaseId`, `description` och `phase` skickas
-  inte.
+  `GET …/errands/{errandId}` tar, `reference` = `errandNumber`, `title` = `case_type.display_name` och
+  `caseTitleAddition` med ett mellanslag emellan, `category` = `caseType`, `status` = `status.statusType`,
+  `sourceCreated` = `created`, `sourceModified` = `updated` (annars `created`), `namespace`. `externalCaseId`,
+  `description` och `phase` skickas inte.
 - **Parter:** `errand.stakeholders`, där `PERSON` blir `PRIVATE` och `ORGANIZATION` blir `ENTERPRISE`. `personId`
   skickas som partyId bara om det är ett UUID. `organizationNumber` skickas som legalId bara när partyId saknas.
   `roles`, namn, alla adresser och `contactChannels` följer med, där `CELLPHONE` och `PHONE` blir `PHONE`. Adresserna
