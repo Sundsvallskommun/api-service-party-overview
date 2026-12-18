@@ -239,7 +239,7 @@ begränsat ([beslut 25b]). Förebilder i SM finns i `integration/db/search/` och
 - Klientens tidsgränser sätts uttryckligen ([§12]), så att en OpenSearch som hänger inte håller relayn kvar.
 - Adressen sätts per miljö i konfigurationen. Sökningen är avstängd som standard.
 - Varje miljö har en egen OpenSearch-container, som SupportManagement, tills ett riktigt kluster finns ([beslut 38],
-  T2). Den nås på `partyoverview-opensearch:9200` utan inloggning. Containern har
+  T2). Den nås på port 9200 utan inloggning. Containern har
   `indices.query.bool.max_clause_count: 4096` ([beslut 25b]), och testcontainern samma värde. Ett riktigt kluster med
   inloggning får användare och lösenord via sealed secrets.
 - Indexet heter `customer` och innehåller alla kommuner, med `municipalityId` som filter.

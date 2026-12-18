@@ -962,14 +962,15 @@ att ta reda på står i [§13.1].
 - En OpenSearch-container för party-overview i test och produktion, uppsatt som SupportManagements med
   `opensearch-chart`, tills ett riktigt kluster finns ([beslut 38]). Den kör OpenSearch 3.6 och har
   `indices.query.bool.max_clause_count: 4096` ([beslut 25b]).
-- Chartet och dess bild hämtas från quay, och containern nås på `partyoverview-opensearch:9200`.
-- Ingen inloggning, som SM:s. En NetworkPolicy släpper bara in party-overviews poddar ([beslut 38]).
+- Chartet och dess bild hämtas från quay.
+- Ingen inloggning och ingen Route, som SM:s. Nätverkspolicyerna släpper bara in poddar i party-overviews namespace
+  ([beslut 38]).
 
 **Acceptans:**
 
 - party-overview når containern i varje miljö.
-- Bara party-overviews poddar når port 9200, och en pod i ett annat namespace gör det inte. Drift når containern med
-  `oc port-forward`.
+- Bara poddar i party-overviews namespace når port 9200, och en pod i ett annat namespace gör det inte. Drift når
+  containern med `oc port-forward`.
 - Containern kör OpenSearch 3.6, samma version som `backend.version` i [§12].
 - `GET _cluster/settings?include_defaults=true` visar `indices.query.bool.max_clause_count` 4096.
 

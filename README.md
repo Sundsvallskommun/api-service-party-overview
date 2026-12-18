@@ -526,20 +526,21 @@ policy. The topology is declared in the rabbitmq-topology repository, and the AM
 
 ## OpenSearch
 
-Each environment has an OpenSearch 3.6 container of its own, `partyoverview-opensearch`, until a real cluster exists
-([decision 38][beslut-38]). It is set up as SupportManagement's: `opensearch-chart` in the service's deployment chart in
-GitLab, `argocd/api-services/party-overview`, with the chart and its image from `quay.sundsvall.se/api-fabriken`. The
-service reaches it at `http://partyoverview-opensearch:9200`, but does not use it until the customer search is built
-([section 6.2][sok]).
+Each environment has an OpenSearch 3.6 container of its own until a real cluster exists ([decision 38][beslut-38]). It
+is set up as SupportManagement's: `opensearch-chart` in the service's deployment chart, with the chart and its image
+from Quay. The service reaches it on port 9200 in its own namespace, but does not use it until the customer search is
+built ([section 6.2][sok]).
 
-- The security plugin is off, so there is no login. A network policy lets only the service's pods reach port 9200.
+- The security plugin is off, so there is no login. The container has no route, and the network policies let only pods
+  in the service's namespace reach port 9200.
 - The index is kept in an `emptyDir`, so a restarted pod starts without it, and it is rebuilt from the database.
 - `indices.query.bool.max_clause_count` is 4096, the ceiling the search queries are sized for.
 
-Operations reach the container through OpenShift:
+Operations reach the container through OpenShift, with the namespace and the container's service from the deployment
+chart:
 
 ```bash
-oc port-forward -n af-partyoverview svc/partyoverview-opensearch 9200:9200
+oc port-forward -n <namespace> svc/<opensearch-service> 9200:9200
 curl -s localhost:9200
 curl -s 'localhost:9200/_cluster/settings?include_defaults=true&filter_path=**.max_clause_count'
 ```

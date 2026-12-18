@@ -225,9 +225,10 @@ Del av [arkitekturen för party-overview](README.md).
 
 - OpenSearch innehåller personuppgifter: namn, adress, kontaktuppgifter och noteringar.
 
-  **Hantering:** Containern har ingen inloggning. En NetworkPolicy släpper bara in party-overviews poddar, och drift
-  når den via OpenShift ([beslut 38]). Den tar inga snapshots. Ett riktigt kluster och dess snapshots begränsas som
-  databasen. En raderad kund tas bort ur indexet via kön. Loggar innehåller bara antal och `customer.id`.
+  **Hantering:** Containern har ingen inloggning och ingen Route. Nätverkspolicyerna släpper bara in poddar i
+  party-overviews namespace, och drift når den via OpenShift ([beslut 38]). Den tar inga snapshots. Ett riktigt
+  kluster och dess snapshots begränsas som databasen. En raderad kund tas bort ur indexet via kön. Loggar innehåller
+  bara antal och `customer.id`.
 
 - Noteringarnas bilagor kontrolleras inte mot skadlig kod, och alla filtyper tas emot ([beslut 79]).
 

@@ -524,8 +524,9 @@ färdtjänst.
 
 party-overview får en egen OpenSearch-container per miljö i väntan på ett riktigt kluster, som SupportManagement har.
 Indexnamnet `customer` behöver därför inget miljöprefix. Containern kommer från `opensearch-chart` i tjänstens
-deployment-chart och nås på `partyoverview-opensearch:9200`. Som SM:s har den ingen inloggning: säkerhetspluginen är
-avstängd, och en NetworkPolicy släpper bara in party-overviews poddar. Drift når den via OpenShift.
+deployment-chart och nås på port 9200 i party-overviews namespace. Som SM:s har den ingen inloggning:
+säkerhetspluginen är avstängd, den har ingen Route, och nätverkspolicyerna släpper bara in poddar i party-overviews
+namespace. Drift når den via OpenShift.
 
 **Valdes bort:**
 
@@ -533,7 +534,8 @@ avstängd, och en NetworkPolicy släpper bara in party-overviews poddar. Drift n
 - Säkerhetspluginen påslagen, med inloggningen som sealed secrets.
 
 **Skäl:** Indexet byggs alltid om från databasen, så en enkel container räcker tills klustret finns. Chartet har varken
-certifikat för transportlagret eller en intern användare, och NetworkPolicyn släpper bara in tjänstens egna poddar.
+certifikat för transportlagret eller en intern användare. Plattformens policyer släpper in alla poddar i samma
+namespace, och där kör bara party-overview och containern.
 Hibernate Search tar användare, lösenord och https i konfigurationen, så tjänsten behöver ingen ändring när ett kluster
 med inloggning finns.
 
