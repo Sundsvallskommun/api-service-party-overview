@@ -2024,8 +2024,8 @@ publiceringarna på exchangen nackas ([§13.3]). Dess meddelanden kan följa en 
 nytt enum-värde, så kroppen läses inte förrän källan är känd. Brokern kan inte sortera på källa, eftersom källan bara
 står i en header. En regel skulle binda alla konsumenter till party-overviews källor, och en lista måste ändras i
 party-overview för varje ny publicerare. En WARN per meddelande skulle fylla loggen med andra konsumenters trafik.
-dept44-starterns loggrad på INFO skrivs ändå för varje meddelande, också för ett som hoppas över, med producentens
-`X-Sent-By` i MDC-fältet `sent_by`, som PII-maskningen inte rör ([§13.3]). Headern kontrolleras inte, och CloudEvents
+dept44-starterns loggrad på INFO skrivs ändå för varje meddelande, också för ett som hoppas över, men utan
+producentens `X-Sent-By`, som tas bort innan startern läser den ([§9]). Headern kontrolleras inte, och CloudEvents
 tillåter en källa per objekt, t.ex. `/errands/123`. Utan tak skulle varje sådant meddelande ge en WARN, och mängden
 skulle växa så länge podden körs. Ett värde som loggas som det är kan med en radbrytning se ut som en egen loggrad.
 Priset är att en källa med ett felstavat namn, eller som publicerar innan dess rad är driftsatt, tappar sina
