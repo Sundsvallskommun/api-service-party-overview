@@ -523,11 +523,19 @@ färdtjänst.
 ## Beslut 38: Egen OpenSearch-container per miljö
 
 party-overview får en egen OpenSearch-container per miljö i väntan på ett riktigt kluster, som SupportManagement har.
-Indexnamnet `customer` behöver därför inget miljöprefix.
+Indexnamnet `customer` behöver därför inget miljöprefix. Containern kommer från `opensearch-chart` i tjänstens
+deployment-chart och nås på `partyoverview-opensearch:9200`. Som SM:s har den ingen inloggning: säkerhetspluginen är
+avstängd, och en NetworkPolicy släpper bara in party-overviews poddar. Drift når den via OpenShift.
 
-**Valdes bort:** Att dela kluster med SupportManagement.
+**Valdes bort:**
 
-**Skäl:** Indexet byggs alltid om från databasen, så en enkel container räcker tills klustret finns.
+- Att dela kluster med SupportManagement.
+- Säkerhetspluginen påslagen, med inloggningen som sealed secrets.
+
+**Skäl:** Indexet byggs alltid om från databasen, så en enkel container räcker tills klustret finns. Chartet har varken
+certifikat för transportlagret eller en intern användare, och NetworkPolicyn släpper bara in tjänstens egna poddar.
+Hibernate Search tar användare, lösenord och https i konfigurationen, så tjänsten behöver ingen ändring när ett kluster
+med inloggning finns.
 
 ## Beslut 39: Vad som är sökbart
 
