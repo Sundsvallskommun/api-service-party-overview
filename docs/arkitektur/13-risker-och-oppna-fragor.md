@@ -225,8 +225,10 @@ Del av [arkitekturen för party-overview](README.md).
 
 - OpenSearch innehåller personuppgifter: namn, adress, kontaktuppgifter och noteringar.
 
-  **Hantering:** Åtkomsten till klustret och dess snapshots begränsas som för databasen. En raderad kund tas bort ur
-  indexet via kön. Loggar innehåller bara antal och `customer.id`.
+  **Hantering:** Containern har ingen inloggning och ingen Route. Nätverkspolicyerna släpper bara in poddar i
+  party-overviews namespace, och drift når den via OpenShift ([beslut 38]). Den tar inga snapshots. Ett riktigt
+  kluster och dess snapshots begränsas som databasen. En raderad kund tas bort ur indexet via kön. Loggar innehåller
+  bara antal och `customer.id`.
 
 - Noteringarnas bilagor kontrolleras inte mot skadlig kod, och alla filtyper tas emot ([beslut 79]).
 
@@ -579,6 +581,7 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 35]: 00-beslutslogg.md#beslut-35-ingen-särskild-loggning-av-läsningar-av-skyddade-kunder
 [§13.2]: #132-förutsättningar-före-driftsättning
 [beslut 37]: 00-beslutslogg.md#beslut-37-casedata-publicerar-bara-sbk_mex-tills-vidare
+[beslut 38]: 00-beslutslogg.md#beslut-38-egen-opensearch-container-per-miljö
 [beslut 50]: 00-beslutslogg.md#beslut-50-party-assets-publicerar-bara-asset-typer-på-en-vitlista
 [§7.1]: 07-integrationer.md#71-uppslag-av-partyid
 [beslut 21]: 00-beslutslogg.md#beslut-21-namn-och-adress-nyast-vinner
