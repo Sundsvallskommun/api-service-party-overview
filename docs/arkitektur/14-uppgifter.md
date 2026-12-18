@@ -1164,6 +1164,8 @@ att ta reda på står i [§13.1].
 - Varje publiceringspunkt i [§11.5] ger en outbox-rad. Schedulers, noteringar och beslut ger ingen.
 - En PATCH av en enskild part ökar ärendets version och `updated`. Det verifieras med ett IT.
 - Ett API-anrop blir ett meddelande med alla aktiviteter.
+- Ett nytt ärende ger aktiviteten `CREATED`, en radering `DELETED` och varje annan ändring `UPDATED`, också en
+  ändring av bara status eller en part ([§11.5]).
 - En radering publiceras som `DELETE` med versionen från outbox-raden.
 - `confidential = true` publiceras som `DELETE`. När flaggan tas bort publiceras `UPDATE` med högre version.
 - Meddelandet innehåller aldrig `personId` som inte är ett UUID, `extraParameters`, `authorizedSignatory` eller
@@ -1172,7 +1174,7 @@ att ta reda på står i [§13.1].
 - En kanal som förekommer flera gånger på en part skickas en gång ([§11.1]).
 - En parts alla adresser skickas med sin `addressCategory` som typ, och `street` och `houseNumber` blir `street`
   ([§11.5]). En adress utan kategori skickas som `POSTAL_ADDRESS`, och en part får högst 10 adresser.
-- Titeln, `display_name` följt av `caseTitleAddition`, ryms inom 512 tecken ([§3.1]).
+- Titeln, `display_name` och `caseTitleAddition` med ett mellanslag emellan, ryms inom 512 tecken ([§3.1]).
 - `organizationNumber` skickas utan bindestreck och utan ett inledande `16` ([§3.1]). En enskild firmas nummer, med 10
   eller 12 siffror, skickas med `ENTERPRISE`. Ett värde som inte följer formatet, kontrollsiffran inräknad, skickas
   inte.
