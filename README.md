@@ -546,8 +546,8 @@ traffic. The rules are in [section 12.1][dead-letters].
    message's id is masked in the log. When the service rejected the message itself, for a header or the body, the
    reason is in that WARN's stack trace, and the container also logs an ERROR with the same stack trace but without
    the request id. No line has the body.
-2. Delete each `CUSTOMER UPDATE` whose `sourceModified`, also in the header `cloudEvents:time`, is 30 days old or
-   older, and ask the source to publish the customer again if it still has the customer. A deleted customer's
+2. Delete each `CUSTOMER UPDATE` whose `sourceModified` is 30 days old or older, and ask the source to publish the
+   customer again if it still has the customer. A deleted customer's
    tombstone is kept for 30 days, so after that an older `CUSTOMER UPDATE` creates the customer again. The technical
    log cannot tell whether the customer was deleted, since it can be deleted on the person's request. A bulk load
    sends each customer with its `sourceModified` from the source, often months or years old, so its `CUSTOMER UPDATE`s
@@ -557,13 +557,19 @@ traffic. The rules are in [section 12.1][dead-letters].
    the version check keeps an old message from overwriting a newer one.
 
 The dead letters hold personal data: legalIds, partyIds, names, addresses, contact channels and who performed an
-activity. Read them in RabbitMQ only, and never copy a message into a ticket, a chat or an e-mail.
+activity. Read them in RabbitMQ only, and never copy a message into a ticket, a chat or an e-mail. In RabbitMQ
+Management, read them with "Get messages" in the mode "Nack message requeue true", which leaves them in the queue.
+"Automatic ack" and "Reject requeue false" delete them, and "Reject requeue true" counts against the dead letter queue's
+`delivery-limit`.
 
-To delete messages, such as one source's or the old `CUSTOMER UPDATE`s, read them out with a script that filters on the
-headers: `cloudEvents:source`, or `cloudEvents:type` and `cloudEvents:time`. The script never prints, logs or saves a
-message. It acks the messages it deletes, and never rejects the ones it keeps with `basic.reject`: the dead letter queue
-has only rabbitmq-topology's base policy, and so the quorum queue's default `delivery-limit: 20`. A message that has
-been rejected 20 times is deleted.
+To delete messages, such as one source's or the old `CUSTOMER UPDATE`s, read them out with a script. It filters on
+`cloudEvents:source`, or on `cloudEvents:type` and the body's `sourceModified`, which it reads in memory. The service
+does not check `cloudEvents:time`, so it may differ from `sourceModified`. The script never prints, logs or saves a
+message. It acks the messages it deletes. It keeps the others unacked until the queue is empty, and then puts them all
+back with one `basic.nack` with `multiple` and `requeue`. A message put back is delivered again first, so putting them
+back one at a time returns the same message over and over. A `basic.reject`, or a channel that closes with messages
+unacked, counts against the dead letter queue's `delivery-limit`: the queue has only rabbitmq-topology's base policy,
+and so the quorum queue's default of 20. A message is deleted when it is rejected a 21st time.
 
 ## OpenSearch
 

@@ -110,9 +110,9 @@ class SourcePropertiesTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"rest", "Legal_Entity", "1A", "_A"
+		"rest", "Legal_Entity", "1A", "_A", "A-B", "A B", "ÄRENDE"
 	})
-	void failsForANameThatIsNotUpperCase(final String source) {
+	void failsForANameThatBreaksTheRule(final String source) {
 		runner.withPropertyValues(QUEUE, SUFFIX, "integration.sources[0]=" + source)
 			.run(context -> assertThatTheValidationError(context)
 				.extracting(FieldError::getField, FieldError::getCode)

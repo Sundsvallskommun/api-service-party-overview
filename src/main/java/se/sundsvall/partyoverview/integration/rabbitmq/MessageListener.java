@@ -150,10 +150,9 @@ public class MessageListener implements RabbitListenerConfigurer {
 	}
 
 	/**
-	 * @return the source's name as it is logged: on one line, without characters outside printable ASCII, and cut to
-	 *         {@value SourceProperties#SOURCE_NAME_LENGTH} characters, the longest a source name may be. A header that is
-	 *         not a string
-	 *         is named by its type.
+	 * @return the source's name as it is logged: sanitized with dept44's {@code sanitizeForLogging}, on one line, and cut
+	 *         to {@value SourceProperties#SOURCE_NAME_LENGTH} characters, the longest a source name may be. A header that
+	 *         is not a string is named by its type.
 	 */
 	private static String nameOf(final Object sourceHeader) {
 		final String name;
@@ -178,7 +177,7 @@ public class MessageListener implements RabbitListenerConfigurer {
 			return;
 		}
 		if (sourceHeader instanceof final String string && !string.equals(name)) {
-			// Otherwise a configured name with a stray character, such as a non-breaking space, logs as the name itself
+			// Otherwise a configured name with a stray character, such as a zero-width space, logs as the name itself
 			LOG.warn("Skipped a message from the source '{}', which is not in integration.sources: the header has other characters, left out or cut here. "
 				+ "Its later messages are skipped without another WARN", name);
 		} else {

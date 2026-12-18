@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.boot.health.contributor.Status.DOWN;
@@ -80,14 +81,18 @@ class DeadLetterHealthIndicatorTest {
 		assertThat(health.getDetails()).containsExactly(Map.entry(DEAD_LETTER_QUEUE, 3));
 	}
 
+	/**
+	 * The dead letter queue is still checked, in a call of its own, since the missing queue closed the channel.
+	 */
 	@Test
 	void isDownWhenTheQueueIsMissing() throws IOException {
-		givenTheQueues(Map.of(DEAD_LETTER_QUEUE, 0));
+		givenTheQueues(Map.of(DEAD_LETTER_QUEUE, 3));
 
 		final var health = indicator.health();
 
 		assertThat(health.getStatus()).isEqualTo(DOWN);
-		assertThat(health.getDetails()).containsExactly(Map.entry(QUEUE, "missing"));
+		assertThat(health.getDetails()).containsExactly(Map.entry(QUEUE, "missing"), Map.entry(DEAD_LETTER_QUEUE, 3));
+		verify(connectionMock, times(2)).createChannel(false);
 	}
 
 	@Test

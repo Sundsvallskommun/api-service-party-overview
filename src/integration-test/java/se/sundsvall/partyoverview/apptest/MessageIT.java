@@ -235,22 +235,24 @@ class MessageIT extends AbstractAppTest {
 		assertThatJson(health("/readiness")).node("status").isEqualTo("UP");
 		assertThat(restTemplate.getForEntity("/2281/customers/" + CUSTOMER, String.class).getStatusCode()).isEqualTo(NOT_FOUND);
 		assertThat(output).contains("The body breaks the message contract at /parties/0/partyId, which must be a UUID");
+		assertThat(output).contains("The body breaks the message contract at /parties/0/legalId, which must be a string");
 		// Not in a stack trace or an MDC field, which the PII masking does not cover
 		assertThat(output).doesNotContain(LEGAL_ID_IN_THE_LOG_TEST);
 	}
 
 	@Test
-	void test07_skipsAnUnknownSource() throws Exception {
+	void test07_skipsAnUnknownSource(final CapturedOutput output) throws Exception {
 		givenTheTopology();
+		final var requestId = UUID.randomUUID().toString();
 
 		// A CUSTOMER message is applied without the source's roles, so it would create the customer if it were applied
-		publish("ANOTHER_CONSUMERS_SOURCE", "customer.update", "unknown-source-update");
+		publish("ANOTHER_CONSUMERS_SOURCE", "customer.update", "unknown-source-update", properties -> properties.setHeader("x-request-id", requestId));
 		// The queue delivers in order, so the message is handled once the next one is applied
 		publish("CASE_DATA", "customer.update", "customer-update");
 
 		awaitStatus("/2281/customers/" + CUSTOMER, OK);
+		awaitAcknowledged(output, requestId);
 		assertThat(restTemplate.getForEntity("/2281/customers/" + UNKNOWN_SOURCE_CUSTOMER, String.class).getStatusCode()).isEqualTo(NOT_FOUND);
-		assertThat(messageCount(DEAD_LETTER_QUEUE)).isZero();
 	}
 
 	@Test
@@ -284,14 +286,19 @@ class MessageIT extends AbstractAppTest {
 	 * whatever its source.
 	 */
 	@Test
-	void test10_readsAMessageWithTheBatchHeaderAsOneMessage() throws Exception {
+	void test10_readsAMessageWithTheBatchHeaderAsOneMessage(final CapturedOutput output) throws Exception {
 		givenTheTopology();
+		final var requestId = UUID.randomUUID().toString();
 
-		publish("ANOTHER_CONSUMERS_SOURCE", "customer.update", "unknown-source-update", properties -> properties.setHeader(SPRING_BATCH_FORMAT, BATCH_FORMAT_LENGTH_HEADER4));
+		publish("ANOTHER_CONSUMERS_SOURCE", "customer.update", "unknown-source-update", properties -> {
+			properties.setHeader(SPRING_BATCH_FORMAT, BATCH_FORMAT_LENGTH_HEADER4);
+			properties.setHeader("x-request-id", requestId);
+		});
 		publish("CASE_DATA", "customer.update", "customer-update", properties -> properties.setHeader(SPRING_BATCH_FORMAT, BATCH_FORMAT_LENGTH_HEADER4));
 
 		awaitStatus("/2281/customers/" + CUSTOMER, OK);
-		assertThat(messageCount(DEAD_LETTER_QUEUE)).isZero();
+		awaitAcknowledged(output, requestId);
+		assertThat(restTemplate.getForEntity("/2281/customers/" + UNKNOWN_SOURCE_CUSTOMER, String.class).getStatusCode()).isEqualTo(NOT_FOUND);
 	}
 
 	/**
@@ -322,6 +329,15 @@ class MessageIT extends AbstractAppTest {
 		final var response = restTemplate.getForEntity(path, String.class);
 		assertThat(response.getStatusCode()).isEqualTo(OK);
 		return response.getBody();
+	}
+
+	/**
+	 * The starter's line for the message: acknowledged, and so not dead-lettered.
+	 */
+	private void awaitAcknowledged(final CapturedOutput output, final String requestId) {
+		await().atMost(WAIT_SECONDS, SECONDS).untilAsserted(() -> assertThat(output.getOut().lines()
+			.filter(line -> line.contains("se.sundsvall.dept44.rabbitmq.messages") && line.contains(requestId)))
+			.singleElement().asString().contains("was acknowledged"));
 	}
 
 	private void awaitStatus(final String path, final HttpStatusCode status) {

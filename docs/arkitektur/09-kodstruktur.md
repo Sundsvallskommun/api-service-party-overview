@@ -108,14 +108,15 @@ se.sundsvall.partyoverview
   Lyssnaren kontrollerar headrarna i ordningen i [§3.1] och läser sedan kroppen med `MessageBodyReader`, som har en egen
   strikt `JsonMapper`. Den bygger på tjänstens `JsonMapper` med `rebuild()`, så att den har tjänstens moduler och
   inställningar, men stänger av typomvandlingen, så att ett värde av fel typ dead-letteras ([§3.7]). Jackson 3 läser ett
-  tal eller en sträng med bara siffror i ett tidpunktsfält, ett datum från en array eller en sträng med klockslag, och
-  ett UUID i base64, oavsett inställningar. `OffsetDateTime`, `LocalDate` och `UUID` läses därför med egna
-  deserialiserare: en tidpunkt bara från en sträng i ISO 8601-format med zon, ett datum bara från en sträng
-  `ÅÅÅÅ-MM-DD`, och ett UUID bara i formen med 36 tecken och bindestreck (`UuidUtil`). Ett okänt fält ignoreras
-  ([§3.1]). En kropp som inte går att läsa ger `AmqpRejectAndDontRequeueException` med fältets sökväg och vilken typ det
-  ska ha, men utan värdet och utan Jacksons undantag. Jacksons meddelanden citerar värdet, som kan vara ett
-  personnummer, och en stacktrace maskeras inte ([§12]). Tjänstens `JsonMapper` ändras inte, så REST-API:t läser som
-  förut, och `RegistryChangeListener` använder starterns konverterare.
+  tal eller en sträng med bara siffror i ett tidpunktsfält, ett datum från en array och ett UUID i base64, oavsett
+  inställningar, och som förval ett datum från en sträng med klockslag eller från ett tal som dagnummer.
+  `OffsetDateTime`, `LocalDate` och `UUID` läses därför med egna deserialiserare: en tidpunkt bara från en sträng i
+  ISO 8601-format med zon, ett datum bara från en sträng `ÅÅÅÅ-MM-DD` och ett UUID bara i formen med 36 tecken och
+  bindestreck (`UuidUtil`). Ett okänt fält ignoreras ([§3.1]). En kropp som inte går att läsa ger
+  `AmqpRejectAndDontRequeueException` med fältets sökväg och vilken typ det ska ha, men utan värdet och utan Jacksons
+  undantag. Jacksons meddelanden citerar värdet, som kan vara ett personnummer, och en stacktrace maskeras inte ([§12]).
+  Tjänstens `JsonMapper` ändras inte, så REST-API:t läser som förut, och `RegistryChangeListener` använder starterns
+  konverterare.
 - **`DeadLetterHealthIndicator`:** villkorad med `@ConditionalOnBooleanProperty("dept44.rabbitmq.enabled")`, samma
   tolkning som startern. `@ConditionalOnBean(ConnectionFactory.class)` fungerar inte på en komponent som tjänsten själv
   skannar in, eftersom villkoret utvärderas innan auto-konfigurationens `ConnectionFactory` finns. Då skulle

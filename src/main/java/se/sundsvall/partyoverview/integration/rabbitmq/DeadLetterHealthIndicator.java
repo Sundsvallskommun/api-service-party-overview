@@ -22,8 +22,8 @@ import org.springframework.stereotype.Component;
  * <p>
  * The direct container retries a missing queue without alerting, and dept44's {@code rabbitListeners} shows a container
  * that retries as {@code UP}, so this indicator is what shows that a queue is missing. Each queue is declared passively
- * in a channel of its own, since a queue that is missing closes the channel. A broker that cannot be reached, or that
- * refuses the AMQP user, gives {@code DOWN} with the error.
+ * in a call of its own, since a queue that is missing closes the channel, and the next call then gets another. A broker
+ * that cannot be reached, or that refuses the AMQP user, gives {@code DOWN} with the error.
  * <p>
  * The check runs on the listeners' connection, as dept44's own rabbit health does. Spring Boot's {@code RabbitTemplate}
  * bean publishes on a connection of its own, which the service would open for nothing, and which the broker blocks

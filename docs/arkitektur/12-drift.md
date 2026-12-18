@@ -238,11 +238,14 @@ resilience4j:
   en raderad kund igen och flyttas därför aldrig tillbaka. Det raderas, och källan publicerar kunden igen om den finns
   kvar där ([§3.4]).
 - Meddelanden som inte ska behandlas, t.ex. en källas eller de gamla `CUSTOMER UPDATE`, läses ut och raderas med ett
-  skript som filtrerar på headrarna `cloudEvents:source`, `cloudEvents:type` och `cloudEvents:time`. Skriptet skriver
-  aldrig ut, loggar eller sparar ett meddelande, eftersom dead letters har personuppgifter ([§13.3]). Det ackar det som
-  raderas. Det som behålls avvisas aldrig med `basic.reject`, eftersom dead
-  letter-kön bara har rabbitmq-topologys grundpolicy och därmed quorum-köns förval `delivery-limit: 20`. Ett meddelande
-  som har avvisats 20 gånger raderas.
+  skript. Det filtrerar på `cloudEvents:source`, eller på `cloudEvents:type` och kroppens `sourceModified`, som det
+  läser i minnet. Tjänsten kontrollerar inte `cloudEvents:time` ([§3.1]), så den kan skilja sig från `sourceModified`.
+  Skriptet skriver aldrig ut, loggar eller sparar ett meddelande, eftersom dead letters har personuppgifter ([§13.3]).
+  Det ackar det som raderas. Det som behålls håller skriptet oackat tills kön är tom, och lägger sedan tillbaka allt
+  med en `basic.nack` med `multiple` och `requeue`. Ett meddelande som läggs tillbaka levereras först igen, så ett i
+  taget ger samma meddelande om och om igen. En `basic.reject`, eller en kanal som stängs med oackade meddelanden,
+  räknas mot dead letter-köns `delivery-limit`: kön har bara rabbitmq-topologys grundpolicy och därmed quorum-köns
+  förval 20. Ett meddelande raderas när det avvisas för 21:a gången.
 
 ## 12.2 Larm för oklassade partsroller
 

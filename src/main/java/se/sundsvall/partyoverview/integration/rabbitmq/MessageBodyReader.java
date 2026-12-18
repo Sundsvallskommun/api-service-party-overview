@@ -34,10 +34,11 @@ import static se.sundsvall.partyoverview.integration.util.UuidUtil.isUuid;
  * The mapper is the service's own, rebuilt so that it has the service's modules and settings, but without any type
  * coercion: a value of the wrong type fails instead of being converted. The coercions are turned off per type, so that
  * they hold whatever the service's mapper allows: a string or a decimal into an integer, and a number or a boolean into
- * a string. Jackson also reads a number or a string of digits as a timestamp, a date from an array or a string with a
- * time, and a UUID in base64, whatever its settings, so {@link OffsetDateTime} is read only from a string in ISO 8601
- * with an offset, {@link LocalDate} only from a string {@code yyyy-MM-dd}, and a {@link UUID} only in its form with 36
- * characters and hyphens. An unknown field is ignored. The service's mapper is left as it is.
+ * a string. Jackson also reads a number or a string of digits as a timestamp, a date from an array and a UUID in
+ * base64, whatever its settings, and by default a date from a string with a time or from a number of days. So
+ * {@link OffsetDateTime} is read only from a string in ISO 8601 with an offset, {@link LocalDate} only from a string
+ * {@code yyyy-MM-dd}, and a {@link UUID} only in its form with 36 characters and hyphens. An unknown field is ignored.
+ * The service's mapper is left as it is.
  * <p>
  * A body that cannot be read is rejected with an exception that names the field and what it must be, but not its
  * value. Jackson's own messages quote the value, which may be a personal identity number, and a stack trace is not
@@ -168,12 +169,10 @@ public class MessageBodyReader {
 	 */
 	private static final class StrictDeserializer<T> extends StdScalarDeserializer<T> {
 
-		private final Class<T> type;
 		private final Function<String, T> parser;
 
 		private StrictDeserializer(final Class<T> type, final Function<String, T> parser) {
 			super(type);
-			this.type = type;
 			this.parser = parser;
 		}
 
@@ -185,7 +184,7 @@ public class MessageBodyReader {
 					return value;
 				}
 			}
-			throw MismatchedInputException.from(jsonParser, type, "Not " + EXPECTED.get(type));
+			throw MismatchedInputException.from(jsonParser, handledType(), "Not " + EXPECTED.get(handledType()));
 		}
 	}
 }

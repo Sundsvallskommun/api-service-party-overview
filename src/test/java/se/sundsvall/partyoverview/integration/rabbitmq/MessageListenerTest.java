@@ -272,7 +272,7 @@ class MessageListenerTest {
 	 */
 	@Test
 	void saysWhenTheLoggedNameDiffersFromTheHeader(final CapturedOutput output) {
-		listener.onMessage(message(body()).setHeader(SOURCE, "BYGGR\u00a0").build());
+		listener.onMessage(message(body()).setHeader(SOURCE, "BYGGR\u200b").build());
 
 		assertThat(output.getOut().lines().filter(line -> line.contains("'BYGGR'")))
 			.singleElement().asString().contains("the header has other characters");
@@ -286,9 +286,19 @@ class MessageListenerTest {
 	}
 
 	@Test
-	void stopsLoggingUnknownSourcesAfter100(final CapturedOutput output) {
-		IntStream.rangeClosed(1, 100).forEach(i -> listener.onMessage(message(body()).setHeader(SOURCE, "UNKNOWN_" + i + "_X").build()));
-		assertThat(output).contains("UNKNOWN_100_X", "100 sources that are not in integration.sources have been logged");
+	void warnsOnceWhen100UnknownSourcesAreLogged(final CapturedOutput output) {
+		skip100UnknownSources();
+
+		assertThat(output).contains("UNKNOWN_100_X");
+		assertThat(output.getOut().lines().filter(line -> line.contains("have been logged")))
+			.singleElement().asString().contains("WARN", "100 sources that are not in integration.sources have been logged");
+		// After the 100th name, not before
+		assertThat(output.getOut().lines().toList().getLast()).contains("have been logged");
+	}
+
+	@Test
+	void doesNotLogThe101stUnknownSource(final CapturedOutput output) {
+		skip100UnknownSources();
 
 		listener.onMessage(message(body()).setHeader(SOURCE, "UNKNOWN_101_X").build());
 
@@ -304,6 +314,10 @@ class MessageListenerTest {
 		// Also @ConditionalOnBooleanProperty and every other condition, which are all meta-annotated with @Conditional
 		assertThat(MergedAnnotations.from(MessageListener.class, SearchStrategy.TYPE_HIERARCHY).isPresent(Conditional.class)).isFalse();
 		assertThat(scanner.findCandidateComponents("se.sundsvall.partyoverview")).isEmpty();
+	}
+
+	private void skip100UnknownSources() {
+		IntStream.rangeClosed(1, 100).forEach(i -> listener.onMessage(message(body()).setHeader(SOURCE, "UNKNOWN_" + i + "_X").build()));
 	}
 
 	private void assertDeadLettered(final Message message, final String reason) {
