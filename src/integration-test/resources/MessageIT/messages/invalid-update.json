@@ -1,0 +1,8 @@
+{
+	"operation": "UPDATE",
+	"objectType": "ERRAND",
+	"municipalityId": "2281",
+	"objectId": "errand-2",
+	"version": 1,
+	"parties": []
+}

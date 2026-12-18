@@ -62,9 +62,11 @@ Del av [arkitekturen för party-overview](README.md).
   ([§3.7]). Visar driften att meddelandena blir för stora får kontraktet tak, som en major-ändring som publicerarna
   måste följa ([§3.1]).
 
-- Dead letter-köerna innehåller personuppgifter (legalId och namn) och har ingen TTL.
+- Dead letter-köerna innehåller personuppgifter (legalId, partyId, namn, adresser, kontaktuppgifter och vem som
+  utförde en aktivitet) och har ingen TTL.
 
-  **Hantering:** Publicerarna skickar partyId när de kan. Utöver drift och utvecklare har bara party-overviews
+  **Hantering:** Publicerarna skickar partyId när de kan. Dead letters läses bara i RabbitMQ och kopieras aldrig till
+  ärenden, chatt eller e-post (README). Utöver drift och utvecklare har bara party-overviews
   AMQP-användare åtkomst. Den har read på dead letter-kön för den passiva deklarationen ([§12.1]), och med den kan
   dead letters också konsumeras och därmed tas bort. Lösenordet finns i secreten i party-overviews namespace ([§3.2]).
   Larmet ([§12.1]) gör att köerna töms snabbt.
@@ -133,8 +135,16 @@ Del av [arkitekturen för party-overview](README.md).
 - En kö eller AMQP-användare som saknas stoppar inte tjänsten ([beslut 68]). Saknas användaren väntar meddelandena i kön
   tills den finns. Saknas kön når meddelandena inte party-overview och måste publiceras om ([beslut 114]).
 
-  **Hantering:** `DeadLetterHealthIndicator` är `DOWN` med köns namn, och Spring Boot Admin larmar ([§12.1]). Kön
-  driftsätts med rabbitmq-topology innan party-overview driftsätts ([§3.2]).
+  **Hantering:** `DeadLetterHealthIndicator` är `DOWN`, med köns namn när en kö saknas och med brokerns fel när
+  användaren saknas, och Spring Boot Admin larmar ([§12.1]). Kön driftsätts med rabbitmq-topology innan party-overview
+  driftsätts ([§3.2]). Har en dead letter-kö redan meddelanden är indikatorn redan `DOWN`, och då larmar en kö eller
+  användare som försvinner inte för sig. Det syns i detaljerna och accepteras, eftersom det är osannolikt.
+
+- Ett brott mot en unik nyckel som `DeadlockRetry` inte löser, vilket kräver en bugg eller tre misslyckade försök i
+  rad, ger MariaDB:s meddelande `Duplicate entry '…'` i stacktracen. För kunder och personer är värdet ett partyId, och
+  stacktraces maskeras inte ([§12]).
+
+  **Hantering:** Accepteras, eftersom det är sällsynt. Meddelandet hamnar i dead letter-kön ([§3.7]).
 
 - En publicerare kan sätta en annan källas namn i `cloudEvents:source`, av misstag eller med avsikt. Alla publicerare
   har write på samma exchange, och brokern kontrollerar inte headern ([beslut 17]). Meddelandet tillämpas då som den

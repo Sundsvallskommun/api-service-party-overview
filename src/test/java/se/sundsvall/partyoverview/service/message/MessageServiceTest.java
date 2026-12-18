@@ -201,6 +201,22 @@ class MessageServiceTest {
 		assertThat(prepared().retainablePartyIds()).containsExactly(P2);
 	}
 
+	/**
+	 * The object id and the role codes are the producer's text, and a line break would forge a log line.
+	 */
+	@Test
+	void logsTheObjectIdAndTheRoleOnOneLine(final CapturedOutput output) {
+		when(legalEntityIntegration.getPartyId(MUNICIPALITY_ID, ORGANIZATION_NUMBER)).thenReturn(Optional.empty());
+
+		service.handle(SOURCE, MESSAGE_ID, update(1, legalIdParty(PartyType.ENTERPRISE, ORGANIZATION_NUMBER, "Help\r\nFORGED ROLE"))
+			.withObjectId("errand\r\nFORGED OBJECT"));
+
+		assertThat(output.getOut().lines().filter(line -> line.contains("FORGED ROLE")))
+			.singleElement().asString().contains("has no classification of the role");
+		assertThat(output.getOut().lines().filter(line -> line.contains("FORGED OBJECT")))
+			.singleElement().asString().contains("A party of the object errand");
+	}
+
 	@Test
 	void anExistingCustomerIsNotLookedUp() {
 		when(customerRepository.findByMunicipalityIdAndPartyIdIn(eq(MUNICIPALITY_ID), anyCollection())).thenReturn(List.of(customer(COMPANY)));

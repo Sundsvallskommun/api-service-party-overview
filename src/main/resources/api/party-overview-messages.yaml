@@ -2,7 +2,7 @@ asyncapi: 3.0.0
 info:
   title: api-partyoverview
   version: "2.0"
-  description: "The messages party-overview receives from its sources. party-overview owns this contract, and each source maps its own model to it. Every source publishes on the shared topic exchange api-fabriken.crm-object, which no service owns, and sends its own name in cloudEvents:source. The routing key is <objectType>.<operation> in lower case, e.g. errand.update. The AMQP property message-id is required and is a UUID, and content-type is application/json. The envelope follows CloudEvents 1.0 in the binary mode of the AMQP binding. A message that breaks the contract is dead-lettered."
+  description: "The messages party-overview receives from its sources. party-overview owns this contract, and each source maps its own model to it. Every source publishes on the shared topic exchange api-fabriken.crm-object, which no service owns, and sends its own name in cloudEvents:source. The routing key is <objectType>.<operation> in lower case, e.g. errand.update. The AMQP property message-id is required and is a UUID. content-type should be application/json, which party-overview does not check. The envelope follows CloudEvents 1.0 in the binary mode of the AMQP binding. A message that breaks the contract is dead-lettered."
 defaultContentType: application/json
 channels:
   errandUpdate:
@@ -204,7 +204,7 @@ components:
             description: "The id of the message, the same as the AMQP property message-id"
           cloudEvents:source:
             type: string
-            description: "The source, e.g. SUPPORT_MANAGEMENT, PARTY_ASSETS, CONTRACT, CASE_DATA or CONTACT_SETTINGS. party-overview skips a message from a source it is not configured with"
+            description: "The source, e.g. SUPPORT_MANAGEMENT, PARTY_ASSETS, CONTRACT, CASE_DATA or CONTACT_SETTINGS. party-overview skips a message from a source it is not configured with, and dead-letters a message without a source or with a blank one"
           cloudEvents:type:
             type: string
             description: "The routing key, e.g. errand.update"

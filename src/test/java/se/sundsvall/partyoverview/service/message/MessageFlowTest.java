@@ -322,6 +322,17 @@ class MessageFlowTest extends AbstractMessageFlowTest {
 	}
 
 	@Test
+	void logsTheObjectIdOfAnEngagementKeptUnchangedOnOneLine(final CapturedOutput output) {
+		final var objectId = "errand\r\nFORGED OBJECT";
+		handle(update(1, privateParty(P1, "APPLICANT"), privateParty(P2, "APPLICANT")).withObjectId(objectId));
+
+		handle(update(2, privateParty(P1, "APPLICANT"), privateParty(P2, "UNKNOWN_ROLE")).withObjectId(objectId));
+
+		assertThat(output.getOut().lines().filter(line -> line.contains("An engagement in the object errand")))
+			.singleElement().asString().contains("FORGED OBJECT from CASE_DATA is kept unchanged");
+	}
+
+	@Test
 	void aPartyWithOnlyLegalIdAndAMissingRoleKeepsItsEngagement() {
 		personPartyIds.put(PERSONAL_NUMBER, P2);
 		handle(update(1, privateParty(P1, "APPLICANT"), privateParty(P2, "APPLICANT")));
