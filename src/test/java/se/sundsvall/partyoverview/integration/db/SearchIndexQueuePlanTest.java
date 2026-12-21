@@ -18,16 +18,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import static java.time.ZoneOffset.UTC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
 import static se.sundsvall.partyoverview.integration.db.QueryPlans.explain;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.single;
 import static se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.MAX_ATTEMPTS;
 
 /**
  * Shows that the relay's two queries read {@code idx_search_index_queue_prioritized_created_attempts} in order, without
- * a
- * filesort, and leave the failed rows, which are the oldest, without reading them from the table (§4.3).
+ * a filesort, and leave the failed rows, which are the oldest, without reading them from the table (§4.3), and that the
+ * health's two queries read a range of the same index.
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector=se.sundsvall.partyoverview.integration.db.RecordingStatementInspector")
 @AutoConfigureTestDatabase(replace = NONE)
@@ -82,6 +84,22 @@ class SearchIndexQueuePlanTest {
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_search_index_queue_prioritized_created_attempts");
 			assertThat(row.get("Extra")).asString().contains("Using index condition").doesNotContain("filesort");
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {
+		true, false
+	})
+	void theHealthsQueryReadsARangeOfTheIndex(final boolean prioritized) {
+		final var created = START.plusSeconds(ROWS / 2);
+		searchIndexQueueRepository.existsByPrioritizedAndAttemptsLessThanAndCreatedBefore(prioritized, MAX_ATTEMPTS, created.atOffset(UTC));
+
+		final var plan = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("search_index_queue")), prioritized, MAX_ATTEMPTS, Timestamp.valueOf(created), 1);
+
+		assertThat(plan).singleElement().satisfies(row -> {
+			assertThat(row).containsEntry("key", "idx_search_index_queue_prioritized_created_attempts").containsEntry("type", "range");
+			assertThat(row.get("Extra")).asString().contains("Using index");
 		});
 	}
 }

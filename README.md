@@ -204,53 +204,55 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 
 ## Configuration
 
-|                                 Property                                 |                                                              Description                                                              |
-|--------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
-| `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker                                               |
-| `integration.queue`                                                      | The sources' queue, `api-fabriken.party-overview.crm-object`                                                                          |
-| `integration.sources`                                                    | The names of the sources, as in `cloudEvents:source`. See below                                                                       |
-| `integration.dead-letter-suffix`                                         | `.dlq`. A queue's dead letter queue is the queue's name and the suffix                                                                |
-| `spring.rabbitmq.listener.type`                                          | `direct`, so that a missing queue or AMQP user is retried without a restart                                                           |
-| `spring.rabbitmq.listener.direct.de-batching-enabled`                    | `false`, since a message is one object. A publisher's `springBatchFormat` header is ignored                                           |
-| `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                                                                |
-| `spring.datasource.*`                                                    | The database                                                                                                                          |
-| `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                                                                       |
-| `spring.jpa.properties.hibernate.jdbc.time_zone`                         | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends                                                     |
-| `spring.jpa.properties.hibernate.timezone.default_storage`               | `NORMALIZE`, as the entities, so that native statements store timestamps the same way                                                 |
-| `spring.jpa.properties.hibernate.jdbc.batch_size`                        | `50`, so that a company profile with thousands of workplaces is written in batches                                                    |
-| `spring.jpa.properties.hibernate.order_inserts`                          | `true`, so that the inserts are grouped per table and the batches are not broken up                                                   |
-| `dept44.logback.pii-masking.enabled`                                     | On, with every category, as in [section 2][principer]                                                                                 |
-| `spring.task.scheduling.pool.size`                                       | At least one thread per scheduled job                                                                                                 |
-| `spring.datasource.hikari.maximum-pool-size`                             | Enough connections for every listener, the scheduled jobs and REST at the same time                                                   |
-| `integration.citizen.url`                                                | Citizen v3 in the API gateway, written as described below                                                                             |
-| `integration.legalentity.url`                                            | LegalEntity v2 in the API gateway, written as described below                                                                         |
-| `integration.{citizen,legalentity}.connect-timeout`                      | `PT5S`                                                                                                                                |
-| `integration.{citizen,legalentity}.read-timeout`                         | `PT30S`                                                                                                                               |
-| `spring.security.oauth2.client.registration.{citizen,legalentity}.*`     | The OAuth2 clients: `client-id` and `client-secret`                                                                                   |
-| `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                                                                      |
-| `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below                                                        |
-| `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                                                                  |
-| `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                                                                  |
-| `technical-log.retention`                                                | `P5Y`. The nightly purge deletes older rows in the technical log. A positive `Period`                                                 |
-| `technical-log.delete-batch-size`                                        | `1000`. Rows per transaction when the technical log is deleted                                                                        |
-| `scheduler.technical-log-retention.*`                                    | The purge's `cron` (`0 0 3 * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT1H`)                                 |
-| `integration.registry-changes.queue`                                     | Empty. Without the change queue the nightly check fetches each company's profile again once per `protection.profile-refresh-interval` |
-| `protection.batch-size`                                                  | `100`. Customers or persons per transaction in the nightly check                                                                      |
-| `protection.legal-entity-not-found-backoff`                              | `P7D`. Nights the nightly check leaves a company out after LegalEntity answered 404, from the 404's night. A `Period`, not negative   |
-| `protection.profile-refresh-interval`                                    | `P30D`. A whole number of days, at least one                                                                                          |
-| `protection.unhealthy-after`                                             | `PT30H`. How long a person may go unchecked before `protectionRefresh` in `/actuator/health` is `DOWN`                                |
-| `scheduler.protection-refresh.*`                                         | The nightly check's `cron` (`0 0 1 * * *`, in the JVM's time zone), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT3H`) |
-| `spring.jpa.properties.hibernate.search.enabled`                         | `false`. `true` turns the customer search on, with `backend.uris`. See [OpenSearch](#opensearch)                                      |
-| `spring.jpa.properties.hibernate.search.backend.uris`                    | The environment's OpenSearch, e.g. `http://<opensearch-service>:9200`                                                                 |
-| `spring.jpa.properties.hibernate.search.backend.version`                 | `opensearch:3.6`, with `version_check.enabled: false`, so that the service starts without asking OpenSearch                           |
-| `spring.jpa.properties.hibernate.search.backend.connection_timeout`      | `2000` milliseconds                                                                                                                   |
-| `spring.jpa.properties.hibernate.search.backend.read_timeout`            | `10000` milliseconds                                                                                                                  |
-| `spring.jpa.properties.hibernate.search.indexing.listeners.enabled`      | `false`. Only the relay and the reindexing write to the index                                                                         |
-| `spring.jpa.properties.hibernate.search.schema_management.strategy`      | `none`. The service creates the index after the start, and a reindexing creates it anew                                               |
-| `search.relay.batch-size`                                                | `500`. Rows of the search index queue per batch                                                                                       |
-| `search.relay.maximum-run-time`                                          | `PT4M`. A run of the relay ends after this long. Must be shorter than `scheduler.search-index-relay.shedlock-lock-at-most-for`        |
-| `search.reindex.lock-at-most-for`                                        | `PT5M`, at least `PT30S`. How long the reindexing's lock outlives a pod that dies                                                     |
-| `scheduler.search-index-relay.*`                                         | The relay's `cron` (`*/10 * * * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT5M`)                              |
+|                                 Property                                 |                                                                Description                                                                |
+|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
+| `dept44.rabbitmq.enabled`                                                | On in `application.yml`. `false` gives neither listeners nor a connection to the broker                                                   |
+| `integration.queue`                                                      | The sources' queue, `api-fabriken.party-overview.crm-object`                                                                              |
+| `integration.sources`                                                    | The names of the sources, as in `cloudEvents:source`. See below                                                                           |
+| `integration.dead-letter-suffix`                                         | `.dlq`. A queue's dead letter queue is the queue's name and the suffix                                                                    |
+| `spring.rabbitmq.listener.type`                                          | `direct`, so that a missing queue or AMQP user is retried without a restart                                                               |
+| `spring.rabbitmq.listener.direct.de-batching-enabled`                    | `false`, since a message is one object. A publisher's `springBatchFormat` header is ignored                                               |
+| `spring.rabbitmq.*`                                                      | The broker and the service's AMQP user                                                                                                    |
+| `spring.datasource.*`                                                    | The database                                                                                                                              |
+| `spring.flyway.enabled`                                                  | Off in `application.yml`. `true` runs the migrations at startup                                                                           |
+| `spring.jpa.properties.hibernate.jdbc.time_zone`                         | `UTC`, since local time in Europe/Stockholm repeats an hour when summer time ends                                                         |
+| `spring.jpa.properties.hibernate.timezone.default_storage`               | `NORMALIZE`, as the entities, so that native statements store timestamps the same way                                                     |
+| `spring.jpa.properties.hibernate.jdbc.batch_size`                        | `50`, so that a company profile with thousands of workplaces is written in batches                                                        |
+| `spring.jpa.properties.hibernate.order_inserts`                          | `true`, so that the inserts are grouped per table and the batches are not broken up                                                       |
+| `dept44.logback.pii-masking.enabled`                                     | On, with every category, as in [section 2][principer]                                                                                     |
+| `spring.task.scheduling.pool.size`                                       | At least one thread per scheduled job                                                                                                     |
+| `spring.datasource.hikari.maximum-pool-size`                             | Enough connections for every listener, the scheduled jobs and REST at the same time                                                       |
+| `integration.citizen.url`                                                | Citizen v3 in the API gateway, written as described below                                                                                 |
+| `integration.legalentity.url`                                            | LegalEntity v2 in the API gateway, written as described below                                                                             |
+| `integration.{citizen,legalentity}.connect-timeout`                      | `PT5S`                                                                                                                                    |
+| `integration.{citizen,legalentity}.read-timeout`                         | `PT30S`                                                                                                                                   |
+| `spring.security.oauth2.client.registration.{citizen,legalentity}.*`     | The OAuth2 clients: `client-id` and `client-secret`                                                                                       |
+| `spring.security.oauth2.client.provider.{citizen,legalentity}.token-uri` | The API gateway's token endpoint                                                                                                          |
+| `logbook.excluded.paths`                                                 | Leaves every call to Citizen and LegalEntity out of the payload log. See below                                                            |
+| `spring.data.web.pageable.max-page-size`                                 | `100`. A larger page size in a request is cut to 100                                                                                      |
+| `spring.data.web.pageable.serialization-mode`                            | `via-dto`. A page is written as `content` and `page`                                                                                      |
+| `technical-log.retention`                                                | `P5Y`. The nightly purge deletes older rows in the technical log. A positive `Period`                                                     |
+| `technical-log.delete-batch-size`                                        | `1000`. Rows per transaction when the technical log is deleted                                                                            |
+| `scheduler.technical-log-retention.*`                                    | The purge's `cron` (`0 0 3 * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT1H`)                                     |
+| `integration.registry-changes.queue`                                     | Empty. Without the change queue the nightly check fetches each company's profile again once per `protection.profile-refresh-interval`     |
+| `protection.batch-size`                                                  | `100`. Customers or persons per transaction in the nightly check                                                                          |
+| `protection.legal-entity-not-found-backoff`                              | `P7D`. Nights the nightly check leaves a company out after LegalEntity answered 404, from the 404's night. A `Period`, not negative       |
+| `protection.profile-refresh-interval`                                    | `P30D`. A whole number of days, at least one                                                                                              |
+| `protection.unhealthy-after`                                             | `PT30H`. How long a person may go unchecked before `protectionRefresh` in `/actuator/health` is `DOWN`                                    |
+| `scheduler.protection-refresh.*`                                         | The nightly check's `cron` (`0 0 1 * * *`, in the JVM's time zone), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT3H`)     |
+| `spring.jpa.properties.hibernate.search.enabled`                         | `false`. `true` turns the customer search on, with `backend.uris`. See [OpenSearch](#opensearch)                                          |
+| `spring.jpa.properties.hibernate.search.backend.uris`                    | The environment's OpenSearch, e.g. `http://<opensearch-service>:9200`                                                                     |
+| `spring.jpa.properties.hibernate.search.backend.version`                 | `opensearch:3.6`, with `version_check.enabled: false`, so that the service starts without asking OpenSearch                               |
+| `spring.jpa.properties.hibernate.search.backend.connection_timeout`      | `2000` milliseconds                                                                                                                       |
+| `spring.jpa.properties.hibernate.search.backend.read_timeout`            | `10000` milliseconds                                                                                                                      |
+| `spring.jpa.properties.hibernate.search.indexing.listeners.enabled`      | `false`. Only the relay and the reindexing write to the index                                                                             |
+| `spring.jpa.properties.hibernate.search.schema_management.strategy`      | `none`. The service updates an existing index after the start, and a reindexing creates it                                                |
+| `search.relay.batch-size`                                                | `500`. Rows of the search index queue per batch                                                                                           |
+| `search.relay.maximum-run-time`                                          | `PT4M`. A run of the relay ends after this long. Must be shorter than `scheduler.search-index-relay.shedlock-lock-at-most-for`            |
+| `search.relay.pause-after-outage`                                        | `PT10S`. After a run that stopped because OpenSearch or the database could not be used, only the scheduled run tries again this long      |
+| `search.relay.unhealthy-after`                                           | `PT1H`, at least `PT1M`. How long a customer may wait in the search index queue before `openSearch` in `/actuator/health` is `RESTRICTED` |
+| `search.reindex.lock-at-most-for`                                        | `PT5M`, at least `PT30S`. How long the reindexing's lock outlives a pod that dies                                                         |
+| `scheduler.search-index-relay.*`                                         | The relay's `cron` (`*/10 * * * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT5M`)                                  |
 
 `integration.sources` is the list of sources that party-overview applies. A source name has only upper case letters A to
 Z, digits and underscores, starts with a letter and has at most 64 characters. The service does not start if
@@ -611,19 +613,30 @@ curl -s 'localhost:9200/_cluster/settings?include_defaults=true&filter_path=**.m
 - Every change to a customer marks it in `search_index_queue`, in the same transaction. The relay writes the marked
   customers to the index right after the commit, and every 10 seconds as a safety net. Hibernate Search's automatic
   indexing is off.
-- When OpenSearch cannot be reached, or answers with a timeout, 5xx, 429 or a cluster block, the relay stops and leaves
-  the queue as it is. Its next run tries again.
-- `openSearch` in `/actuator/health` is `DOWN` when OpenSearch does not answer, the cluster is red, the index is
-  missing, or a customer could not be indexed in five attempts. The details give the type of an error, never
-  OpenSearch's message. It is not in the `readiness` group, so the service keeps taking traffic.
+- When OpenSearch cannot be reached, or answers with a timeout, 5xx, 429, `cluster_block_exception` or
+  `index_not_found_exception`, the relay stops and leaves the queue as it is. Only the scheduled run tries again for
+  the next `search.relay.pause-after-outage`, ten seconds by default.
+- `openSearch` in `/actuator/health` is `RESTRICTED`, and Spring Boot Admin alerts in Slack, when:
+  - OpenSearch does not answer, the cluster is red or the index is missing (detail `index`)
+  - a customer could not be indexed in five attempts (detail `queue`)
+  - a customer has waited in the queue for longer than `search.relay.unhealthy-after`, an hour by default, counted
+    from the end of a reindexing that held the relay meanwhile (detail `relay`). The relay is stuck, for example
+    because OpenSearch's disk is full and it refuses writes. The log has a WARN for each run that stops. When
+    OpenSearch answers 429 to every batch, the batches are too large for it, and a smaller `search.relay.batch-size`
+    helps.
+  - the latest reindexing ended with `FAILED` or `INTERRUPTED` (detail `reindexing`), until a reindexing completes
+
+  It is `DOWN` when the queue or the reindexing jobs cannot be read from the database. The details give the type of an
+  error, never OpenSearch's message. It is not in the `readiness` group, so the service keeps taking traffic.
 
 To turn the search on in an environment:
 
 1. Set `spring.jpa.properties.hibernate.search.enabled` to `true` and `backend.uris` to the environment's OpenSearch,
    and deploy.
-2. The service creates the index after the start, with up to six attempts ten seconds apart. Until the index exists,
-   `openSearch` is `DOWN` with the detail `index`, and the relay leaves the queue as it is.
-3. Start a reindexing, as described below, to fill the index from the database.
+2. The service does not create a missing index, since an empty index would look healthy while every customer is
+   missing. Until a reindexing has created it, `openSearch` is `RESTRICTED` with the detail `index`, and the relay
+   leaves the queue as it is.
+3. Start a reindexing, as described below, to create the index and fill it from the database.
 
 ### A document that OpenSearch rejects
 
@@ -636,7 +649,7 @@ rows in the queue only when the write succeeded. A spike in `SearchIndexIT` veri
 - The relay then writes the batch's customers one by one. A customer whose document is rejected on its own, or cannot
   be built, gets `attempts + 1`. The others are written and leave the queue. The run then ends, and the next run goes
   on with the queue.
-- After five attempts the relay skips the customer, and `openSearch` is `DOWN`. The log has a WARN per attempt, with
+- After five attempts the relay skips the customer, and `openSearch` is `RESTRICTED`. The log has a WARN per attempt, with
   the error's type and code but not its message. The customers are found with:
 
   ```sql
@@ -666,16 +679,18 @@ curl -s <service-url>/search/reindex-jobs
 - `409` means that a job runs, or that the relay kept its lock for more than about five seconds. Try again later.
 - `503` means that the search is off.
 
-While the job runs, the relay pauses, since the job holds the relay's lock. The relay catches up with the changes made
-during the job when the job ends. The search finds only the customers indexed so far. The job empties the queue when
-it starts, also of customers that had failed five times, since it reads every customer from the database.
+The job drops and creates the index, empties the queue and then builds the index, in that order. While the job runs,
+the relay pauses, since the job holds the relay's lock. The relay catches up with the changes made during the job when
+the job ends. The search finds only the customers indexed so far. The job empties the queue also of customers that had
+failed five times, since it reads every customer from the database. When the index cannot be dropped, for example
+because OpenSearch's disk is full, the job ends with `FAILED` and leaves the queue as it is.
 
-|    Status     |                                                                                                                  Meaning                                                                                                                   |
-|---------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `RUNNING`     | The job runs. It writes a heartbeat five times per `search.reindex.lock-at-most-for`, once a minute by default.                                                                                                                            |
-| `COMPLETED`   | The index is built. A customer that could not be indexed is put back in the queue with `attempts = 5`, so `openSearch` is `DOWN` until the cause is fixed. The log has a WARN per such customer.                                           |
-| `FAILED`      | An error stopped the job, for example OpenSearch or the database stopped answering. The log has an ERROR with the error's type. The queue is emptied and the index may be half built, so run it again.                                     |
-| `INTERRUPTED` | The pod stopped while the job ran: its heartbeat is older than `search.reindex.lock-at-most-for`. The index may be half built, so run it again once the lock has expired, at most `search.reindex.lock-at-most-for` after the pod stopped. |
+|    Status     |                                                                                                                                                      Meaning                                                                                                                                                      |
+|---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `RUNNING`     | The job runs. It writes a heartbeat five times per `search.reindex.lock-at-most-for`, once a minute by default.                                                                                                                                                                                                   |
+| `COMPLETED`   | The index is built. A customer that could not be indexed is put back in the queue with `attempts = 5`, so `openSearch` is `RESTRICTED` until the cause is fixed. The log has a WARN per such customer.                                                                                                            |
+| `FAILED`      | An error stopped the job, for example OpenSearch or the database stopped answering. The log has an ERROR with the error's type. The queue is kept if the index could not be dropped, and emptied otherwise, and the index may be half built, so run it again. `openSearch` is `RESTRICTED` until a job completes. |
+| `INTERRUPTED` | The pod stopped while the job ran: its heartbeat is older than `search.reindex.lock-at-most-for`. The index may be half built, so run it again once the lock has expired, at most `search.reindex.lock-at-most-for` after the pod stopped. `openSearch` is `RESTRICTED` until a job completes.                    |
 
 The ten latest ended jobs are kept, and older ones are deleted when a job starts.
 

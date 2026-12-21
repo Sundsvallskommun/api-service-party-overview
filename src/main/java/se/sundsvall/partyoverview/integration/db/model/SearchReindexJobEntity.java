@@ -95,6 +95,29 @@ public class SearchReindexJobEntity {
 		return this;
 	}
 
+	/**
+	 * The status as it is seen from the outside: a running job whose heartbeat is older than the time has stopped writing
+	 * it, as when its pod died, and is interrupted.
+	 *
+	 * @param  heartbeatLimit the time that the heartbeat of a running job is to be later than
+	 * @return                the saved status, or {@code INTERRUPTED} for a running job whose heartbeat is older
+	 */
+	public ReindexJobStatus statusAt(final OffsetDateTime heartbeatLimit) {
+		return status == ReindexJobStatus.RUNNING && heartbeat.isBefore(heartbeatLimit) ? ReindexJobStatus.INTERRUPTED : status;
+	}
+
+	/**
+	 * When the job ended, as it is seen from the outside: an interrupted job ended with its last heartbeat, which is also
+	 * the {@code finished} that the next job saves on it.
+	 *
+	 * @param  heartbeatLimit the time that the heartbeat of a running job is to be later than
+	 * @return                {@code finished}, the heartbeat of a running job whose heartbeat is older, or null while the
+	 *                        job runs
+	 */
+	public OffsetDateTime endedAt(final OffsetDateTime heartbeatLimit) {
+		return statusAt(heartbeatLimit) == ReindexJobStatus.RUNNING ? null : Objects.requireNonNullElse(finished, heartbeat);
+	}
+
 	public OffsetDateTime getHeartbeat() {
 		return heartbeat;
 	}

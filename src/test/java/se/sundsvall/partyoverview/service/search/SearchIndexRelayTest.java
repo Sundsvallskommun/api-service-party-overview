@@ -14,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Limit;
 import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
@@ -21,6 +22,7 @@ import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.Queu
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -39,6 +41,7 @@ class SearchIndexRelayTest {
 	private static final int BATCH_SIZE = 3;
 	private static final Duration MAXIMUM_RUN_TIME = Duration.ofMinutes(4);
 	private static final Duration LOCK_AT_MOST_FOR = Duration.ofMinutes(5);
+	private static final Duration PAUSE_AFTER_OUTAGE = Duration.ofSeconds(10);
 	private static final Instant START = Instant.parse("2026-12-18T10:00:00Z");
 
 	@Mock
@@ -63,7 +66,7 @@ class SearchIndexRelayTest {
 	@BeforeEach
 	void setup() {
 		relay = new SearchIndexRelay(repository, writer, availability, deadlockRetry,
-			new SearchProperties(new SearchProperties.Relay(BATCH_SIZE, MAXIMUM_RUN_TIME), new SearchProperties.Reindex(Duration.ofMinutes(5))), clock, LOCK_AT_MOST_FOR);
+			new SearchProperties(new SearchProperties.Relay(BATCH_SIZE, MAXIMUM_RUN_TIME, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5))), clock, LOCK_AT_MOST_FOR);
 		when(availability.isEnabled()).thenReturn(true);
 		when(clock.instant()).thenReturn(START);
 		when(deadlockRetry.execute(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
@@ -116,6 +119,44 @@ class SearchIndexRelayTest {
 		verify(repository, never()).deleteByCustomerIdAndVersion(anyString(), anyLong());
 		verify(repository, never()).incrementAttempts(anyString(), anyLong());
 		verifyNoInteractions(deadlockRetry);
+	}
+
+	@Test
+	void anOutagePausesTheRunsAfterCommitForAWhile() {
+		when(repository.findByPrioritizedAndAttemptsLessThanOrderByCreated(true, 5, Limit.of(3))).thenReturn(List.of(row("a", 0)));
+		doAnswer(_ -> {
+			throw new SearchIndexOutageException("IOException");
+		}).when(writer).write(anyCollection());
+		assertThat(relay.isPausedAfterOutage()).isFalse();
+
+		relay.run();
+
+		assertThat(relay.isPausedAfterOutage()).isTrue();
+		when(clock.instant()).thenReturn(START.plus(PAUSE_AFTER_OUTAGE));
+		assertThat(relay.isPausedAfterOutage()).isFalse();
+	}
+
+	@Test
+	void aFailureToReadTheQueuePausesTheRunsAfterCommitAndIsThrown() {
+		final var failure = new DataAccessResourceFailureException("database");
+		when(repository.findByPrioritizedAndAttemptsLessThanOrderByCreated(true, 5, Limit.of(3))).thenThrow(failure);
+
+		assertThatThrownBy(relay::run).isSameAs(failure);
+
+		assertThat(relay.isPausedAfterOutage()).isTrue();
+	}
+
+	@Test
+	void aRunThatEndsOtherwiseDoesNotPause() {
+		when(repository.findByPrioritizedAndAttemptsLessThanOrderByCreated(true, 5, Limit.of(3))).thenReturn(List.of(row("a", 0)));
+		doAnswer(_ -> {
+			throw new SearchIndexRejectedException("status 400");
+		}).when(writer).write(anyCollection());
+
+		relay.run();
+
+		verify(repository).incrementAttempts("a", 0);
+		assertThat(relay.isPausedAfterOutage()).isFalse();
 	}
 
 	@Test
@@ -219,7 +260,7 @@ class SearchIndexRelayTest {
 
 	@Test
 	void needsARunTimeThatIsShorterThanTheLock() {
-		final var properties = new SearchProperties(new SearchProperties.Relay(BATCH_SIZE, LOCK_AT_MOST_FOR), new SearchProperties.Reindex(Duration.ofMinutes(5)));
+		final var properties = new SearchProperties(new SearchProperties.Relay(BATCH_SIZE, LOCK_AT_MOST_FOR, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5)));
 
 		assertThatIllegalStateException().isThrownBy(() -> new SearchIndexRelay(repository, writer, availability, deadlockRetry, properties, clock, LOCK_AT_MOST_FOR));
 	}

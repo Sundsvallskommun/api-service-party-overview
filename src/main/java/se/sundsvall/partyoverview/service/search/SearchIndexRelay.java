@@ -25,6 +25,9 @@ import static se.sundsvall.partyoverview.integration.db.SearchIndexQueueReposito
  * cannot be used, the run stops and the rows are left as they are. When a batch fails for another reason, its rows are
  * written one by one, and a row that fails on its own gets one more attempt counted. A row with
  * {@value SearchIndexQueueRepository#MAX_ATTEMPTS} attempts is left alone until the customer is marked again.
+ * <p>
+ * A run that stops because OpenSearch or the database cannot be used pauses the runs after commit in this pod for
+ * {@code search.relay.pause-after-outage}, so that only the scheduled run tries again until then.
  */
 @Component
 public class SearchIndexRelay {
@@ -40,6 +43,7 @@ public class SearchIndexRelay {
 	private final DeadlockRetry deadlockRetry;
 	private final SearchProperties searchProperties;
 	private final Clock clock;
+	private volatile Instant pausedUntil = Instant.MIN;
 
 	/**
 	 * @param  lockAtMostFor         how long the relay's lock lasts
@@ -64,11 +68,31 @@ public class SearchIndexRelay {
 	 * Writes batches of the queue until it is empty, a batch has a row that failed, OpenSearch or the database cannot be
 	 * used, the run has gone on for {@code search.relay.maximum-run-time}, or the thread is interrupted, which is checked
 	 * between the writes. Does nothing when the search is turned off. The caller must hold the lock {@value #LOCK_NAME}.
+	 *
+	 * @throws RuntimeException if the queue cannot be read or its rows changed, which pauses the runs after commit as an
+	 *                          outage does
 	 */
 	public void run() {
 		if (!searchAvailability.isEnabled()) {
 			return;
 		}
+		try {
+			relayBatches();
+		} catch (final RuntimeException e) {
+			pause();
+			throw e;
+		}
+	}
+
+	/**
+	 * @return true if a run in this pod stopped because OpenSearch or the database could not be used less than
+	 *         {@code search.relay.pause-after-outage} ago
+	 */
+	public boolean isPausedAfterOutage() {
+		return clock.instant().isBefore(pausedUntil);
+	}
+
+	private void relayBatches() {
 		final var deadline = clock.instant().plus(searchProperties.relay().maximumRunTime());
 		final var batchSize = searchProperties.relay().batchSize();
 		while (canGoOn(deadline)) {
@@ -82,6 +106,10 @@ public class SearchIndexRelay {
 		} else {
 			LOG.info("The relay stopped after {}, and the queue may have rows left", searchProperties.relay().maximumRunTime());
 		}
+	}
+
+	private void pause() {
+		pausedUntil = clock.instant().plus(searchProperties.relay().pauseAfterOutage());
 	}
 
 	private boolean canGoOn(final Instant deadline) {
@@ -106,7 +134,7 @@ public class SearchIndexRelay {
 			LOG.debug("Wrote {} customers to the search index", batch.size());
 			return true;
 		} catch (final SearchIndexOutageException e) {
-			LOG.warn("The relay stopped, and the queue is left as it is: {}", e.getMessage());
+			stopForOutage(e);
 			return false;
 		} catch (final SearchIndexRejectedException _) {
 			relayOneByOne(batch, deadline);
@@ -123,13 +151,18 @@ public class SearchIndexRelay {
 				searchIndexWriter.write(List.of(row.getCustomerId()));
 				delete(List.of(row));
 			} catch (final SearchIndexOutageException e) {
-				LOG.warn("The relay stopped, and the queue is left as it is: {}", e.getMessage());
+				stopForOutage(e);
 				return;
 			} catch (final SearchIndexRejectedException e) {
 				LOG.warn("Customer {} could not be written to the search index: {}", row.getCustomerId(), e.getMessage());
 				deadlockRetry.execute(() -> searchIndexQueueRepository.incrementAttempts(row.getCustomerId(), row.getVersion()));
 			}
 		}
+	}
+
+	private void stopForOutage(final SearchIndexOutageException e) {
+		pause();
+		LOG.warn("The relay stopped, and the queue is left as it is: {}", e.getMessage());
 	}
 
 	/**

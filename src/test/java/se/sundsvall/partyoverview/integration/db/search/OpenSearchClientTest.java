@@ -82,7 +82,7 @@ class OpenSearchClientTest {
 	}
 
 	@Test
-	void theIndexExistsWhenItsWriteNameAnswers() throws IOException {
+	void theIndexExistsWhenItsWriteNameIsAnAlias() throws IOException {
 		final var response = response(200);
 		when(restClient.performRequest(any())).thenReturn(response);
 
@@ -91,11 +91,11 @@ class OpenSearchClientTest {
 		final var request = ArgumentCaptor.forClass(Request.class);
 		verify(restClient).performRequest(request.capture());
 		assertThat(request.getValue().getMethod()).isEqualTo("HEAD");
-		assertThat(request.getValue().getEndpoint()).isEqualTo("/customer-write");
+		assertThat(request.getValue().getEndpoint()).isEqualTo("/_alias/customer-write");
 	}
 
 	@Test
-	void theIndexIsMissingWhenItsWriteNameIsNotFound() throws IOException {
+	void theIndexIsMissingWhenItsWriteNameIsNoAlias() throws IOException {
 		final var response = response(404);
 		when(restClient.performRequest(any())).thenReturn(response);
 

@@ -61,6 +61,12 @@ class SearchReindexJobRepositoryTest {
 
 		assertThat(repository.findAllByOrderByCreatedDescIdDesc()).extracting(SearchReindexJobEntity::getId).containsExactly(third, second, first);
 		assertThat(repository.findIdsByStatusNotOrderByCreatedDesc(RUNNING)).containsExactly(second, first);
+		assertThat(repository.findFirstByOrderByCreatedDescIdDesc()).map(SearchReindexJobEntity::getId).contains(third);
+	}
+
+	@Test
+	void findsNoLatestJobWhenThereIsNone() {
+		assertThat(repository.findFirstByOrderByCreatedDescIdDesc()).isEmpty();
 	}
 
 	@Test

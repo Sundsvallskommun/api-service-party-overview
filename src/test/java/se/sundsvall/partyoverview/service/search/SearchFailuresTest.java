@@ -2,14 +2,17 @@ package se.sundsvall.partyoverview.service.search;
 
 import java.io.IOException;
 import java.net.ConnectException;
+import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
 import java.util.stream.Stream;
+import org.hibernate.TransactionException;
 import org.hibernate.search.util.common.SearchException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.QueryTimeoutException;
+import org.springframework.orm.jpa.JpaSystemException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -36,14 +39,18 @@ class SearchFailuresTest {
 				HSEARCH400007: Elasticsearch request failed: failure
 				Request: POST /_bulk with parameters {}
 				Response: 502 'Bad Gateway' from 'localhost:9200' with body """), true),
-			arguments("a request that OpenSearch refuses", new SearchException("""
+			arguments("a document in an index that is missing", new SearchException(REJECTED_ITEM
+				.replace("\"status\":400", "\"status\":404").replace("document_parsing_exception", "index_not_found_exception")), true),
+			arguments("a request that OpenSearch refuses, whatever the request says", new SearchException("""
 				HSEARCH400007: Elasticsearch request failed: refused
-				Request: POST /_bulk with parameters {} and body {"status": 500}
+				Request: POST /_bulk with parameters {} and body {"status": 500, "type": "cluster_block_exception"}
 				Response: 400 'Bad Request' from 'localhost:9200' with body {"error":{"type":"illegal_argument_exception"},"status":400}"""), false),
 			arguments("a request that times out", new SearchException("HSEARCH400590: Request execution exceeded the timeout of 10s"), true),
 			arguments("an OpenSearch that cannot be reached", new SearchException("HSEARCH400588: Call to the bulk REST API failed", new ConnectException("Connection refused")), true),
 			arguments("a database that fails transiently", new IllegalStateException("wrapped", new QueryTimeoutException("timeout")), true),
 			arguments("a database that cannot be reached", new IllegalStateException("wrapped", new SQLTransientConnectionException("down")), true),
+			arguments("a connection that is lost before the rollback", new JpaSystemException(new TransactionException("Unable to rollback against JDBC Connection",
+				new SQLException("Connection is closed"))), true),
 			arguments("an outage among the suppressed failures", suppressing(new IOException("reset")), true),
 			arguments("a document that cannot be built", new IllegalArgumentException("A namespace that is not 2 to 32 letters"), false));
 	}

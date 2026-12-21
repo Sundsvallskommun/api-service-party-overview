@@ -3,6 +3,7 @@ package se.sundsvall.partyoverview.service.search;
 import java.net.ConnectException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.hibernate.search.engine.common.EntityReference;
 import org.hibernate.search.mapper.pojo.massindexing.MassIndexingEntityFailureContext;
 import org.hibernate.search.mapper.pojo.massindexing.MassIndexingFailureContext;
@@ -16,7 +17,8 @@ import static org.mockito.Mockito.when;
 class ReindexFailureHandlerTest {
 
 	private final List<String> marked = new ArrayList<>();
-	private final ReindexFailureHandler handler = new ReindexFailureHandler(marked::add);
+	private final AtomicInteger stops = new AtomicInteger();
+	private final ReindexFailureHandler handler = new ReindexFailureHandler(marked::add, stops::incrementAndGet);
 
 	@Test
 	void putsACustomerThatCannotBeIndexedInTheQueueWithoutFailingTheJob() {
@@ -25,14 +27,16 @@ class ReindexFailureHandlerTest {
 		assertThat(marked).containsExactly("c1", "c2");
 		assertThat(handler.failedCustomers()).isEqualTo(2);
 		assertThat(handler.failed()).isFalse();
+		assertThat(stops).hasValue(0);
 	}
 
 	@Test
-	void failsTheJobWhenOpenSearchCannotBeUsed() {
+	void failsAndStopsTheJobWhenOpenSearchCannotBeUsed() {
 		handler.handle(entityFailure(new SearchException("HSEARCH400588: Call to the bulk REST API failed", new ConnectException("refused")), "c1"));
 
 		assertThat(marked).isEmpty();
 		assertThat(handler.failed()).isTrue();
+		assertThat(stops).hasValue(1);
 	}
 
 	@Test
@@ -47,21 +51,33 @@ class ReindexFailureHandlerTest {
 	void failsTheJobWhenACustomerCannotBePutInTheQueue() {
 		final var failing = new ReindexFailureHandler(_ -> {
 			throw new IllegalStateException("database");
-		});
+		}, stops::incrementAndGet);
 
 		failing.handle(entityFailure(new IllegalArgumentException("broken"), "c1"));
 
 		assertThat(failing.failedCustomers()).isZero();
 		assertThat(failing.failed()).isTrue();
+		assertThat(stops).hasValue(1);
 	}
 
 	@Test
-	void failsTheJobOnAnyOtherFailure() {
+	void failsAndStopsTheJobOnceOnAnyOtherFailure() {
 		handler.handle(failure(new IllegalStateException("failed")));
 		handler.handle(failure(new IllegalStateException("failed again")));
 
 		assertThat(handler.failed()).isTrue();
 		assertThat(handler.failedCustomers()).isZero();
+		assertThat(stops).hasValue(1);
+	}
+
+	@Test
+	void doesNotStopTheJobOnceClosed() {
+		handler.close();
+
+		handler.handle(failure(new IllegalStateException("failed")));
+
+		assertThat(handler.failed()).isTrue();
+		assertThat(stops).hasValue(0);
 	}
 
 	static MassIndexingEntityFailureContext entityFailure(final Throwable throwable, final String... customerIds) {

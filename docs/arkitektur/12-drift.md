@@ -51,6 +51,8 @@ search:
   relay:
     batch-size: 500
     maximum-run-time: PT4M       # under relayns shedlock-lock-at-most-for (§6.2)
+    pause-after-outage: PT10S    # schemaläggningens intervall: körningarna efter commit vilar efter ett avbrott (§6.2)
+    unhealthy-after: PT1H        # minst PT1M. Larm när en rad har väntat så länge (beslut 119)
   reindex:
     lock-at-most-for: PT5M       # minst PT30S. Förlängs av KeepAliveLockProvider medan ombyggnaden pågår
 scheduler:

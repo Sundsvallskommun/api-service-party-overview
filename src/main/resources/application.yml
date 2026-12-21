@@ -61,6 +61,8 @@ search:
   relay:
     batch-size: 500 # Rows of search_index_queue per batch
     maximum-run-time: PT4M # A run ends after this long, below the relay's shedlock-lock-at-most-for
+    pause-after-outage: PT10S # The schedule's interval: after a run that stopped for an outage only the scheduled run tries again
+    unhealthy-after: PT1H # The search's health is RESTRICTED when a row has waited this long, also during an initial load
   reindex:
     lock-at-most-for: PT5M # Extended by KeepAliveLockProvider while the reindexing runs, and released this long after a pod dies
 spring:
@@ -99,7 +101,7 @@ spring:
             listeners:
               enabled: false # Only the relay and the reindexing index, from search_index_queue
           schema_management:
-            strategy: none # SearchSchemaInitializer creates the index after the start, and a reindexing creates it anew
+            strategy: none # SearchSchemaInitializer updates an existing index after the start, and a reindexing creates it
         timezone:
           default_storage: NORMALIZE # As the entities, so that the parameters of native statements are stored the same way
       jakarta:

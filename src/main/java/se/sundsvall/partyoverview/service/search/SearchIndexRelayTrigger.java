@@ -20,7 +20,8 @@ import org.springframework.stereotype.Component;
  * <p>
  * The run is made on a thread of its own, so that the committing thread does not wait for OpenSearch. One run can wait
  * while another goes on, and a commit that comes while one is waiting adds nothing, since the waiting run reads the
- * queue when it starts. A run is skipped when another pod, the scheduled run or the reindexing holds the lock; the
+ * queue when it starts. A run is skipped when another pod, the scheduled run or the reindexing holds the lock, and
+ * while a run in this pod has stopped for an outage less than {@code search.relay.pause-after-outage} ago; the
  * scheduled run then takes care of the rest.
  */
 @Component
@@ -56,6 +57,9 @@ public class SearchIndexRelayTrigger {
 	}
 
 	void runWithLock() {
+		if (searchIndexRelay.isPausedAfterOutage()) {
+			return;
+		}
 		try {
 			lockProvider.lock(new LockConfiguration(Instant.now(), SearchIndexRelay.LOCK_NAME, lockAtMostFor, Duration.ZERO))
 				.ifPresent(lock -> {

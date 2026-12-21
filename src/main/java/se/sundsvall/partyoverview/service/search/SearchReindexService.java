@@ -34,7 +34,6 @@ import static java.time.temporal.ChronoUnit.MILLIS;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.COMPLETED;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.FAILED;
-import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.INTERRUPTED;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.RUNNING;
 
 /**
@@ -183,25 +182,31 @@ public class SearchReindexService {
 	}
 
 	/**
-	 * Deletes the queue, rebuilds the index and ends the job. The relay takes the rows that were added after the queue was
-	 * deleted when the lock is released.
+	 * Drops and creates the index, deletes the queue, rebuilds the index and ends the job. The index is dropped first, so
+	 * that the queue is kept when OpenSearch cannot be used, and the queue is deleted before MassIndexer reads any
+	 * customer. The relay takes the rows that were added after the queue was deleted when the lock is released. The
+	 * failure handler stops MassIndexer by interrupting this thread.
 	 */
 	void run(final String jobId, final SimpleLock lock) {
-		final var failureHandler = new ReindexFailureHandler(this::markFailed);
+		final var jobThread = Thread.currentThread();
+		final var failureHandler = new ReindexFailureHandler(this::markFailed, jobThread::interrupt);
 		ScheduledFuture<?> heartbeat = null;
 		var status = FAILED;
 		try {
 			heartbeat = scheduler.scheduleAtFixedRate(() -> beat(jobId), heartbeatInterval.toMillis(), heartbeatInterval.toMillis(), TimeUnit.MILLISECONDS);
+			final var scope = Search.mapping(entityManagerFactory).scope(CustomerEntity.class);
+			scope.schemaManager().dropAndCreate();
 			deleteQueue();
-			Search.mapping(entityManagerFactory).scope(CustomerEntity.class).massIndexer()
-				.dropAndCreateSchemaOnStart(true)
+			scope.massIndexer()
 				.threadsToLoadObjects(THREADS_TO_LOAD_OBJECTS)
 				.failureHandler(failureHandler)
 				.startAndWait();
 			status = failureHandler.failed() ? FAILED : COMPLETED;
 		} catch (final InterruptedException _) {
 			Thread.currentThread().interrupt();
-			LOG.warn("Reindexing job {} was interrupted", jobId);
+			if (!failureHandler.failed()) {
+				LOG.warn("Reindexing job {} was interrupted", jobId);
+			}
 		} catch (final RuntimeException e) {
 			// MassIndexer ends with an exception when customers could not be indexed, which the failure handler has put in the
 			// queue
@@ -213,8 +218,18 @@ public class SearchReindexService {
 			if (heartbeat != null) {
 				heartbeat.cancel(false);
 			}
-			finish(jobId, status, failureHandler.failedCustomers());
-			unlock(lock);
+			failureHandler.close();
+			// MassIndexer can return with the interrupt set. It is cleared while the job is saved and the lock released, since
+			// a virtual thread that is interrupted gets its database socket closed
+			final var interrupted = Thread.interrupted();
+			try {
+				finish(jobId, status, failureHandler.failedCustomers());
+				unlock(lock);
+			} finally {
+				if (interrupted) {
+					jobThread.interrupt();
+				}
+			}
 		}
 	}
 
@@ -265,13 +280,13 @@ public class SearchReindexService {
 	}
 
 	private ReindexJob toReindexJob(final SearchReindexJobEntity entity) {
-		final var interrupted = entity.getStatus() == RUNNING && entity.getHeartbeat().isBefore(now().minus(lockAtMostFor));
+		final var heartbeatLimit = now().minus(lockAtMostFor);
 		return ReindexJob.create()
 			.withId(entity.getId())
-			.withStatus((interrupted ? INTERRUPTED : entity.getStatus()).name())
+			.withStatus(entity.statusAt(heartbeatLimit).name())
 			.withCreated(entity.getCreated())
 			.withCreatedBy(entity.getCreatedBy())
-			.withFinished(interrupted ? entity.getHeartbeat() : entity.getFinished());
+			.withFinished(entity.endedAt(heartbeatLimit));
 	}
 
 	private OffsetDateTime now() {

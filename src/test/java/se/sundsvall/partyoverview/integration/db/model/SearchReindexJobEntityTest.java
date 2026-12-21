@@ -64,6 +64,27 @@ class SearchReindexJobEntityTest {
 	}
 
 	@Test
+	void aRunningJobWithAnOlderHeartbeatIsInterrupted() {
+		final var limit = now();
+
+		assertThat(SearchReindexJobEntity.create().withStatus(ReindexJobStatus.RUNNING).withHeartbeat(limit.minusNanos(1_000)).statusAt(limit))
+			.isEqualTo(ReindexJobStatus.INTERRUPTED);
+		assertThat(SearchReindexJobEntity.create().withStatus(ReindexJobStatus.RUNNING).withHeartbeat(limit).statusAt(limit)).isEqualTo(ReindexJobStatus.RUNNING);
+		assertThat(SearchReindexJobEntity.create().withStatus(ReindexJobStatus.FAILED).withHeartbeat(limit.minusDays(1)).statusAt(limit)).isEqualTo(ReindexJobStatus.FAILED);
+	}
+
+	@Test
+	void aJobEndsWhenItIsFinishedOrStopsWritingItsHeartbeat() {
+		final var limit = now();
+		final var finished = limit.minusMinutes(1);
+		final var heartbeat = limit.minusMinutes(2);
+
+		assertThat(SearchReindexJobEntity.create().withStatus(ReindexJobStatus.RUNNING).withHeartbeat(limit).endedAt(limit)).isNull();
+		assertThat(SearchReindexJobEntity.create().withStatus(ReindexJobStatus.RUNNING).withHeartbeat(heartbeat).endedAt(limit)).isEqualTo(heartbeat);
+		assertThat(SearchReindexJobEntity.create().withStatus(ReindexJobStatus.COMPLETED).withHeartbeat(heartbeat).withFinished(finished).endedAt(limit)).isEqualTo(finished);
+	}
+
+	@Test
 	void testNoDirtOnCreatedBean() {
 		assertThat(SearchReindexJobEntity.create()).hasAllNullFieldsOrProperties();
 	}

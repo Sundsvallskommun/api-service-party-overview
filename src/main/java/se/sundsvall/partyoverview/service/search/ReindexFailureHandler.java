@@ -12,7 +12,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Takes the failures of a reindexing (§6.2). A customer that cannot be indexed is put in the queue as failed, and does
  * not fail the job. Any other failure, and a customer that fails because OpenSearch or the database cannot be used,
- * fails the job. Safe for MassIndexer's threads.
+ * fails the job and stops it at once, since MassIndexer would otherwise go on with every customer that is left. Safe
+ * for MassIndexer's threads.
  * <p>
  * Only the failures' exception types and codes are logged, since their messages can quote values of the documents.
  */
@@ -21,14 +22,18 @@ final class ReindexFailureHandler implements MassIndexingFailureHandler {
 	private static final Logger LOG = LoggerFactory.getLogger(ReindexFailureHandler.class);
 
 	private final Consumer<String> markFailed;
+	private final Runnable stop;
 	private final AtomicBoolean failed = new AtomicBoolean();
 	private final AtomicLong failedCustomers = new AtomicLong();
+	private boolean stoppable = true;
 
 	/**
 	 * @param markFailed puts a customer in the queue as failed, in a transaction of its own
+	 * @param stop       stops MassIndexer, at the first failure that fails the job, unless {@link #close} has been called
 	 */
-	ReindexFailureHandler(final Consumer<String> markFailed) {
+	ReindexFailureHandler(final Consumer<String> markFailed, final Runnable stop) {
 		this.markFailed = markFailed;
+		this.stop = stop;
 	}
 
 	@Override
@@ -58,6 +63,14 @@ final class ReindexFailureHandler implements MassIndexingFailureHandler {
 	}
 
 	/**
+	 * Ends the stops: called when MassIndexer has returned, so that a failure that comes from one of its threads after
+	 * that does not stop what the job does next.
+	 */
+	synchronized void close() {
+		stoppable = false;
+	}
+
+	/**
 	 * @return true if a failure other than a customer that could not be indexed occurred
 	 */
 	boolean failed() {
@@ -72,11 +85,20 @@ final class ReindexFailureHandler implements MassIndexingFailureHandler {
 	}
 
 	/**
-	 * Fails the job, and logs only the first such failure, since an outage fails every batch after it.
+	 * Fails the job and stops it, and logs only the first such failure, since an outage fails every batch after it.
 	 */
 	private void fail(final String message, final Throwable throwable) {
-		if (failed.compareAndSet(false, true) && LOG.isWarnEnabled()) {
-			LOG.warn(message, SearchFailures.describe(throwable));
+		if (failed.compareAndSet(false, true)) {
+			if (LOG.isWarnEnabled()) {
+				LOG.warn(message, SearchFailures.describe(throwable));
+			}
+			stopUnlessClosed();
+		}
+	}
+
+	private synchronized void stopUnlessClosed() {
+		if (stoppable) {
+			stop.run();
 		}
 	}
 }

@@ -10,6 +10,9 @@ scheduler:
     cron: "-" # Off, so that no test depends on the time of day it runs at
   search-index-relay:
     cron: "-" # Off, so that no test depends on the time of day it runs at. The relay also runs after each commit that marks customers
+search:
+  relay:
+    pause-after-outage: PT0S # No pause, since no scheduled run tries again
 spring:
   security:
     oauth2:

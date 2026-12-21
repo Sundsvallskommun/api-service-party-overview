@@ -14,7 +14,8 @@ import org.springframework.core.env.MapPropertySource;
  * Registered in META-INF/spring.factories, so that it runs for every application context of the integration tests,
  * but it only starts the container for a context that turns the search on and has not given an address of its own.
  * The container is started once and shared by the contexts of the run. It has
- * {@code indices.query.bool.max_clause_count} as the containers of the environments (T2).
+ * {@code indices.query.bool.max_clause_count} and {@code action.auto_create_index} as the containers of the
+ * environments (T2).
  */
 public class OpenSearchContainerEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
@@ -25,7 +26,8 @@ public class OpenSearchContainerEnvironmentPostProcessor implements EnvironmentP
 	private static final String URIS = "spring.jpa.properties.hibernate.search.backend.uris";
 	private static final OpenSearchContainer<?> CONTAINER = new OpenSearchContainer<>(IMAGE)
 		.withEnv("OPENSEARCH_JAVA_OPTS", "-Xms512m -Xmx512m")
-		.withEnv("indices.query.bool.max_clause_count", "4096");
+		.withEnv("indices.query.bool.max_clause_count", "4096")
+		.withEnv("action.auto_create_index", "false");
 
 	@Override
 	public void postProcessEnvironment(final ConfigurableEnvironment environment, final SpringApplication application) {

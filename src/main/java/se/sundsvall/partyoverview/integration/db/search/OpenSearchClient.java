@@ -42,15 +42,16 @@ public class OpenSearchClient {
 	}
 
 	/**
-	 * Tells whether the index is there. A write to a name that is missing would make OpenSearch create an index of that
-	 * name with mappings guessed from the document, which the search cannot use.
+	 * Tells whether the index is there, as the alias that Hibernate Search created it with. An index that OpenSearch
+	 * created by itself under the same name, with mappings guessed from a document that was written to it, is not an
+	 * alias and counts as missing.
 	 *
-	 * @return             true if the index's write name exists
+	 * @return             true if the index's write name exists as an alias
 	 * @throws IOException if OpenSearch cannot be reached or answers with another error than 404
 	 */
 	public boolean indexExists() throws IOException {
 		try {
-			return restClient().performRequest(new Request("HEAD", "/" + writeName())).getStatusLine().getStatusCode() != NOT_FOUND;
+			return restClient().performRequest(new Request("HEAD", "/_alias/" + writeName())).getStatusLine().getStatusCode() != NOT_FOUND;
 		} catch (final ResponseException e) {
 			if (e.getResponse().getStatusLine().getStatusCode() == NOT_FOUND) {
 				return false;

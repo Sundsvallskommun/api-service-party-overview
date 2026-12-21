@@ -26,7 +26,6 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpStatus.ACCEPTED;
 import static org.springframework.http.HttpStatus.OK;
-import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 
 /**
  * The service with the search turned on and an OpenSearch that cannot be reached (§6.2): the service starts and is
@@ -62,11 +61,12 @@ class SearchUnreachableIT {
 	private SearchIndexMarker searchIndexMarker;
 
 	@Test
-	void theServiceIsReadyButTheSearchIsDown() {
+	void theServiceIsReadyButTheSearchIsRestricted() {
 		final var health = restTemplate.getForEntity("/actuator/health", String.class);
 
-		assertThat(health.getStatusCode()).isEqualTo(SERVICE_UNAVAILABLE);
-		assertThatJson(health.getBody()).inPath("components.openSearch.status").isEqualTo("DOWN");
+		assertThat(health.getStatusCode()).isEqualTo(OK);
+		assertThatJson(health.getBody()).inPath("status").isEqualTo("RESTRICTED");
+		assertThatJson(health.getBody()).inPath("components.openSearch.status").isEqualTo("RESTRICTED");
 		assertThatJson(health.getBody()).inPath("components.openSearch.details.error").isString().isNotBlank();
 		assertThat(restTemplate.getForEntity("/actuator/health/readiness", String.class).getStatusCode()).isEqualTo(OK);
 	}

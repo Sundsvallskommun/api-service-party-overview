@@ -19,10 +19,15 @@ import org.springframework.validation.annotation.Validated;
 public record SearchProperties(@NotNull @Valid Relay relay, @NotNull @Valid Reindex reindex) {
 
 	/**
-	 * @param batchSize      the most rows of the queue that the relay writes in one batch
-	 * @param maximumRunTime how long a run of the relay may go on, which must be shorter than its lock
+	 * @param batchSize        the most rows of the queue that the relay writes in one batch
+	 * @param maximumRunTime   how long a run of the relay may go on, which must be shorter than its lock
+	 * @param pauseAfterOutage how long a pod skips the runs after commit once a run has stopped because OpenSearch or the
+	 *                         database could not be used, so that only the scheduled run tries again until then
+	 * @param unhealthyAfter   how long a row that the relay is to write may wait in the queue before the health of the
+	 *                         search is RESTRICTED
 	 */
-	public record Relay(@Positive int batchSize, @NotNull @DurationMin(seconds = 1) Duration maximumRunTime) {
+	public record Relay(@Positive int batchSize, @NotNull @DurationMin(seconds = 1) Duration maximumRunTime, @NotNull @DurationMin(seconds = 0) Duration pauseAfterOutage,
+		@NotNull @DurationMin(minutes = 1) Duration unhealthyAfter) {
 	}
 
 	/**

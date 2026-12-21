@@ -2,6 +2,7 @@ package se.sundsvall.partyoverview.integration.db;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +15,11 @@ public interface SearchReindexJobRepository extends JpaRepository<SearchReindexJ
 	 * @return all jobs, the latest first
 	 */
 	List<SearchReindexJobEntity> findAllByOrderByCreatedDescIdDesc();
+
+	/**
+	 * @return the latest job, or empty if there is none
+	 */
+	Optional<SearchReindexJobEntity> findFirstByOrderByCreatedDescIdDesc();
 
 	/**
 	 * @param  status a status

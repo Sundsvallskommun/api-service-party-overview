@@ -40,8 +40,9 @@ public class SearchIndexWriter {
 	 *
 	 * @param  customerIds                  the customers' ids
 	 * @throws SearchIndexOutageException   if the index is missing, OpenSearch could not be reached, timed out or
-	 *                                      answered 5xx, 429 or {@code cluster_block_exception}, or the database failed
-	 *                                      transiently. Some of the documents may have been written.
+	 *                                      answered 5xx, 429, {@code cluster_block_exception} or
+	 *                                      {@code index_not_found_exception}, or the database could not be used. Some
+	 *                                      of the documents may have been written.
 	 * @throws SearchIndexRejectedException if OpenSearch rejected a document or a document could not be built. The other
 	 *                                      documents may have been written.
 	 */

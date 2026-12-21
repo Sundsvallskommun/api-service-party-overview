@@ -1,5 +1,6 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -17,7 +18,7 @@ import static org.springframework.transaction.annotation.Propagation.MANDATORY;
 public interface SearchIndexQueueRepository extends JpaRepository<SearchIndexQueueEntity, String> {
 
 	/**
-	 * The number of failed attempts after which the relay leaves a row alone and the health of the search is DOWN.
+	 * The number of failed attempts after which the relay leaves a row alone and the health of the search is RESTRICTED.
 	 */
 	int MAX_ATTEMPTS = 5;
 
@@ -65,6 +66,27 @@ public interface SearchIndexQueueRepository extends JpaRepository<SearchIndexQue
 	boolean existsByAttemptsGreaterThanEqual(int attempts);
 
 	/**
+	 * Tells whether a row that the relay is to write, with fewer than {@link #MAX_ATTEMPTS} attempts, has waited since
+	 * before the time. Asks once with {@code prioritized} set and once without, so that each reads
+	 * {@code idx_search_index_queue_prioritized_created_attempts} as a range.
+	 *
+	 * @param  created the time
+	 * @return         true if such a row was created before the time
+	 */
+	default boolean existsPendingCreatedBefore(final OffsetDateTime created) {
+		return existsByPrioritizedAndAttemptsLessThanAndCreatedBefore(true, MAX_ATTEMPTS, created)
+			|| existsByPrioritizedAndAttemptsLessThanAndCreatedBefore(false, MAX_ATTEMPTS, created);
+	}
+
+	/**
+	 * @param  prioritized whether to look at the prioritized rows or the others
+	 * @param  attempts    the number of attempts that the rows have fewer than
+	 * @param  created     the time that the rows were created before
+	 * @return             true if such a row exists
+	 */
+	boolean existsByPrioritizedAndAttemptsLessThanAndCreatedBefore(boolean prioritized, int attempts, OffsetDateTime created);
+
+	/**
 	 * @param  limit the most rows to read
 	 * @return       some of the rows, in no particular order, without locking them
 	 */
@@ -95,9 +117,10 @@ public interface SearchIndexQueueRepository extends JpaRepository<SearchIndexQue
 
 	/**
 	 * Puts a customer that the reindexing could not index in the queue with {@link #MAX_ATTEMPTS} attempts, so that the
-	 * relay leaves it alone and the health of the search is DOWN until the customer is marked again. A customer that is
-	 * already in the queue is left as it is: the reindexing emptied the queue when it started, so the row is a later mark,
-	 * which the relay tries. Joins the caller's transaction, and a duplicate key is handled as for {@link #mark}.
+	 * relay leaves it alone and the health of the search is RESTRICTED until the customer is marked again. A customer
+	 * that is already in the queue is left as it is: the reindexing emptied the queue before MassIndexer started, so the
+	 * row is a later mark, which the relay tries. Joins the caller's transaction, and a duplicate key is handled as for
+	 * {@link #mark}.
 	 *
 	 * @param customerId the customer's id
 	 */

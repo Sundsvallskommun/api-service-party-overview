@@ -1,6 +1,7 @@
 package se.sundsvall.partyoverview.service.search;
 
 import jakarta.persistence.EntityManagerFactory;
+import java.io.IOException;
 import java.time.Duration;
 import org.hibernate.search.mapper.orm.Search;
 import org.slf4j.Logger;
@@ -9,9 +10,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import se.sundsvall.partyoverview.integration.db.search.OpenSearchClient;
 
 /**
- * Creates the search index, or brings its mapping up to date, once the service has started (§6.2).
+ * Brings the mapping of the search index up to date once the service has started (§6.2). A missing index is left to the
+ * reindexing, which fills it from the database, so that the health of the search shows it as missing.
  * <p>
  * Hibernate Search's own schema management is turned off, since the service would then not start without OpenSearch.
  * This is done afterwards instead, on a thread of its own, with a few attempts while OpenSearch cannot be used, as for
@@ -27,16 +30,19 @@ public class SearchSchemaInitializer {
 	private static final Logger LOG = LoggerFactory.getLogger(SearchSchemaInitializer.class);
 
 	private final EntityManagerFactory entityManagerFactory;
+	private final OpenSearchClient openSearchClient;
 	private final SearchAvailability searchAvailability;
 	private final Duration pauseBetweenAttempts;
 
 	@Autowired
-	public SearchSchemaInitializer(final EntityManagerFactory entityManagerFactory, final SearchAvailability searchAvailability) {
-		this(entityManagerFactory, searchAvailability, PAUSE_BETWEEN_ATTEMPTS);
+	public SearchSchemaInitializer(final EntityManagerFactory entityManagerFactory, final OpenSearchClient openSearchClient, final SearchAvailability searchAvailability) {
+		this(entityManagerFactory, openSearchClient, searchAvailability, PAUSE_BETWEEN_ATTEMPTS);
 	}
 
-	SearchSchemaInitializer(final EntityManagerFactory entityManagerFactory, final SearchAvailability searchAvailability, final Duration pauseBetweenAttempts) {
+	SearchSchemaInitializer(final EntityManagerFactory entityManagerFactory, final OpenSearchClient openSearchClient, final SearchAvailability searchAvailability,
+		final Duration pauseBetweenAttempts) {
 		this.entityManagerFactory = entityManagerFactory;
+		this.openSearchClient = openSearchClient;
 		this.searchAvailability = searchAvailability;
 		this.pauseBetweenAttempts = pauseBetweenAttempts;
 	}
@@ -44,33 +50,38 @@ public class SearchSchemaInitializer {
 	@EventListener(ApplicationReadyEvent.class)
 	public void onApplicationReady() {
 		if (searchAvailability.isEnabled()) {
-			Thread.ofVirtual().name("search-schema").start(this::createOrUpdateSchema);
+			Thread.ofVirtual().name("search-schema").start(this::updateSchema);
 		}
 	}
 
 	/**
-	 * Creates the index or brings its mapping up to date, with up to {@value #ATTEMPTS} attempts while OpenSearch cannot be
-	 * used, as {@link SearchFailures#isOutage} tells it.
+	 * Brings the mapping of the index up to date if the index exists, with up to {@value #ATTEMPTS} attempts while
+	 * OpenSearch cannot be used, as {@link SearchFailures#isOutage} tells it.
 	 *
-	 * @return true if the index is in place
+	 * @return true if the index exists and its mapping is up to date
 	 */
-	boolean createOrUpdateSchema() {
+	boolean updateSchema() {
 		for (var attempt = 1; attempt <= ATTEMPTS; attempt++) {
 			try {
+				if (!openSearchClient.indexExists()) {
+					LOG.warn("The search index is missing, and a reindexing creates it");
+					return false;
+				}
 				Search.mapping(entityManagerFactory).scope(Object.class).schemaManager().createOrUpdate();
-				LOG.info("The search index is in place");
+				LOG.info("The mapping of the search index is up to date");
 				return true;
-			} catch (final RuntimeException e) {
+			} catch (final IOException | RuntimeException e) {
 				final var description = SearchFailures.describe(e);
 				if (!SearchFailures.isOutage(e)) {
-					LOG.error("The search index could not be created or updated ({}). A reindexing creates the index anew", description);
+					LOG.error("The mapping of the search index could not be updated ({}). A reindexing creates the index anew", description);
 					return false;
 				}
 				if (attempt == ATTEMPTS) {
-					LOG.error("The search index could not be created or updated in {} attempts ({}). A reindexing creates it", ATTEMPTS, description);
+					LOG.error("The mapping of the search index could not be updated in {} attempts ({}). A reindexing creates the index anew", ATTEMPTS, description);
 					return false;
 				}
-				LOG.warn("The search index could not be created or updated in attempt {} of {} ({}), and is tried again in {}", attempt, ATTEMPTS, description, pauseBetweenAttempts);
+				LOG.warn("The mapping of the search index could not be updated in attempt {} of {} ({}), and is tried again in {}", attempt, ATTEMPTS, description,
+					pauseBetweenAttempts);
 				if (!pause()) {
 					return false;
 				}

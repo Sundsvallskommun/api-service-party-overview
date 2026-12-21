@@ -39,6 +39,7 @@ import se.sundsvall.partyoverview.service.search.SearchIndexMarker;
 import se.sundsvall.partyoverview.service.search.SearchIndexRejectedException;
 import se.sundsvall.partyoverview.service.search.SearchIndexRelay;
 import se.sundsvall.partyoverview.service.search.SearchIndexWriter;
+import se.sundsvall.partyoverview.service.search.SearchSchemaInitializer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -107,18 +108,49 @@ class SearchIndexIT {
 	private LockProvider lockProvider;
 
 	@Autowired
-	private TestRestTemplate restTemplate;
+	private SearchSchemaInitializer searchSchemaInitializer;
 
-	private static boolean started;
+	@Autowired
+	private TestRestTemplate restTemplate;
 
 	@BeforeEach
 	void emptyIndex() {
-		// SearchSchemaInitializer creates the index after the start, and each test starts from an empty index
-		if (!started) {
-			await().atMost(60, SECONDS).until(openSearchClient::indexExists);
-			started = true;
-		}
+		// The container starts without the index, which SearchSchemaInitializer leaves to the reindexing
 		Search.mapping(entityManagerFactory).scope(Object.class).schemaManager().dropAndCreate();
+	}
+
+	@Test
+	void theStartLeavesAMissingIndexToTheReindexing() throws IOException {
+		Search.mapping(entityManagerFactory).scope(Object.class).schemaManager().dropIfExisting();
+
+		searchSchemaInitializer.onApplicationReady();
+
+		// An index created empty would make the health UP while every document is missing
+		await().during(3, SECONDS).atMost(10, SECONDS).until(() -> !openSearchClient.indexExists());
+		assertThat(openSearchHealth().path("status").asString()).isEqualTo("RESTRICTED");
+		assertThat(openSearchHealth().path("details").path("index").isString()).isTrue();
+	}
+
+	@Test
+	void aStuckRelayAndAReindexingThatCannotDropTheIndexAreRestricted() throws IOException {
+		readOnlyCluster(true);
+		try {
+			mark(COMPANY);
+			jdbcTemplate.update("update search_index_queue set created = now() - interval 1 day where customer_id = ?", COMPANY);
+
+			await().atMost(30, SECONDS).until(() -> openSearchHealth().path("details").path("relay").isString());
+			assertThat(openSearchHealth().path("status").asString()).isEqualTo("RESTRICTED");
+
+			final var job = restTemplate.exchange(JOBS, POST, new HttpEntity<>(sentBy()), ReindexJob.class).getBody();
+
+			assertThat(awaitJob(job.getId()).getStatus()).isEqualTo("FAILED");
+			assertThat(attempts()).isEqualTo(Map.of(COMPANY, 0));
+			final var health = openSearchHealth();
+			assertThat(health.path("status").asString()).isEqualTo("RESTRICTED");
+			assertThat(health.path("details").path("reindexing").isString()).isTrue();
+		} finally {
+			readOnlyCluster(false);
+		}
 	}
 
 	@Test
@@ -261,7 +293,7 @@ class SearchIndexIT {
 	void aReindexingRebuildsTheIndexAndEmptiesTheQueue() throws IOException {
 		// A failed row that the health reports, and a customer whose document cannot be built
 		jdbcTemplate.update("insert into search_index_queue (customer_id, version, attempts, prioritized, created) values (?, 3, 5, false, now())", COMPANY);
-		await().atMost(30, SECONDS).until(() -> "DOWN".equals(openSearchHealth().path("status").asString()));
+		await().atMost(30, SECONDS).until(() -> "RESTRICTED".equals(openSearchHealth().path("status").asString()));
 		assertThat(restTemplate.getForEntity("/actuator/health/readiness", String.class).getStatusCode()).isEqualTo(OK);
 
 		final var response = restTemplate.exchange(JOBS, POST, new HttpEntity<>(sentBy()), ReindexJob.class);
@@ -291,7 +323,7 @@ class SearchIndexIT {
 
 		assertThat(awaitJob(job.getId()).getStatus()).isEqualTo("COMPLETED");
 		assertThat(attempts()).isEqualTo(Map.of(PRIVATE, 5));
-		await().atMost(30, SECONDS).until(() -> "DOWN".equals(openSearchHealth().path("status").asString()));
+		await().atMost(30, SECONDS).until(() -> "RESTRICTED".equals(openSearchHealth().path("status").asString()));
 	}
 
 	@Test
@@ -300,7 +332,7 @@ class SearchIndexIT {
 		mark(COMPANY);
 
 		// The relay leaves the queue as it is, rather than letting OpenSearch create an index with guessed mappings
-		await().atMost(30, SECONDS).until(() -> "DOWN".equals(openSearchHealth().path("status").asString()));
+		await().atMost(30, SECONDS).until(() -> "RESTRICTED".equals(openSearchHealth().path("status").asString()));
 		assertThat(openSearchHealth().path("details").path("index").isString()).isTrue();
 		assertThat(attempts()).isEqualTo(Map.of(COMPANY, 0));
 
@@ -387,6 +419,15 @@ class SearchIndexIT {
 	private void breakNamespace(final String namespace) throws IOException {
 		openSearch("PUT", "/customer-write/_mapping", """
 			{"properties": {"contacts_ns_%s": {"type": "integer"}}}""".formatted(namespace));
+	}
+
+	/**
+	 * Makes the cluster refuse writes and changes of its indices with a {@code cluster_block_exception}, as a full disk
+	 * does, or lifts the block.
+	 */
+	private void readOnlyCluster(final boolean readOnly) throws IOException {
+		openSearch("PUT", "/_cluster/settings", """
+			{"persistent": {"cluster.blocks.read_only": %s}}""".formatted(readOnly ? "true" : "null"));
 	}
 
 	/**

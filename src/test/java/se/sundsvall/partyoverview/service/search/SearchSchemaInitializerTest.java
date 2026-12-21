@@ -1,6 +1,7 @@
 package se.sundsvall.partyoverview.service.search;
 
 import jakarta.persistence.EntityManagerFactory;
+import java.io.IOException;
 import java.net.ConnectException;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
@@ -17,6 +18,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import se.sundsvall.partyoverview.integration.db.search.OpenSearchClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -24,6 +26,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -37,6 +40,9 @@ class SearchSchemaInitializerTest {
 	private EntityManagerFactory entityManagerFactory;
 
 	@Mock
+	private OpenSearchClient openSearchClient;
+
+	@Mock
 	private SearchAvailability availability;
 
 	private SearchSchemaManager schemaManager;
@@ -46,13 +52,14 @@ class SearchSchemaInitializerTest {
 	private SearchSchemaInitializer initializer;
 
 	@BeforeEach
-	void setup() {
+	void setup() throws IOException {
 		final var mapping = mock(SearchMapping.class, RETURNS_DEEP_STUBS);
 		schemaManager = mock(SearchSchemaManager.class);
 		search = mockStatic(Search.class);
 		search.when(() -> Search.mapping(entityManagerFactory)).thenReturn(mapping);
 		when(mapping.scope(Object.class).schemaManager()).thenReturn(schemaManager);
-		initializer = new SearchSchemaInitializer(entityManagerFactory, availability, Duration.ZERO);
+		when(openSearchClient.indexExists()).thenReturn(true);
+		initializer = new SearchSchemaInitializer(entityManagerFactory, openSearchClient, availability, Duration.ZERO);
 	}
 
 	@AfterEach
@@ -61,29 +68,39 @@ class SearchSchemaInitializerTest {
 	}
 
 	@Test
-	void createsTheIndex() {
-		assertThat(initializer.createOrUpdateSchema()).isTrue();
+	void updatesTheMappingOfTheIndex() {
+		assertThat(initializer.updateSchema()).isTrue();
 
 		verify(schemaManager).createOrUpdate();
 	}
 
 	@Test
-	void triesAgainWhileOpenSearchIsNotThere() {
-		doThrow(new SearchException("HSEARCH400588: Call failed", new ConnectException("Connection refused")))
-			.doThrow(new SearchException("HSEARCH400590: timeout"))
+	void leavesAMissingIndexToTheReindexing() throws IOException {
+		when(openSearchClient.indexExists()).thenReturn(false);
+
+		assertThat(initializer.updateSchema()).isFalse();
+
+		verify(schemaManager, never()).createOrUpdate();
+	}
+
+	@Test
+	void triesAgainWhileOpenSearchIsNotThere() throws IOException {
+		when(openSearchClient.indexExists()).thenThrow(new ConnectException("Connection refused")).thenReturn(true);
+		doThrow(new SearchException("HSEARCH400590: timeout"))
 			.doNothing()
 			.when(schemaManager).createOrUpdate();
 
-		assertThat(initializer.createOrUpdateSchema()).isTrue();
+		assertThat(initializer.updateSchema()).isTrue();
 
-		verify(schemaManager, times(3)).createOrUpdate();
+		verify(openSearchClient, times(3)).indexExists();
+		verify(schemaManager, times(2)).createOrUpdate();
 	}
 
 	@Test
 	void givesUpAfterTheLastAttempt() {
 		doThrow(new SearchException("HSEARCH400588: Call failed", new ConnectException("Connection refused"))).when(schemaManager).createOrUpdate();
 
-		assertThat(initializer.createOrUpdateSchema()).isFalse();
+		assertThat(initializer.updateSchema()).isFalse();
 
 		verify(schemaManager, times(SearchSchemaInitializer.ATTEMPTS)).createOrUpdate();
 	}
@@ -96,18 +113,18 @@ class SearchSchemaInitializerTest {
 			Response: 400 'Bad Request' from 'localhost:9200' with body {"error":{"type":"illegal_argument_exception"}}""")))
 			.when(schemaManager).createOrUpdate();
 
-		assertThat(initializer.createOrUpdateSchema()).isFalse();
+		assertThat(initializer.updateSchema()).isFalse();
 
 		verify(schemaManager).createOrUpdate();
 	}
 
 	@Test
 	void stopsWhenInterruptedBetweenTheAttempts() {
-		final var pausing = new SearchSchemaInitializer(entityManagerFactory, availability, Duration.ofSeconds(10));
+		final var pausing = new SearchSchemaInitializer(entityManagerFactory, openSearchClient, availability, Duration.ofSeconds(10));
 		doThrow(new SearchException("HSEARCH400588: Call failed", new ConnectException("Connection refused"))).when(schemaManager).createOrUpdate();
 		Thread.currentThread().interrupt();
 
-		assertThat(pausing.createOrUpdateSchema()).isFalse();
+		assertThat(pausing.updateSchema()).isFalse();
 
 		assertThat(Thread.interrupted()).isTrue();
 		verify(schemaManager).createOrUpdate();
@@ -122,11 +139,11 @@ class SearchSchemaInitializerTest {
 	}
 
 	@Test
-	void createsTheIndexOnAThreadOfItsOwnAtTheStart() {
+	void updatesTheIndexOnAThreadOfItsOwnAtTheStart() {
 		when(availability.isEnabled()).thenReturn(true);
 		final var spied = spy(initializer);
 		final var thread = new CompletableFuture<Thread>();
-		doAnswer(_ -> thread.complete(Thread.currentThread())).when(spied).createOrUpdateSchema();
+		doAnswer(_ -> thread.complete(Thread.currentThread())).when(spied).updateSchema();
 
 		spied.onApplicationReady();
 

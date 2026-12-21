@@ -1,6 +1,7 @@
 package se.sundsvall.partyoverview.integration.db;
 
 import jakarta.persistence.EntityManager;
+import java.time.OffsetDateTime;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -217,6 +218,21 @@ class SearchIndexQueueRepositoryTest {
 
 		insert("b", 0, 5, false, "2026-01-01 00:00:00");
 		assertThat(searchIndexQueueRepository.existsByAttemptsGreaterThanEqual(SearchIndexQueueRepository.MAX_ATTEMPTS)).isTrue();
+	}
+
+	@Test
+	void aPendingRowHasFewerAttemptsAndWasCreatedBeforeTheTime() {
+		searchIndexQueueRepository.deleteAll();
+		insert("a", 0, 5, false, "2026-01-01 00:00:00");
+		insert("b", 0, 4, true, "2026-01-02 00:00:00");
+		insert("c", 0, 0, false, "2026-01-03 00:00:00");
+
+		assertThat(searchIndexQueueRepository.existsPendingCreatedBefore(OffsetDateTime.parse("2026-01-02T00:00:00Z"))).isFalse();
+		assertThat(searchIndexQueueRepository.existsPendingCreatedBefore(OffsetDateTime.parse("2026-01-02T00:00:01Z"))).isTrue();
+
+		jdbcTemplate.update("delete from search_index_queue where customer_id = 'b'");
+		assertThat(searchIndexQueueRepository.existsPendingCreatedBefore(OffsetDateTime.parse("2026-01-03T00:00:00Z"))).isFalse();
+		assertThat(searchIndexQueueRepository.existsPendingCreatedBefore(OffsetDateTime.parse("2026-01-03T00:00:01Z"))).isTrue();
 	}
 
 	@Test

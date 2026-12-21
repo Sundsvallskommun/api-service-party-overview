@@ -22,6 +22,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -71,12 +72,22 @@ class SearchIndexRelayTriggerTest {
 	}
 
 	@Test
+	void skipsTheRunWhileTheRelayIsPausedAfterAnOutage() {
+		when(relay.isPausedAfterOutage()).thenReturn(true);
+
+		trigger.runWithLock();
+
+		verifyNoInteractions(lockProvider);
+		verify(relay, never()).run();
+	}
+
+	@Test
 	void skipsTheRunWhenTheLockIsTaken() {
 		when(lockProvider.lock(any())).thenReturn(Optional.empty());
 
 		trigger.runWithLock();
 
-		verifyNoInteractions(relay);
+		verify(relay, never()).run();
 	}
 
 	@Test

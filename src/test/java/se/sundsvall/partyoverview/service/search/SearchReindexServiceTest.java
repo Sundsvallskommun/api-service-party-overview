@@ -1,12 +1,14 @@
 package se.sundsvall.partyoverview.service.search;
 
 import jakarta.persistence.EntityManagerFactory;
+import java.net.ConnectException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -18,6 +20,7 @@ import net.javacrumbs.shedlock.support.KeepAliveLockProvider;
 import org.hibernate.search.mapper.orm.Search;
 import org.hibernate.search.mapper.orm.mapping.SearchMapping;
 import org.hibernate.search.mapper.orm.massindexing.MassIndexer;
+import org.hibernate.search.mapper.orm.schema.management.SearchSchemaManager;
 import org.hibernate.search.mapper.orm.scope.SearchScope;
 import org.hibernate.search.mapper.pojo.massindexing.MassIndexingFailureHandler;
 import org.hibernate.search.util.common.SearchException;
@@ -48,11 +51,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -74,10 +79,14 @@ class SearchReindexServiceTest {
 	private static final Instant NOW = Instant.parse("2026-12-18T10:00:00Z");
 	private static final OffsetDateTime NOW_UTC = NOW.atOffset(UTC);
 	private static final Duration LOCK_AT_MOST_FOR = Duration.ofMinutes(5);
+	private static final SearchProperties.Relay RELAY = new SearchProperties.Relay(500, Duration.ofMinutes(4), Duration.ofSeconds(10), Duration.ofHours(1));
 	private static final String JOB_ID = "7d4c2b1a-3e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
 	@Mock
 	private EntityManagerFactory entityManagerFactory;
+
+	@Mock
+	private SearchSchemaManager schemaManager;
 
 	@Mock
 	private ExtensibleLockProvider lockProvider;
@@ -102,7 +111,7 @@ class SearchReindexServiceTest {
 	@BeforeEach
 	void setup() {
 		service = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
-			new SearchProperties(new SearchProperties.Relay(500, Duration.ofMinutes(4)), new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ZERO);
+			new SearchProperties(RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ZERO);
 		when(deadlockRetry.execute(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
 	}
 
@@ -114,7 +123,7 @@ class SearchReindexServiceTest {
 	@Test
 	void needsALockProviderThatCanExtendItsLocks() {
 		final var plainLockProvider = mock(LockProvider.class);
-		final var properties = new SearchProperties(new SearchProperties.Relay(500, Duration.ofMinutes(4)), new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
+		final var properties = new SearchProperties(RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
 		final var clock = Clock.systemUTC();
 
 		assertThatIllegalStateException().isThrownBy(() -> new SearchReindexService(entityManagerFactory, plainLockProvider, availability, jobRepository, queueRepository,
@@ -184,7 +193,7 @@ class SearchReindexServiceTest {
 
 	@Test
 	void theLockIsTakenThroughAProviderThatKeepsItAlive() {
-		final var properties = new SearchProperties(new SearchProperties.Relay(500, Duration.ofMinutes(4)), new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
+		final var properties = new SearchProperties(RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
 		try (final var keepAlive = mockConstruction(KeepAliveLockProvider.class, (provider, context) -> {
 			assertThat(context.arguments().getFirst()).isSameAs(lockProvider);
 			when(provider.lock(any())).thenReturn(Optional.empty());
@@ -220,7 +229,7 @@ class SearchReindexServiceTest {
 	void startGives409WhenInterruptedWhileWaitingForTheLock() {
 		when(lockProvider.lock(any())).thenReturn(Optional.empty());
 		final var waiting = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
-			new SearchProperties(new SearchProperties.Relay(500, Duration.ofMinutes(4)), new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ofSeconds(10));
+			new SearchProperties(RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ofSeconds(10));
 		Thread.currentThread().interrupt();
 		try {
 			assertThatThrownBy(() -> waiting.start("joe01doe")).isInstanceOf(ThrowableProblem.class);
@@ -232,7 +241,7 @@ class SearchReindexServiceTest {
 	}
 
 	@Test
-	void runCompletesTheJobAfterTheQueueIsDeleted() throws InterruptedException {
+	void runDropsTheIndexThenDeletesTheQueueThenRebuildsTheIndex() throws InterruptedException {
 		when(queueRepository.deleteSome(SearchReindexService.QUEUE_DELETE_BATCH_SIZE)).thenReturn(1_000, 1_000, 3);
 		when(jobRepository.finish(any(), any(), any())).thenReturn(1);
 
@@ -241,12 +250,32 @@ class SearchReindexServiceTest {
 
 			service.run(JOB_ID, lock);
 
-			verify(massIndexer).dropAndCreateSchemaOnStart(true);
+			// The queue is kept if the index cannot be dropped, and the marks made while MassIndexer runs are kept
+			final var order = inOrder(schemaManager, queueRepository, massIndexer, jobRepository, lock);
+			order.verify(schemaManager).dropAndCreate();
+			order.verify(queueRepository, times(3)).deleteSome(anyInt());
+			order.verify(massIndexer).startAndWait();
+			order.verify(jobRepository).finish(JOB_ID, COMPLETED, NOW_UTC);
+			order.verify(lock).unlock();
 			verify(massIndexer).threadsToLoadObjects(SearchReindexService.THREADS_TO_LOAD_OBJECTS);
-			verify(massIndexer).startAndWait();
+			verify(massIndexer, never()).dropAndCreateSchemaOnStart(anyBoolean());
 		}
-		verify(queueRepository, times(3)).deleteSome(anyInt());
-		verify(jobRepository).finish(JOB_ID, COMPLETED, NOW_UTC);
+	}
+
+	@Test
+	void runKeepsTheQueueWhenTheIndexCannotBeDropped() throws InterruptedException {
+		when(jobRepository.finish(any(), any(), any())).thenReturn(1);
+
+		try (final var search = mockStatic(Search.class)) {
+			final var massIndexer = massIndexer(search);
+			doThrow(new SearchException("HSEARCH400007: cluster_block_exception")).when(schemaManager).dropAndCreate();
+
+			service.run(JOB_ID, lock);
+
+			verify(massIndexer, never()).startAndWait();
+		}
+		verify(queueRepository, never()).deleteSome(anyInt());
+		verify(jobRepository).finish(JOB_ID, FAILED, NOW_UTC);
 		verify(lock).unlock();
 	}
 
@@ -286,8 +315,36 @@ class SearchReindexServiceTest {
 	}
 
 	@Test
+	void runStopsMassIndexerAtTheFirstOutage() throws InterruptedException {
+		final var interruptedOnFinish = recordInterruptOnFinish();
+		final var interruptedOnUnlock = recordInterruptOnUnlock();
+
+		try (final var search = mockStatic(Search.class)) {
+			final var massIndexer = massIndexer(search);
+			final var outage = ReindexFailureHandlerTest.entityFailure(new SearchException("HSEARCH400588: Call failed", new ConnectException("refused")), "c1");
+			final var handler = ArgumentCaptor.forClass(MassIndexingFailureHandler.class);
+			when(massIndexer.failureHandler(handler.capture())).thenReturn(massIndexer);
+			// MassIndexer runs on the job's thread, and ends with InterruptedException when the thread is interrupted
+			doAnswer(_ -> {
+				handler.getValue().handle(outage);
+				if (Thread.interrupted()) {
+					throw new InterruptedException();
+				}
+				return null;
+			}).when(massIndexer).startAndWait();
+
+			service.run(JOB_ID, lock);
+		}
+		assertThat(Thread.interrupted()).isTrue();
+		verify(jobRepository).finish(JOB_ID, FAILED, NOW_UTC);
+		verify(queueRepository, never()).markFailed(any());
+		assertThat(interruptedOnFinish).isFalse();
+		assertThat(interruptedOnUnlock).isFalse();
+	}
+
+	@Test
 	void runFailsTheJobWhenTheFailureHandlerFailedIt() throws InterruptedException {
-		when(jobRepository.finish(any(), any(), any())).thenReturn(1);
+		final var interruptedOnFinish = recordInterruptOnFinish();
 
 		try (final var search = mockStatic(Search.class)) {
 			final var massIndexer = massIndexer(search);
@@ -295,6 +352,7 @@ class SearchReindexServiceTest {
 			final var failure = ReindexFailureHandlerTest.failure(new IllegalStateException("failed"));
 			final var handler = ArgumentCaptor.forClass(MassIndexingFailureHandler.class);
 			when(massIndexer.failureHandler(handler.capture())).thenReturn(massIndexer);
+			// MassIndexer can also return with the interrupt set
 			doAnswer(_ -> {
 				handler.getValue().handle(entityFailure);
 				handler.getValue().handle(failure);
@@ -303,22 +361,30 @@ class SearchReindexServiceTest {
 
 			service.run(JOB_ID, lock);
 		}
+		assertThat(Thread.interrupted()).isTrue();
 		verify(jobRepository).finish(JOB_ID, FAILED, NOW_UTC);
+		assertThat(interruptedOnFinish).isFalse();
 	}
 
 	@Test
 	void runFailsTheJobWhenInterrupted() throws InterruptedException {
-		when(jobRepository.finish(any(), any(), any())).thenReturn(0);
+		final var interruptedOnFinish = recordInterruptOnFinish();
+		final var interruptedOnUnlock = recordInterruptOnUnlock();
 
 		try (final var search = mockStatic(Search.class)) {
 			final var massIndexer = massIndexer(search);
-			doThrow(new InterruptedException()).when(massIndexer).startAndWait();
+			doAnswer(_ -> {
+				Thread.currentThread().interrupt();
+				throw new InterruptedException();
+			}).when(massIndexer).startAndWait();
 
 			service.run(JOB_ID, lock);
 		}
 		assertThat(Thread.interrupted()).isTrue();
 		verify(jobRepository).finish(JOB_ID, FAILED, NOW_UTC);
 		verify(lock).unlock();
+		assertThat(interruptedOnFinish).isFalse();
+		assertThat(interruptedOnUnlock).isFalse();
 	}
 
 	@Test
@@ -335,7 +401,7 @@ class SearchReindexServiceTest {
 	@Test
 	void runWritesTheHeartbeatFiveTimesPerLockPeriod() throws InterruptedException {
 		final var shortLock = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
-			new SearchProperties(new SearchProperties.Relay(500, Duration.ofMinutes(4)), new SearchProperties.Reindex(Duration.ofMillis(100))), Clock.fixed(NOW, UTC), Duration.ZERO);
+			new SearchProperties(RELAY, new SearchProperties.Reindex(Duration.ofMillis(100))), Clock.fixed(NOW, UTC), Duration.ZERO);
 		final var beats = new AtomicInteger();
 		when(jobRepository.beat(JOB_ID, NOW_UTC)).thenAnswer(_ -> beats.incrementAndGet());
 		try (final var search = mockStatic(Search.class)) {
@@ -401,8 +467,30 @@ class SearchReindexServiceTest {
 		final var massIndexer = mock(MassIndexer.class, RETURNS_SELF);
 		search.when(() -> Search.mapping(entityManagerFactory)).thenReturn(mapping);
 		when(mapping.scope(CustomerEntity.class)).thenReturn(scope);
+		when(scope.schemaManager()).thenReturn(schemaManager);
 		when(scope.massIndexer()).thenReturn(massIndexer);
 		return massIndexer;
+	}
+
+	/**
+	 * @return whether the thread was interrupted when the job was saved, which closes a virtual thread's connection
+	 */
+	private AtomicBoolean recordInterruptOnFinish() {
+		final var interrupted = new AtomicBoolean(true);
+		when(jobRepository.finish(any(), any(), any())).thenAnswer(_ -> {
+			interrupted.set(Thread.currentThread().isInterrupted());
+			return 1;
+		});
+		return interrupted;
+	}
+
+	private AtomicBoolean recordInterruptOnUnlock() {
+		final var interrupted = new AtomicBoolean(true);
+		doAnswer(_ -> {
+			interrupted.set(Thread.currentThread().isInterrupted());
+			return null;
+		}).when(lock).unlock();
+		return interrupted;
 	}
 
 	private static SearchReindexJobEntity job(final String id, final ReindexJobStatus status, final OffsetDateTime heartbeat,

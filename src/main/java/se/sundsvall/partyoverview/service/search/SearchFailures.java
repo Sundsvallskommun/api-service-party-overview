@@ -12,6 +12,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.hibernate.TransactionException;
 import org.hibernate.exception.JDBCConnectionException;
 import org.hibernate.exception.LockAcquisitionException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -22,9 +24,10 @@ import org.springframework.transaction.CannotCreateTransactionException;
  * Tells a failure to write to the search index that is an outage, after which the same write may succeed, from one
  * that is the document's own (§6.2).
  * <p>
- * An outage is an OpenSearch that cannot be reached, a timeout, a 5xx, a 429 or a {@code cluster_block_exception},
- * also for a single document in a bulk request, and a database that cannot be reached or fails transiently. Anything
- * else, such as a mapping error or an exception while the document is built, is the document's own.
+ * An outage is an OpenSearch that cannot be reached, a timeout, a 5xx, a 429, a {@code cluster_block_exception} or an
+ * {@code index_not_found_exception}, also for a single document in a bulk request, and a database that cannot be
+ * reached or fails transiently, also when a transaction cannot be ended. Anything else, such as a mapping error or an
+ * exception while the document is built, is the document's own.
  * <p>
  * Hibernate Search writes OpenSearch's answer in its messages, and the answer to a rejected document can quote a value
  * of the document. Only the status codes, the error types and Hibernate Search's message codes are therefore read from
@@ -37,7 +40,9 @@ final class SearchFailures {
 	private static final Pattern ERROR_TYPE = Pattern.compile("\"type\"\\s*+:\\s*+\"(\\w++)\"");
 	private static final Pattern MESSAGE_CODE = Pattern.compile("HSEARCH\\d{6}");
 	private static final String RESPONSE = "Response: ";
-	private static final String CLUSTER_BLOCK = "cluster_block_exception";
+	private static final Set<String> OUTAGE_ERROR_TYPES = Set.of(
+		"cluster_block_exception", // e.g. a full disk, which makes OpenSearch refuse writes
+		"index_not_found_exception"); // the index is gone, and a reindexing creates it
 	private static final Set<String> TIMEOUT_CODES = Set.of(
 		"HSEARCH400590", // the request took longer than the request timeout
 		"HSEARCH400010"); // OpenSearch answered 408
@@ -53,7 +58,8 @@ final class SearchFailures {
 		SQLRecoverableException.class,
 		SQLNonTransientConnectionException.class,
 		JDBCConnectionException.class,
-		LockAcquisitionException.class);
+		LockAcquisitionException.class,
+		TransactionException.class);
 
 	private SearchFailures() {}
 
@@ -67,7 +73,7 @@ final class SearchFailures {
 				return true;
 			}
 			final var message = throwable.getMessage();
-			if (message != null && (message.contains(CLUSTER_BLOCK) || TIMEOUT_CODES.stream().anyMatch(message::contains)
+			if (message != null && (TIMEOUT_CODES.stream().anyMatch(message::contains) || errorTypes(message).anyMatch(OUTAGE_ERROR_TYPES::contains)
 				|| statuses(message).stream().anyMatch(SearchFailures::isOutageStatus))) {
 				return true;
 			}
@@ -88,7 +94,7 @@ final class SearchFailures {
 			if (message != null) {
 				MESSAGE_CODE.matcher(message).results().forEach(code -> parts.add(code.group()));
 				statuses(message).forEach(status -> parts.add("status " + status));
-				ERROR_TYPE.matcher(response(message)).results().forEach(type -> parts.add(type.group(1)));
+				errorTypes(message).forEach(parts::add);
 			}
 		}
 		return String.join(", ", parts);
@@ -96,6 +102,13 @@ final class SearchFailures {
 
 	private static boolean isOutageStatus(final int status) {
 		return status >= SERVER_ERROR || status == TOO_MANY_REQUESTS || status == REQUEST_TIMEOUT;
+	}
+
+	/**
+	 * The error types in OpenSearch's answer, such as {@code cluster_block_exception}.
+	 */
+	private static Stream<String> errorTypes(final String message) {
+		return ERROR_TYPE.matcher(response(message)).results().map(type -> type.group(1));
 	}
 
 	/**
