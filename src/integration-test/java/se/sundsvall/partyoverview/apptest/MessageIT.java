@@ -166,7 +166,8 @@ class MessageIT extends AbstractAppTest {
 		givenTheTopology();
 		setupCall().withMaxVerificationDelayInSeconds((int) WAIT_SECONDS);
 
-		publish("SUPPORT_MANAGEMENT", "errand.update", "errand-update");
+		// Citizen's stub requires the producer's X-Sent-By, which is forwarded from the message
+		publish("SUPPORT_MANAGEMENT", "errand.update", "errand-update", properties -> properties.setHeader("X-Sent-By", "joe01doe; type=adAccount"));
 
 		verifyStubs();
 		awaitStatus("/2281/customers/" + ERRAND_CUSTOMER, OK);

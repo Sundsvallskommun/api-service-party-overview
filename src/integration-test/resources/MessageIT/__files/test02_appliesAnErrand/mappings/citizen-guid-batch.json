@@ -7,6 +7,11 @@
 				"equalTo": "true"
 			}
 		},
+		"headers": {
+			"X-Sent-By": {
+				"equalTo": "joe01doe; type=adAccount"
+			}
+		},
 		"bodyPatterns": [
 			{
 				"equalToJson": [
