@@ -3,7 +3,6 @@ package se.sundsvall.partyoverview.integration.legalentity;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import se.sundsvall.dept44.exception.ServerProblem;
 import se.sundsvall.partyoverview.integration.IntegrationOutageException;
@@ -21,6 +20,7 @@ import static se.sundsvall.partyoverview.integration.legalentity.LegalEntityMapp
 import static se.sundsvall.partyoverview.integration.legalentity.configuration.LegalEntityConfiguration.CLIENT_ID;
 import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil.hasStatus;
 import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil.translate;
+import static se.sundsvall.partyoverview.integration.util.UuidUtil.isUuid;
 
 /**
  * The calls to LegalEntity.
@@ -42,8 +42,6 @@ public class LegalEntityIntegration {
 
 	/** The integration's name in log lines and problems. */
 	public static final String NAME = "LegalEntity";
-
-	private static final Pattern UUID_FORMAT = Pattern.compile("\\p{XDigit}{8}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{12}");
 
 	private final LegalEntityClient client;
 
@@ -120,7 +118,7 @@ public class LegalEntityIntegration {
 
 	private static String toPartyId(final String answer) {
 		final var partyId = strip(answer, "\" \t\r\n");
-		if (!UUID_FORMAT.matcher(partyId).matches()) {
+		if (!isUuid(partyId)) {
 			throw new ServerProblem(BAD_GATEWAY, CLIENT_ID + " answered with a partyId that is not a UUID");
 		}
 		return partyId.toLowerCase(Locale.ROOT);

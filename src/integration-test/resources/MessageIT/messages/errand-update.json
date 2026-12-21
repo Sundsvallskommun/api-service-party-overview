@@ -1,0 +1,59 @@
+{
+	"operation": "UPDATE",
+	"objectType": "ERRAND",
+	"municipalityId": "2281",
+	"objectId": "errand-1",
+	"version": 1,
+	"sourceModified": "2026-12-16T10:00:00Z",
+	"activities": [
+		{
+			"type": "CREATED",
+			"occurredAt": "2026-12-16T10:00:00Z"
+		}
+	],
+	"object": {
+		"reference": "ERRAND-1",
+		"title": "Ärende",
+		"status": "ACTIVE"
+	},
+	"parties": [
+		{
+			"partyId": "d1000000-0000-4000-8000-000000000001",
+			"partyType": "PRIVATE",
+			"roles": [
+				"APPLICANT"
+			],
+			"name": "Anna Ärende",
+			"addresses": [
+				{
+					"type": "POSTAL_ADDRESS",
+					"street": "Storgatan 1",
+					"postalCode": "85230",
+					"city": "Sundsvall"
+				}
+			],
+			"unknownField": 1
+		},
+		{
+			"legalId": "191212121212",
+			"partyType": "PRIVATE",
+			"roles": [
+				"APPLICANT"
+			],
+			"name": "Tolvan Tolvansson"
+		},
+		{
+			"roles": [
+				"CONTACT"
+			],
+			"name": "Kim Kontakt",
+			"contactChannels": [
+				{
+					"type": "PHONE",
+					"value": "0701234567"
+				}
+			]
+		}
+	],
+	"unknownField": "ignored"
+}

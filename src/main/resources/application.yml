@@ -13,12 +13,14 @@ integration:
     read-timeout: PT30S
   registry-changes:
     queue: # The change queue. Without a value the nightly check fetches each company's profile again once per protection.profile-refresh-interval
-  sources: # Source to queue
-    SUPPORT_MANAGEMENT: api-fabriken.party-overview.support-management
-    PARTY_ASSETS: api-fabriken.party-overview.party-assets
-    CONTRACT: api-fabriken.party-overview.contract
-    CASE_DATA: api-fabriken.party-overview.case-data
-    BYGGR: api-fabriken.party-overview.byggr
+  queue: api-fabriken.party-overview.crm-object # The sources' queue, bound to the shared exchange api-fabriken.crm-object
+  sources: # The sources, as in cloudEvents:source. A message from any other source is skipped
+    - SUPPORT_MANAGEMENT
+    - PARTY_ASSETS
+    - CONTRACT
+    - CASE_DATA
+    - BYGGR
+  dead-letter-suffix: .dlq # A queue's dead letter queue is the queue's name and the suffix
 logbook:
   excluded:
     # Every call to Citizen and LegalEntity: their URLs hold partyIds and organization numbers, and their bodies personal data
@@ -62,7 +64,7 @@ spring:
   datasource:
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
-      maximum-pool-size: 20 # Seven listeners, the scheduled jobs and REST at the same time
+      maximum-pool-size: 20 # Two listeners, the scheduled jobs and REST at the same time
       connection-init-sql: SET SESSION innodb_lock_wait_timeout = 10 # A lock wait fails after 10 s instead of 50, and DeadlockRetry tries again
   flyway:
     enabled: false
@@ -81,6 +83,13 @@ spring:
             database:
               action: none
     open-in-view: false
+  rabbitmq:
+    listener:
+      type: direct # Retries a missing queue or AMQP user without a restart (decision 68)
+      direct:
+        missing-queues-fatal: false # Spring Boot's default for the direct container, set since the service depends on it (decision 68)
+        consumers-per-queue: 1
+        de-batching-enabled: false # One object per message. With it on, a publisher's springBatchFormat header splits the body
   security:
     oauth2:
       client:

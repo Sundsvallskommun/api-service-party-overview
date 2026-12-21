@@ -87,6 +87,7 @@ spring:
       direct:
         missing-queues-fatal: false
         consumers-per-queue: 1
+        de-batching-enabled: false # ett meddelande är ett objekt (§3.1)
   datasource:
     hikari:
       maximum-pool-size: 20      # två lyssnare, de schemalagda jobben och REST samtidigt (§3.7)
@@ -136,8 +137,13 @@ resilience4j:
   i `readiness` ([beslut 45]).
 - Lyssnarna använder Spring AMQP:s direct-container ([beslut 68]). Saknas en kö eller AMQP-användaren försöker den igen
   tills de finns. Då markerar dept44-startern inte liveness som `BROKEN`, podden startas inte om, och REST-API:t
-  fungerar. `missing-queues-fatal` sätts till `false` uttryckligen, så att ett annat förval i driftkonfigurationen inte
-  gäller. En kö som saknas larmar i stället via `DeadLetterHealthIndicator` ([§12.1]).
+  fungerar. `missing-queues-fatal` är redan `false` i Spring Boots förval för direct-containern, men sätts
+  uttryckligen, eftersom tjänsten bygger på det. En kö som saknas larmar i stället via `DeadLetterHealthIndicator`
+  ([§12.1]).
+- Spring AMQP delar som förval upp ett meddelande med headern `springBatchFormat` innan lyssnaren får det. Headern
+  sätts av publiceraren, och en JSON-kropp är ingen batch, så uppdelningen misslyckas och meddelandet dead-letteras,
+  också när källan inte är en av tjänstens ([beslut 116]). Ett meddelande är ett objekt, så `de-batching-enabled` är
+  `false`, och headern ignoreras.
 - Med direct-containern körs varje lyssnare samtidigt, i en egen virtuell tråd som startern sätter upp. Källornas kö och
   ändringskön ger två lyssnare som kan hålla en databasanslutning var. Poolen är 20 i stället för dept44:s tio, så att
   lyssnarna, de schemalagda jobben och REST får anslutningar samtidigt.
@@ -168,9 +174,9 @@ resilience4j:
   och en ny objekttyp i AsyncAPI-dokumentet, är driftsatta där. Ett meddelande med en objekttyp som party-overview inte
   känner dead-letteras direkt ([§3.7]). Källans namn har bara versaler A till Z, siffror och understreck, börjar med en
   bokstav och har högst 64 tecken, som kolumnerna `source` ([§4.3]). En källa kan inte heta `LEGAL_ENTITY` eller `REST`,
-  eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]), och samma källa kan inte stå
-  två gånger. Listan står i `application.yml`. Sätts den i driftkonfigurationen eller med miljövariabler ersätter den
-  hela listan, och måste då ha alla källor.
+  eftersom de namnen används för funktionärerna och kontaktpersonerna från REST ([§4.3]). En källa som står två gånger
+  räknas en gång. Listan står i `application.yml`. Sätts den i driftkonfigurationen eller med miljövariabler ersätter
+  den hela listan, och måste då ha alla källor.
 - Vid första driftsättningen i varje miljö sätts partsrollerna för `SUPPORT_MANAGEMENT`, `PARTY_ASSETS`, `CONTRACT`,
   `CASE_DATA` och `BYGGR` med `PUT /{municipalityId}/party-roles/{source}` ([beslut 33]), **innan** lyssnarna slås
   på. Rollen för `INVOICE_CACHE` sätts som för en ny källa, när dess rad är driftsatt och innan invoice-cache börjar
@@ -189,8 +195,9 @@ resilience4j:
   vitlistan körs republish.
 - dept44:s PII-maskning är påslagen med alla kategorier, även `uuid`. Den maskar personnummer, telefonnummer, e-post och
   UUID:n i loggradernas meddelanden, payload-loggen inräknad, men inte i stacktraces. Därför får inga undantag ha
-  personuppgifter i sina meddelanden ([§7.1]). Meddelande-id och request-id är också UUID:n och maskeras i
-  loggraderna, men de finns omaskerade i den tekniska loggen.
+  personuppgifter i sina meddelanden ([§7.1]). Meddelande-id är också ett UUID och maskeras i loggradernas
+  meddelanden, men det finns omaskerat i den tekniska loggen. Request-id står i ett eget fält, som maskningen inte
+  rör, och ett meddelandes loggrader hittas med det.
 - Noteringarnas bilagor är högst 50 MB och lagras i MariaDB ([beslut 79]):
   - `max_allowed_packet` i party-overviews databas är minst 128 MB i varje miljö. Förvalet är 16 MB. Drivrutinen kan
     skicka filen som text, och då kan den bli upp till dubbelt så stor ([§13.2]).
@@ -209,9 +216,17 @@ resilience4j:
   `rabbitListeners` visar en container som försöker igen som `UP`. Det är indikatorn som visar att en kö saknas.
 - Indikatorn finns bara när RabbitMQ är påslaget (`@ConditionalOnBooleanProperty("dept44.rabbitmq.enabled")`, [§9]).
   Med `dept44.rabbitmq.enabled=false` finns ingen `ConnectionFactory`, och tjänsten ska ändå starta (C1).
-- Indikatorn blir `DOWN`, med köernas namn och antal i detaljerna, när någon kö inte är tom. Spring Boot Admin
-  notifierar då till Slack, som för andra statusändringar.
+- Indikatorn blir `DOWN`, med köernas namn och antal i detaljerna, när någon dead letter-kö inte är tom. Spring Boot
+  Admin notifierar då till Slack, som för andra statusändringar.
+- Har en dead letter-kö redan meddelanden är indikatorn redan `DOWN`. En kö eller AMQP-användare som försvinner under
+  tiden ändrar då inte statusen, och Spring Boot Admin larmar inte för den. Det syns i detaljerna och accepteras,
+  eftersom det är osannolikt att båda händer samtidigt ([§13.3]).
 - En dead letter-kö som saknas ger också `DOWN`, eftersom det är ett fel i topologin.
+- Vägrar brokern kontrollen av en kö av ett annat skäl, t.ex. för att read saknas (403), står kön med felkoden i
+  detaljerna. Indikatorn kontrollerar på lyssnarnas anslutning, som dept44:s egen kontroll av RabbitMQ, och öppnar
+  ingen anslutning för publicering.
+- Kan indikatorn inte ansluta, t.ex. när AMQP-användaren saknas eller brokern inte svarar, är den `DOWN` med
+  felet.
 - Indikatorn ingår inte i grupperna `liveness` och `readiness`, så tjänsten fortsätter att ta emot trafik.
 - T1 och T3 verifierar att AMQP-användaren får göra en passiv deklaration av sina köer och dead letter-köer. Det kräver
   en rättighet på kön, och från RabbitMQ 4.3.1 räcker read, så användaren har read på dem ([§3.2]).
@@ -219,12 +234,18 @@ resilience4j:
   t.ex. med RabbitMQ Management ("Move messages") eller en shovel. Meddelanden som inte ska behandlas raderas.
 - Dead letter-kön har alla källors meddelanden, och "Move messages" flyttar alla ([beslut 112]). Ett meddelande som
   fortfarande är fel dead-letteras igen, och versionsvakten hindrar att ett gammalt meddelande skriver över ett nyare
-  ([§3.4]). Undantaget är ett `CUSTOMER UPDATE` som har legat i dead letter-kön i mer än 30 dagar. Det kan skapa en
-  raderad kund igen och kontrolleras innan det flyttas ([§3.4]).
-- En källas meddelanden som inte ska behandlas läses ut och raderas med ett skript som filtrerar på
-  `cloudEvents:source`. Skriptet ackar det som raderas. Det som behålls avvisas aldrig med `basic.reject`, eftersom dead
-  letter-kön bara har rabbitmq-topologys grundpolicy och därmed quorum-köns förval `delivery-limit: 20`. Ett meddelande
-  som har avvisats 20 gånger raderas.
+  ([§3.4]). Undantaget är ett `CUSTOMER UPDATE` vars `sourceModified` är 30 dagar gammalt eller äldre. Det kan skapa
+  en raderad kund igen och flyttas därför aldrig tillbaka. Det raderas, och källan publicerar kunden igen om den finns
+  kvar där ([§3.4]).
+- Meddelanden som inte ska behandlas, t.ex. en källas eller de gamla `CUSTOMER UPDATE`, läses ut och raderas med ett
+  skript. Det filtrerar på `cloudEvents:source`, eller på `cloudEvents:type` och kroppens `sourceModified`, som det
+  läser i minnet. Tjänsten kontrollerar inte `cloudEvents:time` ([§3.1]), så den kan skilja sig från `sourceModified`.
+  Skriptet skriver aldrig ut, loggar eller sparar ett meddelande, eftersom dead letters har personuppgifter ([§13.3]).
+  Det ackar det som raderas. Det som behålls håller skriptet oackat tills kön är tom, och lägger sedan tillbaka allt
+  med en `basic.nack` med `multiple` och `requeue`. Ett meddelande som läggs tillbaka levereras först igen, så ett i
+  taget ger samma meddelande om och om igen. En `basic.reject`, eller en kanal som stängs med oackade meddelanden,
+  räknas mot dead letter-köns `delivery-limit`: kön har bara rabbitmq-topologys grundpolicy och därmed quorum-köns
+  förval 20. Ett meddelande raderas när det avvisas för 21:a gången.
 
 ## 12.2 Larm för oklassade partsroller
 

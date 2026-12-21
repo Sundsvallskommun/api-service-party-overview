@@ -16,6 +16,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import se.sundsvall.partyoverview.Application;
+import se.sundsvall.partyoverview.integration.rabbitmq.DeadLetterHealthIndicator;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +49,7 @@ class ApplicationIT {
 	@Test
 	void startsWithoutRabbitMq() {
 		assertThat(context.getBeanNamesForType(org.springframework.amqp.rabbit.connection.ConnectionFactory.class)).isEmpty();
+		assertThat(context.getBeanNamesForType(DeadLetterHealthIndicator.class)).isEmpty();
 
 		final var health = restTemplate.getForEntity("/actuator/health", String.class);
 

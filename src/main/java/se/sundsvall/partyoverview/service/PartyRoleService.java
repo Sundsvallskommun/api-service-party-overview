@@ -59,7 +59,7 @@ public class PartyRoleService {
 	 */
 	public List<PartyRole> getPartyRoles(final String municipalityId, final String source) {
 		final var roles = partyRoleRepository.findByMunicipalityIdAndSourceOrderByNamespaceKeyAscRoleKeyAsc(municipalityId, source);
-		if (roles.isEmpty() && !sourceProperties.sources().containsKey(source)) {
+		if (roles.isEmpty() && !sourceProperties.sources().contains(source)) {
 			throw Problem.notFound(UNKNOWN_SOURCE.formatted(source));
 		}
 		return toPartyRoles(roles);
@@ -95,7 +95,7 @@ public class PartyRoleService {
 	}
 
 	private void verifyKnownSource(final String source) {
-		if (!sourceProperties.sources().containsKey(source)) {
+		if (!sourceProperties.sources().contains(source)) {
 			throw Problem.badRequest(UNKNOWN_SOURCE.formatted(source));
 		}
 	}
