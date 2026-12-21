@@ -140,6 +140,19 @@ Del av [arkitekturen för party-overview](README.md).
   driftsätts ([§3.2]). Har en dead letter-kö redan meddelanden är indikatorn redan `DOWN`, och då larmar en kö eller
   användare som försvinner inte för sig. Det syns i detaljerna och accepteras, eftersom det är osannolikt.
 
+- Varje meddelande på källornas kö ger dept44-starterns loggrad på INFO, också ett från en källa som hoppas över
+  ([beslut 116]). Raden bär producentens `X-Sent-By` i MDC-fältet `sent_by`, t.ex. ett AD-konto eller en persons
+  partyId, och MDC-fält maskeras inte ([§12]). party-overviews logg får alltså den som utförde varje ändring som
+  publiceras på `api-fabriken.crm-object`.
+
+  **Hantering:** Accepteras. `X-Sent-By` får synas i loggen, också när värdet är ett partyId.
+
+- dept44 skickar meddelandets `X-Sent-By` vidare till Citizen och LegalEntity. Har värdet tecken utanför ASCII vägrar
+  HTTP-klienten (OkHttp) headern. Meddelandet dead-letteras, och circuit breakern räknar felet, så många sådana
+  meddelanden kan öppna den för alla källor.
+
+  **Hantering:** Accepteras. Källorna skickar bara ASCII i `X-Sent-By`.
+
 - Ett brott mot en unik nyckel som `DeadlockRetry` inte löser, vilket kräver en bugg eller tre misslyckade försök i
   rad, ger MariaDB:s meddelande `Duplicate entry '…'` i stacktracen. För kunder och personer är värdet ett partyId, och
   stacktraces maskeras inte ([§12]).

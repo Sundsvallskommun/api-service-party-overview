@@ -1032,7 +1032,6 @@ att ta reda på står i [§13.1].
 - En strikt `JsonMapper` som lyssnaren läser kroppen med efter headrarna, utan typomvandling och med egna
   deserialiserare för `OffsetDateTime`, `LocalDate` och `UUID` ([§9]).
 - `DeadLetterHealthIndicator` enligt [§12.1].
-- `SentByConfiguration`, som tar bort producentens `X-Sent-By` innan dept44-startern läser den ([§9]).
 - `spring.rabbitmq.listener` (`type: direct`, `direct.missing-queues-fatal: false`, `direct.consumers-per-queue: 1` och
   `direct.de-batching-enabled: false`) och `integration.dead-letter-suffix` i `application.yml`, enligt [§12].
 - `MessageIT` enligt [§10], utom fallen med ändringskön, ContactSettings och fakturorna, som C14, C17 och C21 lägger
@@ -1068,8 +1067,6 @@ att ta reda på står i [§13.1].
   tillämpas det, och från en annan källa ackas det ([§12]).
 - Varje meddelande får starterns loggrad och request-id, även med containrar som registreras via
   `RabbitListenerConfigurer`.
-- Ett meddelande med `X-Sent-By` tillämpas, utan att värdet hamnar i MDC-fältet `sent_by` eller i anropen till
-  Citizen och LegalEntity ([§9]).
 - Det finns ingen `@ConditionalOnProperty` på lyssnaren och ingen `@EnableRabbit`.
 - `DeadLetterHealthIndicator` finns i `/actuator/health` när RabbitMQ är påslaget. Den är `DOWN` med köns namn och antal
   i detaljerna när en dead letter-kö har meddelanden, med köns namn och `missing` när en kö saknas, med felkoden när

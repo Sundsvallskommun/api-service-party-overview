@@ -7,11 +7,6 @@
 				"equalTo": "true"
 			}
 		},
-		"headers": {
-			"X-Sent-By": {
-				"absent": true
-			}
-		},
 		"bodyPatterns": [
 			{
 				"equalToJson": [

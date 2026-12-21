@@ -9,7 +9,7 @@ contract, Casedata, ContactSettings, byggr-integrator, som publicerar ByggR:s ä
 publicerar Raindances fakturor) behöver göra. All utveckling ska utgå från den. [§14] delar upp arbetet i uppgifter
 med acceptanskriterier som kan klistras in i Jira.
 
-**Status:** fastställd design, version 1.31 (2026-12-21). Det gemensamma meddelandeformatet definieras i ett
+**Status:** fastställd design, version 1.32 (2026-12-21). Det gemensamma meddelandeformatet definieras i ett
 AsyncAPI-dokument i party-overview ([§3.1]).
 
 ## Innehåll
