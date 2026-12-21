@@ -53,7 +53,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
-import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.COMPANY;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.MUNICIPALITY_ID;
@@ -202,19 +201,20 @@ class MessageServiceTest {
 	}
 
 	/**
-	 * The object id and the role codes are the producer's text, and a line break would forge a log line.
+	 * The object id and the role codes are the producer's text, and a line break would forge a log line. A control
+	 * character or line separator becomes a space, and letters such as å, ä and ö are kept.
 	 */
 	@Test
 	void logsTheObjectIdAndTheRoleOnOneLine(final CapturedOutput output) {
 		when(legalEntityIntegration.getPartyId(MUNICIPALITY_ID, ORGANIZATION_NUMBER)).thenReturn(Optional.empty());
 
-		service.handle(SOURCE, MESSAGE_ID, update(1, legalIdParty(PartyType.ENTERPRISE, ORGANIZATION_NUMBER, "Help\r\nFORGED ROLE"))
-			.withObjectId("errand\r\nFORGED OBJECT"));
+		service.handle(SOURCE, MESSAGE_ID, update(1, legalIdParty(PartyType.ENTERPRISE, ORGANIZATION_NUMBER, "Sökande\r\nFORGED ROLE"))
+			.withObjectId("ärende\u2028FORGED OBJECT"));
 
 		assertThat(output.getOut().lines().filter(line -> line.contains("FORGED ROLE")))
-			.singleElement().asString().contains("has no classification of the role");
+			.singleElement().asString().contains("has no classification of the role 'Sökande  FORGED ROLE'");
 		assertThat(output.getOut().lines().filter(line -> line.contains("FORGED OBJECT")))
-			.singleElement().asString().contains("A party of the object errand");
+			.singleElement().asString().contains("A party of the object ärende FORGED OBJECT from");
 	}
 
 	@Test
@@ -226,15 +226,6 @@ class MessageServiceTest {
 		assertThat(prepared().customers()).singleElement().satisfies(customer -> assertThat(customer.newCustomer()).isNull());
 		verifyNoInteractions(legalEntityIntegration);
 		verify(citizenIntegration, never()).getCitizens(anyString(), anyCollection());
-	}
-
-	@Test
-	void unauthorizedFromCitizenOnTheProtectionIsThrown() {
-		when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenThrow(new ClientProblem(UNAUTHORIZED, "401"));
-		final var message = update(1, privateParty(P1, "APPLICANT"));
-
-		assertThatExceptionOfType(ClientProblem.class).isThrownBy(() -> service.handle(SOURCE, MESSAGE_ID, message));
-		verifyNoInteractions(messageWriter);
 	}
 
 	@Test

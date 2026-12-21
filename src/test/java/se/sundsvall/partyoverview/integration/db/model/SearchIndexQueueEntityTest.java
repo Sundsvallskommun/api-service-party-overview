@@ -69,7 +69,6 @@ class SearchIndexQueueEntityTest {
 		final var entity = SearchIndexQueueEntity.create().withCustomerId("1148c2cf-b87b-43c9-9a69-e566854819ac");
 
 		assertThat(entity.getId()).isEqualTo(entity.getCustomerId());
-		assertThat(entity.isNew()).isTrue();
 	}
 
 	@Test

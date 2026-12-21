@@ -49,7 +49,7 @@ import static org.springframework.transaction.annotation.Isolation.REPEATABLE_RE
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.NOTE_CREATED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.NOTE_DELETED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.NOTE_UPDATED;
-import static se.sundsvall.partyoverview.service.CustomerService.CUSTOMER_NOT_FOUND;
+import static se.sundsvall.partyoverview.service.CustomerService.findCustomer;
 import static se.sundsvall.partyoverview.service.mapper.NoteMapper.toNote;
 import static se.sundsvall.partyoverview.service.mapper.NoteMapper.toParticipantEmbeddables;
 
@@ -110,7 +110,7 @@ public class NoteService {
 	 */
 	@Transactional(readOnly = true, isolation = REPEATABLE_READ)
 	public Page<Note> getNotes(final String municipalityId, final String partyId, final Collection<String> namespaces, final Pageable pageable) {
-		final var customer = findCustomer(municipalityId, partyId);
+		final var customer = findCustomer(customerRepository, municipalityId, partyId);
 		final var ids = namespaces.isEmpty()
 			? noteRepository.findIdsByCustomerId(customer.getId(), pageable)
 			: noteRepository.findIdsByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customer.getId(), namespaces, customer.getId(), pageable);
@@ -131,7 +131,7 @@ public class NoteService {
 	 */
 	@Transactional(readOnly = true)
 	public Note getNote(final String municipalityId, final String partyId, final String noteId) {
-		return toNote(findNote(findCustomer(municipalityId, partyId), noteId));
+		return toNote(findNote(findCustomer(customerRepository, municipalityId, partyId), noteId));
 	}
 
 	/**
@@ -145,7 +145,7 @@ public class NoteService {
 	 */
 	@Transactional(readOnly = true)
 	public Page<HistoryEntry> getHistory(final String municipalityId, final String partyId, final String noteId, final Pageable pageable) {
-		final var note = findNote(findCustomer(municipalityId, partyId), noteId);
+		final var note = findNote(findCustomer(customerRepository, municipalityId, partyId), noteId);
 		return noteHistoryRepository.findByNoteId(note.getId(), pageable)
 			.map(HistoryMapper::toHistoryEntry);
 	}
@@ -298,11 +298,6 @@ public class NoteService {
 			.withPerformedByType(caller.getType().name())
 			.withPerformedBy(caller.getValue())
 			.withOccurred(OffsetDateTime.now(systemDefault()).truncatedTo(MILLIS)));
-	}
-
-	private CustomerEntity findCustomer(final String municipalityId, final String partyId) {
-		return customerRepository.findByMunicipalityIdAndPartyId(municipalityId, partyId.toLowerCase(Locale.ROOT))
-			.orElseThrow(() -> Problem.notFound(CUSTOMER_NOT_FOUND));
 	}
 
 	private NoteEntity findNote(final CustomerEntity customer, final String noteId) {

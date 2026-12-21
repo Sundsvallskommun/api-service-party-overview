@@ -26,6 +26,7 @@ truncate table note_participant;
 truncate table party_role;
 truncate table registry_person;
 truncate table search_index_queue;
+truncate table search_reindex_job;
 truncate table sni_classification;
 truncate table source_object;
 truncate table technical_log;

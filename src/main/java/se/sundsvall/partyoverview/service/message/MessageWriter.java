@@ -54,7 +54,6 @@ import se.sundsvall.partyoverview.service.model.PartyChange;
 import se.sundsvall.partyoverview.service.protection.ProtectionService;
 
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;
-import static se.sundsvall.dept44.util.LogUtils.sanitizeForLogging;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.CITIZEN_TYPES;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.INVOICE_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.POSTAL_ADDRESS;
@@ -382,8 +381,8 @@ class MessageWriter {
 				byCustomerId.put(customer.getId(), engagement);
 			} else if (write.prepared.retainablePartyIds().contains(customer.getPartyId())) {
 				retainedPartyIds.add(customer.getPartyId());
-				LOG.warn("An engagement in the object {} from {} is kept unchanged, since its party has a role without classification",
-					sanitizeForLogging(write.change.objectId()), write.change.source());
+				final var objectId = MessageService.loggable(write.change.objectId());
+				LOG.warn("An engagement in the object {} from {} is kept unchanged, since its party has a role without classification", objectId, write.change.source());
 			} else {
 				removeEngagement(write, engagement);
 			}

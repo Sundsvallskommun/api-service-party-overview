@@ -168,7 +168,7 @@ class NoteServiceTest {
 	}
 
 	@Test
-	void getNoteOfAnUnknownCustomerGives404() {
+	void getHistoryOfAnUnknownCustomerGives404() {
 		when(customerRepository.findByMunicipalityIdAndPartyId(MUNICIPALITY_ID, PARTY_ID)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.getHistory(MUNICIPALITY_ID, PARTY_ID, NOTE_ID, PageRequest.of(0, 20)))

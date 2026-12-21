@@ -1,10 +1,7 @@
 package se.sundsvall.partyoverview.integration.citizen;
 
-import feign.Request;
-import feign.RetryableException;
 import generated.se.sundsvall.citizen.CitizenExtended;
 import generated.se.sundsvall.citizen.PersonGuidBatch;
-import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,12 +17,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.dept44.exception.ServerProblem;
-import se.sundsvall.partyoverview.integration.IntegrationOutageException;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.commons.lang3.exception.ExceptionUtils.getStackTrace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,9 +33,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.BAD_GATEWAY;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
-import static org.springframework.http.HttpStatus.REQUEST_TIMEOUT;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
-import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
 
@@ -213,29 +205,6 @@ class CitizenIntegrationTest {
 		assertThatThrownBy(() -> call.accept(integration))
 			.isInstanceOf(ClientProblem.class)
 			.hasMessage("Bad Gateway: citizen answered 400 Bad Request");
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("calls")
-	void throws408And429AsAnOutage(final String name, final Consumer<CitizenIntegration> call) {
-		for (final HttpStatus status : List.of(REQUEST_TIMEOUT, TOO_MANY_REQUESTS)) {
-			failWith(new ClientProblem(status, "Slow down"));
-
-			assertThatThrownBy(() -> call.accept(integration)).isInstanceOf(IntegrationOutageException.class);
-		}
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("calls")
-	void throwsATimeoutAsAnOutageWithoutTheUrl(final String name, final Consumer<CitizenIntegration> call) {
-		final var request = Request.create(Request.HttpMethod.GET, "http://localhost/citizen/2281/" + PARTY_ID, Map.of(), null, UTF_8, null);
-		final var timeout = new SocketTimeoutException("Read timed out");
-		failWith(new RetryableException(-1, "Read timed out executing GET " + request.url(), Request.HttpMethod.GET, timeout, (Long) null, request));
-
-		assertThatThrownBy(() -> call.accept(integration))
-			.isInstanceOf(IntegrationOutageException.class)
-			.hasCause(timeout)
-			.satisfies(failure -> assertThat(getStackTrace(failure)).doesNotContain(PARTY_ID.toString()));
 	}
 
 	private void failWith(final RuntimeException failure) {

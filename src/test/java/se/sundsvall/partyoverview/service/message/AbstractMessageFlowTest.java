@@ -1,6 +1,7 @@
 package se.sundsvall.partyoverview.service.message;
 
 import generated.se.sundsvall.partyoverview.ObjectMessage;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -32,6 +33,7 @@ import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration
 import se.sundsvall.partyoverview.integration.legalentity.model.LegalEntity;
 import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
 
+import static java.time.temporal.ChronoUnit.MICROS;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -116,12 +118,26 @@ abstract class AbstractMessageFlowTest {
 	}
 
 	/**
-	 * @return the answer, which first notes in {@link #transactionActiveOnCalls} whether a transaction is active
+	 * A stub of a call to Citizen or LegalEntity, which notes in {@link #transactionActiveOnCalls} whether a transaction is
+	 * active, and returns once the system clock has passed the microsecond that the call started in. The flows read the
+	 * system clock before each call and keep an answer only when its reading is later than the stored one's. A real call
+	 * takes longer than a step of the clock, which is up to 15.6 ms on Windows, so a stub that returned at once could
+	 * give two calls the same reading.
+	 *
+	 * @param  answer the stub's answer
+	 * @return        the answer, recorded and timed as a call
 	 */
-	private Answer<Object> recorded(final Answer<Object> answer) {
+	Answer<Object> recorded(final Answer<Object> answer) {
 		return invocation -> {
 			transactionActiveOnCalls.add(TransactionSynchronizationManager.isActualTransactionActive());
-			return answer.answer(invocation);
+			final var started = Instant.now().truncatedTo(MICROS);
+			try {
+				return answer.answer(invocation);
+			} finally {
+				while (!Instant.now().truncatedTo(MICROS).isAfter(started)) {
+					Thread.onSpinWait();
+				}
+			}
 		};
 	}
 

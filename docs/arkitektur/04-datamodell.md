@@ -607,19 +607,21 @@ att en raderad kund finns kvar i kön tills den har tagits bort ur indexet.
 | `prioritized` | bit         | nej  | Satt när markeringen gäller en radering ([§6.2]). Sänks aldrig av en senare markering. |
 | `created`     | datetime(6) | nej  | Den första markeringen. Relayn tar de äldsta raderna först.                            |
 
-Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Relayn läser de prioriterade raderna och
-övriga rader med var sin fråga, med likhet på `prioritized`, så att indexet ger `created`-ordningen ([§6.2]).
+Index: `idx_search_index_queue_prioritized_created_attempts (prioritized, created, attempts)`. Relayn läser de
+prioriterade raderna och övriga rader med var sin fråga, med likhet på `prioritized`, så att indexet ger
+`created`-ordningen ([§6.2]). `attempts < 5` prövas i indexet, så att de misslyckade raderna, som ligger kvar och har
+de äldsta `created`, aldrig läses från tabellen.
 
 **`search_reindex_job`**: reindexeringsjobben ([§6.2]).
 
-|        Kolumn         |     Typ      |  Null  |                      Anmärkning                      |
-|-----------------------|--------------|--------|------------------------------------------------------|
-| `id`                  | varchar(36)  | nej    | PK                                                   |
-| `status`              | varchar(16)  | nej    | `RUNNING`, `COMPLETED`, `FAILED` eller `INTERRUPTED` |
-| `heartbeat`           | datetime(6)  | nej    | Skrivs en gång i minuten medan jobbet pågår          |
-| `finished`            | datetime(6)  | ja     | När jobbet avslutades                                |
-| `created_by`          | varchar(255) | nej    | Anroparen från `X-Sent-By`                           |
-| `created`, `modified` | datetime(6)  | nej/ja | `created` är när jobbet tog låset                    |
+|        Kolumn         |     Typ      |  Null  |                                 Anmärkning                                 |
+|-----------------------|--------------|--------|----------------------------------------------------------------------------|
+| `id`                  | varchar(36)  | nej    | PK                                                                         |
+| `status`              | varchar(16)  | nej    | `RUNNING`, `COMPLETED`, `FAILED` eller `INTERRUPTED`                       |
+| `heartbeat`           | datetime(6)  | nej    | Skrivs fem gånger per `search.reindex.lock-at-most-for` medan jobbet pågår |
+| `finished`            | datetime(6)  | ja     | När jobbet avslutades                                                      |
+| `created_by`          | varchar(255) | nej    | Anroparen från `X-Sent-By`                                                 |
+| `created`, `modified` | datetime(6)  | nej/ja | `created` är när jobbet tog låset                                          |
 
 Index: `idx_search_reindex_job_created (created)`, för listan med det senaste jobbet först och för raderingen av äldre
 jobb.

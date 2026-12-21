@@ -21,7 +21,7 @@ class SchemaParityTest {
 	private static final String FLYWAY_ONLY_TABLES = "('flyway_schema_history', 'shedlock')";
 	private static final Set<String> TABLES_WITHOUT_CREATED = Set.of("contact_channel", "contact_setting_channel", "note_participant");
 	private static final Set<String> TABLES_WITH_MODIFIED = Set.of("customer", "customer_asserted_protection", "enterprise_profile", "sni_classification", "engagement",
-		"contact", "registry_person", "contact_setting", "note", "source_object");
+		"contact", "registry_person", "contact_setting", "note", "source_object", "search_reindex_job");
 
 	private static final String TABLES = """
 		select concat_ws(' | ', table_name, engine, table_collation)
@@ -64,7 +64,7 @@ class SchemaParityTest {
 
 	@Test
 	void tablesAreTheSame() {
-		assertThat(rows(flyway, TABLES)).hasSize(28).containsExactlyInAnyOrderElementsOf(rows(generated, TABLES));
+		assertThat(rows(flyway, TABLES)).hasSize(29).containsExactlyInAnyOrderElementsOf(rows(generated, TABLES));
 	}
 
 	@Test

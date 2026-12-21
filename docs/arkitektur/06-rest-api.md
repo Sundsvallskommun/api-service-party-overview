@@ -228,7 +228,7 @@ begränsat ([beslut 25b]). Förebilder i SM finns i `integration/db/search/` och
 
 **Beroenden och konfiguration**
 
-- `hibernate-search-mapper-orm` och `hibernate-search-backend-elasticsearch` (8.4.1.Final, som SM) mot OpenSearch.
+- `hibernate-search-mapper-orm` och `hibernate-search-backend-elasticsearch` (8.4.2.Final) mot OpenSearch.
   Testberoendet är `opensearch-testcontainers`. dept44 har inget eget stöd för OpenSearch.
 - Konfigurationen ligger under `spring.jpa.properties.hibernate.search` som i SM, med två undantag:
   - `indexing.listeners.enabled: false`
@@ -240,8 +240,9 @@ begränsat ([beslut 25b]). Förebilder i SM finns i `integration/db/search/` och
 - Adressen sätts per miljö i konfigurationen. Sökningen är avstängd som standard.
 - Varje miljö har en egen OpenSearch-container, som SupportManagement, tills ett riktigt kluster finns ([beslut 38],
   T2). Den nås på port 9200 utan inloggning. Containern har
-  `indices.query.bool.max_clause_count: 4096` ([beslut 25b]), och testcontainern samma värde. Ett riktigt kluster med
-  inloggning får användare och lösenord via sealed secrets.
+  `indices.query.bool.max_clause_count: 4096` ([beslut 25b]) och `action.auto_create_index: false`, så att OpenSearch
+  inte skapar ett index själv när ett dokument skrivs till ett index som saknas. Testcontainern har samma värden. Ett
+  riktigt kluster med inloggning får användare och lösenord via sealed secrets.
 - Indexet heter `customer` och innehåller alla kommuner, med `municipalityId` som filter.
 
 **Indexmodell**
@@ -295,61 +296,112 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
 2. *Relay:* `SearchIndexRelay` körs direkt efter varje commit som har markerat kunder, och var 10:e sekund som skyddsnät
    ([beslut 40]).
 
-   - Körningen efter commit görs asynkront via `@TransactionalEventListener(AFTER_COMMIT)` och hoppas över om relayn
-     redan kör. Den schemalagda körningen tar då hand om resten.
+   - Körningen efter commit startas av markeringens transaktionssynkronisering (`afterCommit`). Den görs asynkront och
+     hoppas över om relayn redan kör. Den schemalagda körningen tar då hand om resten.
+   - Efter en körning som har avbrutits för att OpenSearch eller databasen inte gick att använda hoppar podden över
+     körningarna efter commit i `search.relay.pause-after-outage` (förval `PT10S`, schemaläggningens intervall). Det
+     är då bara den schemalagda körningen som försöker igen ([beslut 115]).
    - Båda körningarna tar samma ShedLock-lås.
    - En ändring blir sökbar inom någon sekund, eftersom OpenSearchs `refresh_interval` är 1 s.
 
-   Varje körning hämtar högst `search.relay.batch-size` (förval 500) av raderna med `attempts < 5`: först de
-   prioriterade och sedan övriga, de äldsta först i båda. Det görs med två frågor, `prioritized = 1` och sedan
-   `prioritized = 0`, så att båda läser `idx_search_index_queue_prioritized_created` i ordning utan filesort ([§4.3]).
+   Varje körning tar raderna med `attempts < 5` i omgångar om högst `search.relay.batch-size` (förval 500), tills kön
+   är tom: först de prioriterade och sedan övriga, de äldsta först i båda. Det görs med två frågor, `prioritized = 1`
+   och sedan `prioritized = 0`, så att båda läser `idx_search_index_queue_prioritized_created_attempts` i ordning utan
+   filesort och prövar `attempts` i indexet ([§4.3]).
+   - Före skrivningen kontrolleras med `HEAD /_alias/customer-write` att indexets skrivnamn finns som alias. Ett index
+   som saknas, t.ex. när OpenSearch-podden har startats om, räknas som ett avbrott, så att OpenSearch inte skapar ett
+   index med mappningar som gissas fram ur det första dokumentet. Indexet byggs av en reindexering. Ett index som
+   ändå har skapats av OpenSearch har skrivnamnet som namn, inte som alias, och räknas också som saknat.
    - I en read-only `TransactionTemplate` med `writeSync`-strategi får kunder som finns `addOrUpdate`, och kunder som
    saknas får `purge`.
    - Efter lyckad skrivning körs `delete … where customer_id = ? and version = ?`. En markering som kom in under tiden
    ligger kvar.
-   - Om OpenSearch inte går att nå, eller svarar med timeout, 5xx, 429 eller ett `cluster_block`, avbryts körningen.
-   `attempts` ändras inte, och nästa körning försöker igen. Ett avbrott är inget fel i dokumenten.
-   - Om OpenSearch avvisar enskilda dokument, t.ex. vid ett mappningsfel, körs raderna en och en. En rad som avvisas
-   ensam får `attempts + 1`.
-   - Ett tillfälligt databasfel (`TransientDataAccessException`) räknas som ett avbrott. Andra fel, t.ex. ett undantag
-   när dokumentet byggs, hanteras som ett avvisat dokument, så att en rad som alltid felar inte stoppar kön.
+   - Om OpenSearch inte går att nå, eller svarar med timeout, 5xx, 429, `cluster_block_exception` eller
+   `index_not_found_exception`, avbryts körningen. Det gäller också när svaret gäller ett enskilt dokument, t.ex. när
+   indexet raderas mitt i en omgång. `attempts` ändras inte, och nästa körning försöker igen. Ett avbrott är inget fel
+   i dokumenten.
+   - Om OpenSearch avvisar enskilda dokument, t.ex. vid ett mappningsfel, körs omgångens rader en och en. En rad som
+   avvisas ensam får `attempts + 1`. Sedan avslutas körningen, så att raden inte försöks igen direkt, och nästa körning
+   fortsätter med kön.
+   - Ett tillfälligt databasfel, t.ex. `TransientDataAccessException` eller en förlorad anslutning, räknas som ett
+   avbrott. Det gäller också Hibernates `TransactionException`, som en rollback ger när anslutningen redan är
+   stängd. Andra fel, t.ex. ett undantag när dokumentet byggs, hanteras som ett avvisat dokument, så att en rad som
+   alltid felar inte stoppar kön.
    - Körningen avslutas när den har hållit på i `search.relay.maximum-run-time` (förval `PT4M`), en bit under låsets
-   `shedlock-lock-at-most-for`, så att två relayer aldrig skriver samtidigt.
+   `shedlock-lock-at-most-for`, så att två relayer aldrig skriver samtidigt. Skillnaden är den tid som den sista
+   omgången har på sig, och tjänsten startar inte om `maximum-run-time` inte är kortare än låsets tid.
+   - Körningen avslutas också före nästa skrivning när tråden avbryts. När tjänsten stängs väntar den upp till tio
+   sekunder på att relayn efter commit släpper låset.
+   - Undantagens meddelanden kan citera dokumentet, så loggen får bara deras typer, HSEARCH-koder, HTTP-status och
+   OpenSearchs feltyper.
 
-3. *Larm:* `OpenSearchHealthIndicator`, kopierad från SM, blir `DOWN` när OpenSearch inte svarar eller när någon rad i
-   kön har `attempts ≥ 5`. Spring Boot Admin larmar då som i [§12.1]. Indikatorn ingår inte i `readiness`.
+3. *Larm:* `OpenSearchHealthIndicator` finns när sökningen är påslagen. Den blir `RESTRICTED` ([beslut 119]):
+
+   - när OpenSearch inte svarar, när klustret är rött och när indexet saknas (detaljen `index`)
+   - när någon rad i kön har `attempts ≥ 5` (detaljen `queue`)
+   - när en rad som relayn ska skriva har väntat längre än `search.relay.unhealthy-after` (förval `PT1H`, detaljen
+     `relay`), t.ex. när relayn stannar för att disken är full eller OpenSearch svarar 429 på varje omgång. En
+     reindexering håller relayns lås, så en rad som kom medan den körde har bara väntat sedan den slutade. Tiden räknas
+     därför från reindexeringens slut, och under en reindexering prövas villkoret inte alls.
+   - när den senaste reindexeringen har `FAILED` eller `INTERRUPTED` (detaljen `reindexing`), eftersom indexet då kan
+     vara ofullständigt, tills en reindexering får `COMPLETED`
+
+   Den blir `DOWN` när kön eller jobben inte går att läsa ur databasen. Detaljerna anger felets typ, aldrig OpenSearchs
+   meddelande. Spring Boot Admin larmar som i [§12.1]. Indikatorn ingår inte i `readiness`.
 
 4. *Radering direkt i databasen:* når inte kön ([beslut 25a]). Träffen filtreras bort när den laddas från databasen, och
    dokumentet försvinner vid nästa reindexering. README beskriver att reindexering ska köras efter en sådan radering.
 
 **Reindexering**
 
-`POST /search/reindex-jobs` skapar ett reindexeringsjobb, som kör MassIndexer asynkront med
-`dropAndCreateSchemaOnStart`. Svaret är 202 med jobbet i kroppen och `Location` till `/search/reindex-jobs/{jobId}`.
+`POST /search/reindex-jobs` skapar ett reindexeringsjobb, som asynkront raderar och skapar indexet, tömmer kön och
+bygger indexet med MassIndexer, i den ordningen. Svaret är 202 med jobbet i kroppen och `Location` till
+`/search/reindex-jobs/{jobId}`.
 
 - Den tar samma ShedLock-lås som relayn, så relayn pausar och kommer ikapp efteråt, och ombyggnaden kan aldrig skriva
-  över nyare data. Om låset redan är taget blir svaret 409. Låset tas med ShedLocks `KeepAliveLockProvider` och
-  `search.reindex.lock-at-most-for` (förval `PT5M`), som förlängs så länge ombyggnaden pågår. Dör podden under
-  ombyggnaden släpps låset inom fem minuter, men indexet är halvbyggt tills reindexeringen körs igen. README beskriver
-  det.
+  över nyare data. Låset tas med ShedLocks `KeepAliveLockProvider` och `search.reindex.lock-at-most-for` (förval
+  `PT5M`), som förlängs så länge ombyggnaden pågår. Dör podden under ombyggnaden släpps låset inom fem minuter, men
+  indexet är halvbyggt tills reindexeringen körs igen. README beskriver det.
+- Om ett jobb med `RUNNING` har en `heartbeat` som är nyare än `search.reindex.lock-at-most-for` blir svaret 409 direkt.
+  Annars försöker `POST` ta låset i upp till fem sekunder, eftersom relayn bara håller det en kort stund efter en
+  commit, och svarar 409 om låset fortfarande är taget.
 - Jobbet sparas i `search_reindex_job` ([§4.3]) med `status` `RUNNING` när låset är taget, innan svaret skickas. Det
-  får `COMPLETED` när MassIndexer är klar, också när enskilda kunder inte kunde indexeras, och `FAILED` när
-  MassIndexer avbryts av ett fel. `createdBy` är anroparen från `X-Sent-By`.
-- Medan jobbet pågår skriver det `heartbeat` en gång i minuten. Ett jobb med `RUNNING` vars `heartbeat` är äldre än
-  `search.reindex.lock-at-most-for` har avbrutits, eftersom låset då har släppts, och returneras med `INTERRUPTED`.
-  Nästa jobb sparar `INTERRUPTED` på det när det tar låset.
+  får `COMPLETED` när MassIndexer är klar, också när enskilda kunder inte kunde indexeras. Det får `FAILED` när indexet
+  inte kunde raderas och skapas, när kön inte kunde tömmas och när MassIndexer avbryts av ett fel. `createdBy` är
+  anroparen från `X-Sent-By`.
+- Medan jobbet pågår skriver det `heartbeat` fem gånger per `search.reindex.lock-at-most-for`, alltså en gång i minuten
+  med förvalet. Ett jobb med `RUNNING` vars `heartbeat` är äldre än `search.reindex.lock-at-most-for` har avbrutits,
+  eftersom ett jobb som kör skriver den oftare, och returneras med `INTERRUPTED` och sin senaste `heartbeat` som
+  `finished`. Låset släpps senast `search.reindex.lock-at-most-for` efter att jobbet slutade. När nästa jobb har tagit
+  låset sparar det `INTERRUPTED` på alla jobb med `RUNNING`, eftersom låset visar att inget av dem kör.
 - När ett jobb startar raderas de avslutade jobben utom de tio senaste. `GET /search/reindex-jobs` ger de sparade
   jobben, det senaste först, och ett okänt `jobId` ger 404.
-- När ombyggnaden startar tas köns rader bort, eftersom MassIndexer läser allt från databasen. Det gäller även rader med
-  `attempts ≥ 5`, så `OpenSearchHealthIndicator` blir `UP` igen. Rader som läggs till under ombyggnaden ligger kvar.
+- Köns rader tas bort när indexet har raderats och skapats, innan MassIndexer läser någon kund, eftersom MassIndexer
+  läser allt från databasen. Det gäller även rader med `attempts ≥ 5`. Rader som läggs till under ombyggnaden ligger
+  kvar. Går indexet inte att radera och skapa, t.ex. vid ett `cluster_block_exception` när disken är full, får jobbet
+  `FAILED` med kön orörd, så att relayn skriver den när felet är rättat. Ett jobb som får `FAILED` senare har tömt kön
+  och körs igen när felet är rättat. `OpenSearchHealthIndicator` är `RESTRICTED` tills dess.
 - En egen `MassIndexingFailureHandler` lägger varje kund som MassIndexer inte kan indexera i kön med `attempts = 5`, så
-  att `OpenSearchHealthIndicator` blir `DOWN` igen och relayn inte försöker med den. Kunden står kvar där tills felet
-  är rättat och den markeras på nytt.
-- Sökningen är tom tills ombyggnaden är klar, vilket tar några minuter.
-- Reindexering behövs när sökningen slås på första gången, efter en ändrad mappning och efter en radering direkt i
-  databasen. Efter en grundladdning kan den köras för att komma ikapp snabbare än relayn.
-- `SearchSchemaInitializer` och `SearchAvailability` kopieras från SM. Om sökningen är avstängd eller indexet inte går
-  att använda svarar `POST` 503. Jobben går att läsa ändå.
+  att `OpenSearchHealthIndicator` blir `RESTRICTED` och relayn inte försöker med den. Kunden står kvar där tills felet
+  är rättat och den markeras på nytt. En kund som redan står i kön har markerats efter att kön tömdes, och lämnas
+  orörd åt relayn.
+- Ett fel som beror på att OpenSearch eller databasen inte svarar lägger ingen kund i kön, utan ger jobbet `FAILED`.
+  Vid det första sådana felet avbryter `MassIndexingFailureHandler` jobbets tråd, så att MassIndexer stannar direkt i
+  stället för att fortsätta med varje kund som är kvar. Avbrottet nollställs medan jobbet sparas och låset släpps,
+  eftersom en virtuell tråd som är avbruten får sin databasanslutning stängd.
+- MassIndexer läser kunderna med fyra trådar, så att reindexeringen lämnar anslutningar åt resten av tjänsten.
+- Tills ombyggnaden är klar hittar sökningen bara de kunder som har indexerats hittills.
+- Reindexering behövs när sökningen slås på första gången, efter en ändrad mappning, efter en radering direkt i
+  databasen och när OpenSearch har förlorat indexet. Efter en grundladdning kan den köras för att komma ikapp snabbare
+  än relayn.
+- `SearchAvailability` avgör om sökningen är påslagen. Är den avstängd svarar `POST` 503, och jobben går att läsa ändå.
+  Ett index som saknas eller inte går att använda ger inte 503, eftersom reindexeringen bygger det.
+- `SearchSchemaInitializer` uppdaterar mappningen för ett befintligt index efter starten i en egen tråd, med upp till
+  sex försök tio sekunder isär medan OpenSearch inte går att nå eller använda. Starten väntar inte på OpenSearch. Ett
+  annat fel, t.ex. att OpenSearch avvisar mappningen efter en ändring som inte går att göra i ett befintligt index,
+  loggas som ERROR utan nya försök, och en reindexering bygger indexet med den nya mappningen. Ett index som saknas
+  skapas inte, utan lämnas åt en reindexering med en WARN. Ett tomt index skulle ge `UP` medan alla dokument saknas,
+  medan ett index som saknas ger `RESTRICTED` med detaljen `index`.
 
 **Sök-endpoint:** `POST /{municipalityId}/customers/search?namespace=&page=&size=&sort=`, med `query` och `partyType` i
 kroppen ([beslut 46]).
@@ -455,4 +507,6 @@ fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3])
 [beslut 99]: 00-beslutslogg.md#beslut-99-api-designen-följer-rest-på-nivå-2
 [beslut 100]: 00-beslutslogg.md#beslut-100-patch-följer-json-merge-patch
 [beslut 103]: 00-beslutslogg.md#beslut-103-engagemang-och-arbetsställen-har-kundens-skyddsnivå
+[beslut 115]: 00-beslutslogg.md#beslut-115-relayn-avbryter-körningen-vid-första-misslyckade-publicering
+[beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
 

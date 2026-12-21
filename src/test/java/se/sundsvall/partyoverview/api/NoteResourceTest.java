@@ -141,7 +141,7 @@ class NoteResourceTest {
 	}
 
 	@Test
-	void createNoteWithOnlyBody() {
+	void createNoteAtTheLimits() {
 		when(noteServiceMock.createNote(eq(MUNICIPALITY_ID), eq(PARTY_ID), any(), any())).thenReturn(note());
 
 		webTestClient.post()

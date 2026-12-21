@@ -13,6 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpHeaders.CONTENT_TYPE;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.PUT;
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.http.HttpStatus.NO_CONTENT;
 import static org.springframework.http.HttpStatus.OK;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
@@ -76,6 +78,28 @@ class PartyRoleIT extends AbstractAppTest {
 	@Test
 	void test07_getPartyRolesOfRemovedSource() {
 		getPartyRolesOf("REMOVED_SOURCE");
+	}
+
+	@Test
+	void test08_getPartyRolesOfUnknownSource() {
+		setupCall()
+			.withServicePath(PATH + "/UNKNOWN_SOURCE")
+			.withHttpMethod(GET)
+			.withExpectedResponseStatus(NOT_FOUND)
+			.withExpectedResponse(RESPONSE_FILE)
+			.sendRequestAndVerifyResponse();
+	}
+
+	@Test
+	void test09_replacePartyRolesOfUnknownSource() {
+		setupCall()
+			.withServicePath(PATH + "/UNKNOWN_SOURCE")
+			.withHttpMethod(PUT)
+			.withHeader(Identifier.HEADER_NAME, "joe01doe; type=adAccount")
+			.withRequest(REQUEST_FILE)
+			.withExpectedResponseStatus(BAD_REQUEST)
+			.withExpectedResponse(RESPONSE_FILE)
+			.sendRequestAndVerifyResponse();
 	}
 
 	private void getPartyRolesOf(final String source) {

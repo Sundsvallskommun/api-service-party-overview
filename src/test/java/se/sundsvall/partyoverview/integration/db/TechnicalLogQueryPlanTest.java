@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
@@ -24,11 +23,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.explain;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.readOnly;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.single;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.timestamp;
 
 /**
  * Checks with EXPLAIN that the technical log's queries use the indexes of §4.3: the nightly purge reads the oldest rows
@@ -92,9 +94,9 @@ class TechnicalLogQueryPlanTest {
 
 	@Test
 	void thePurgeReadsTheOldestRowsThroughTheIndexOnCreated() {
-		read(() -> technicalLogRepository.findIdsByCreatedBefore(CUTOFF, Limit.of(1000)));
+		readOnly(transactionManager, () -> technicalLogRepository.findIdsByCreatedBefore(CUTOFF, Limit.of(1000)));
 
-		final var plan = explain(single(RecordingStatementInspector.selectsFrom("technical_log")), timestamp(CUTOFF), 1000);
+		final var plan = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("technical_log")), timestamp(CUTOFF), 1000);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_technical_log_created");
@@ -104,13 +106,13 @@ class TechnicalLogQueryPlanTest {
 
 	@Test
 	void aPartysLogIsReadInOrderThroughTheIndexOnMunicipalityPartyAndCreated() {
-		read(() -> technicalLogRepository.findByMunicipalityIdAndPartyId(MUNICIPALITY_ID, partyIds.getFirst(),
+		readOnly(transactionManager, () -> technicalLogRepository.findByMunicipalityIdAndPartyId(MUNICIPALITY_ID, partyIds.getFirst(),
 			PageRequest.of(1, 20, Sort.by(Order.desc("created"), Order.desc("id")))));
 
 		final var select = single(RecordingStatementInspector.selectsFrom("technical_log").stream()
 			.filter(sql -> sql.toLowerCase().contains("order by"))
 			.toList());
-		final var plan = explain(select, MUNICIPALITY_ID, partyIds.getFirst(), 20, 20);
+		final var plan = explain(jdbcTemplate, select, MUNICIPALITY_ID, partyIds.getFirst(), 20, 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_technical_log_municipality_id_party_id_created");
@@ -120,15 +122,15 @@ class TechnicalLogQueryPlanTest {
 
 	@Test
 	void aPartysRowsAreFoundForDeletionThroughTheIndexOnMunicipalityPartyAndCreated() {
-		read(() -> technicalLogRepository.findIdsByMunicipalityIdAndPartyId(MUNICIPALITY_ID, partyIds.getFirst(), Limit.of(1000)));
-		read(() -> technicalLogRepository.findIdsByMunicipalityIdAndPartyIdAndCreatedBefore(MUNICIPALITY_ID, partyIds.getFirst(), CUTOFF, Limit.of(1000)));
+		readOnly(transactionManager, () -> technicalLogRepository.findIdsByMunicipalityIdAndPartyId(MUNICIPALITY_ID, partyIds.getFirst(), Limit.of(1000)));
+		readOnly(transactionManager, () -> technicalLogRepository.findIdsByMunicipalityIdAndPartyIdAndCreatedBefore(MUNICIPALITY_ID, partyIds.getFirst(), CUTOFF, Limit.of(1000)));
 
 		final var selects = RecordingStatementInspector.selectsFrom("technical_log");
 		assertThat(selects).hasSize(2);
 
-		assertThat(explain(selects.getFirst(), MUNICIPALITY_ID, partyIds.getFirst(), 1000)).singleElement()
+		assertThat(explain(jdbcTemplate, selects.getFirst(), MUNICIPALITY_ID, partyIds.getFirst(), 1000)).singleElement()
 			.satisfies(row -> assertThat(row).containsEntry("key", "idx_technical_log_municipality_id_party_id_created"));
-		assertThat(explain(selects.getLast(), MUNICIPALITY_ID, partyIds.getFirst(), timestamp(CUTOFF), 1000)).singleElement()
+		assertThat(explain(jdbcTemplate, selects.getLast(), MUNICIPALITY_ID, partyIds.getFirst(), timestamp(CUTOFF), 1000)).singleElement()
 			.satisfies(row -> assertThat(row).containsEntry("key", "idx_technical_log_municipality_id_party_id_created"));
 	}
 
@@ -140,38 +142,15 @@ class TechnicalLogQueryPlanTest {
 	@Test
 	void aMunicipalitysRowsAreFoundForDeletionThroughTheIndexOnMunicipalityAndCreated() {
 		final var middleOfTheRows = OffsetDateTime.of(2024, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
-		read(() -> technicalLogRepository.findIdsByMunicipalityIdAndCreatedBefore(MUNICIPALITY_ID, CUTOFF, Limit.of(1000)));
+		readOnly(transactionManager, () -> technicalLogRepository.findIdsByMunicipalityIdAndCreatedBefore(MUNICIPALITY_ID, CUTOFF, Limit.of(1000)));
 
 		final var select = single(RecordingStatementInspector.selectsFrom("technical_log"));
 
-		assertThat(List.of(CUTOFF, middleOfTheRows)).allSatisfy(createdBefore -> assertThat(explain(select, MUNICIPALITY_ID, timestamp(createdBefore), 1000))
+		assertThat(List.of(CUTOFF, middleOfTheRows)).allSatisfy(createdBefore -> assertThat(explain(jdbcTemplate, select, MUNICIPALITY_ID, timestamp(createdBefore), 1000))
 			.as("createdBefore %s", createdBefore)
 			.singleElement()
 			.satisfies(row -> assertThat(row)
 				.containsEntry("key", "idx_technical_log_municipality_id_created")
 				.containsEntry("type", "range")));
-	}
-
-	private void read(final Runnable read) {
-		final var template = new TransactionTemplate(transactionManager);
-		template.setReadOnly(true);
-		template.executeWithoutResult(_ -> read.run());
-	}
-
-	private static String single(final List<String> statements) {
-		assertThat(statements).hasSize(1);
-		return statements.getFirst();
-	}
-
-	private List<Map<String, Object>> explain(final String sql, final Object... arguments) {
-		assertThat(sql.chars().filter(c -> c == '?').count()).as("parameters of %s", sql).isEqualTo(arguments.length);
-		return jdbcTemplate.queryForList("explain " + sql, arguments);
-	}
-
-	/**
-	 * @return the point in time as the UTC timestamp that the column stores
-	 */
-	private static Timestamp timestamp(final OffsetDateTime dateTime) {
-		return Timestamp.valueOf(dateTime.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
 	}
 }

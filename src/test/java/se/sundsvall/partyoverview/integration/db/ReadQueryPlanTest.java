@@ -24,11 +24,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.explain;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.readOnly;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.single;
 import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ASSET;
 
 /**
@@ -114,9 +116,9 @@ class ReadQueryPlanTest {
 		"sourceCreated, idx_engagement_customer_id_source_created"
 	})
 	void engagementListUsesTheIndexOnCustomerAndTheSortProperty(final String property, final String index) {
-		read(() -> engagementRepository.findByCustomerId(customerId, PageRequest.of(1, 20, Sort.by(Order.desc(property), Order.desc("id")))));
+		readOnly(transactionManager, () -> engagementRepository.findByCustomerId(customerId, PageRequest.of(1, 20, Sort.by(Order.desc(property), Order.desc("id")))));
 
-		final var plan = explain(selectWithOrderBy("engagement"), customerId, 20, 20);
+		final var plan = explain(jdbcTemplate, selectWithOrderBy("engagement"), customerId, 20, 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", index);
@@ -134,9 +136,9 @@ class ReadQueryPlanTest {
 		"sourceCreated, idx_engagement_customer_id_object_type_source_created"
 	})
 	void engagementListOfATypeUsesTheIndexOnCustomerTypeAndTheSortProperty(final String property, final String index) {
-		read(() -> engagementRepository.findByCustomerIdAndObjectType(customerId, ASSET, PageRequest.of(0, 20, Sort.by(Order.asc(property), Order.asc("id")))));
+		readOnly(transactionManager, () -> engagementRepository.findByCustomerIdAndObjectType(customerId, ASSET, PageRequest.of(0, 20, Sort.by(Order.asc(property), Order.asc("id")))));
 
-		final var plan = explain(selectWithOrderBy("engagement"), customerId, "ASSET", 20);
+		final var plan = explain(jdbcTemplate, selectWithOrderBy("engagement"), customerId, "ASSET", 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", index);
@@ -150,10 +152,10 @@ class ReadQueryPlanTest {
 		"sourceCreated, idx_engagement_customer_id_source_created"
 	})
 	void engagementListWithNamespacesUsesTheIndexOnCustomerAndTheSortProperty(final String property, final String index) {
-		read(() -> engagementRepository.findByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
+		readOnly(transactionManager, () -> engagementRepository.findByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
 			PageRequest.of(1, 20, Sort.by(Order.desc(property), Order.desc("id")))));
 
-		final var plan = explain(selectWithOrderBy("engagement"), customerId, "NS1", "NS2", customerId, 20, 20);
+		final var plan = explain(jdbcTemplate, selectWithOrderBy("engagement"), customerId, "NS1", "NS2", customerId, 20, 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", index);
@@ -163,9 +165,9 @@ class ReadQueryPlanTest {
 
 	@Test
 	void noteListUsesTheIndexOnCustomerAndCreated() {
-		read(() -> noteRepository.findIdsByCustomerId(customerId, PageRequest.of(1, 20, Sort.by(Order.desc("created"), Order.desc("id")))));
+		readOnly(transactionManager, () -> noteRepository.findIdsByCustomerId(customerId, PageRequest.of(1, 20, Sort.by(Order.desc("created"), Order.desc("id")))));
 
-		final var plan = explain(selectWithOrderBy("note"), customerId, 20, 20);
+		final var plan = explain(jdbcTemplate, selectWithOrderBy("note"), customerId, 20, 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_note_customer_id_created");
@@ -178,10 +180,10 @@ class ReadQueryPlanTest {
 	 */
 	@Test
 	void noteListWithNamespacesUsesTheIndexOnCustomerAndCreated() {
-		read(() -> noteRepository.findIdsByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
+		readOnly(transactionManager, () -> noteRepository.findIdsByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
 			PageRequest.of(1, 20, Sort.by(Order.desc("created"), Order.desc("id")))));
 
-		final var plan = explain(selectWithOrderBy("note"), customerId, "NS1", "NS2", customerId, 20, 20);
+		final var plan = explain(jdbcTemplate, selectWithOrderBy("note"), customerId, "NS1", "NS2", customerId, 20, 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_note_customer_id_created");
@@ -191,9 +193,9 @@ class ReadQueryPlanTest {
 
 	@Test
 	void protectionLevelsOfTheEngagementsAreReadFromTheIndexOnCustomerAndPartyProtection() {
-		read(() -> engagementRepository.findDistinctPartyProtectionsByCustomerIdAndPartyProtectionNotNull(customerId));
+		readOnly(transactionManager, () -> engagementRepository.findDistinctPartyProtectionsByCustomerIdAndPartyProtectionNotNull(customerId));
 
-		final var plan = explain(single(RecordingStatementInspector.selectsFrom("engagement")), customerId);
+		final var plan = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("engagement")), customerId);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_engagement_customer_id_party_protection");
@@ -205,9 +207,9 @@ class ReadQueryPlanTest {
 	@Test
 	void historyUsesTheIndexOnEngagementAndOccurred() {
 		final var engagementId = engagementIds.getFirst();
-		read(() -> engagementHistoryRepository.findByEngagementId(engagementId, PageRequest.of(1, 20, Sort.by(Order.desc("occurred"), Order.desc("id")))));
+		readOnly(transactionManager, () -> engagementHistoryRepository.findByEngagementId(engagementId, PageRequest.of(1, 20, Sort.by(Order.desc("occurred"), Order.desc("id")))));
 
-		final var plan = explain(selectWithOrderBy("engagement_history"), engagementId, 20, 20);
+		final var plan = explain(jdbcTemplate, selectWithOrderBy("engagement_history"), engagementId, 20, 20);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_engagement_history_engagement_id_occurred");
@@ -217,10 +219,10 @@ class ReadQueryPlanTest {
 
 	@Test
 	void customersContactQueryReadsOnlyTheRowsWithoutEngagement() {
-		read(() -> contactRepository.findByCustomerIdAndEngagementIsNull(customerId, Sort.by(Order.asc("name").nullsLast(), Order.asc("id"))));
+		readOnly(transactionManager, () -> contactRepository.findByCustomerIdAndEngagementIsNull(customerId, Sort.by(Order.asc("name").nullsLast(), Order.asc("id"))));
 
 		final var sql = single(RecordingStatementInspector.selectsFrom("contact"));
-		final var contactRow = rowOfTable(explain(sql, customerId), "contact");
+		final var contactRow = rowOfTable(explain(jdbcTemplate, sql, customerId), "contact");
 		final var analyzed = rowOfTable(analyze(sql, customerId), "contact");
 
 		assertThat(contactRow).containsEntry("key", "idx_contact_customer_id_engagement_id_namespace");
@@ -231,11 +233,11 @@ class ReadQueryPlanTest {
 
 	@Test
 	void customersContactQueryWithNamespacesReadsOnlyTheRowsWithoutEngagement() {
-		read(() -> contactRepository.findByCustomerIdAndEngagementIsNullAndNamespaceInOrCustomerIdAndEngagementIsNullAndNamespaceIsNull(customerId, NAMESPACES, customerId,
+		readOnly(transactionManager, () -> contactRepository.findByCustomerIdAndEngagementIsNullAndNamespaceInOrCustomerIdAndEngagementIsNullAndNamespaceIsNull(customerId, NAMESPACES, customerId,
 			Sort.by(Order.asc("name").nullsLast(), Order.asc("id"))));
 
 		final var sql = single(RecordingStatementInspector.selectsFrom("contact"));
-		final var contactRow = rowOfTable(explain(sql, customerId, "NS1", "NS2", customerId), "contact");
+		final var contactRow = rowOfTable(explain(jdbcTemplate, sql, customerId, "NS1", "NS2", customerId), "contact");
 		final var analyzed = rowOfTable(analyze(sql, customerId, "NS1", "NS2", customerId), "contact");
 
 		assertThat(contactRow).containsEntry("key", "idx_contact_customer_id_engagement_id_namespace");
@@ -246,35 +248,19 @@ class ReadQueryPlanTest {
 	@Test
 	void engagementsContactQueryUsesTheIndexOnEngagement() {
 		final var page = engagementIds.subList(0, 20);
-		read(() -> contactRepository.findByEngagementIdIn(page, Sort.by(Order.asc("name").nullsLast(), Order.asc("id"))));
+		readOnly(transactionManager, () -> contactRepository.findByEngagementIdIn(page, Sort.by(Order.asc("name").nullsLast(), Order.asc("id"))));
 
 		final var sql = single(RecordingStatementInspector.selectsFrom("contact"));
-		final var contactRow = rowOfTable(explain(sql, page.toArray()), "contact");
+		final var contactRow = rowOfTable(explain(jdbcTemplate, sql, page.toArray()), "contact");
 
 		assertThat(contactRow).containsEntry("key", "idx_contact_engagement_id");
 		assertThat(Long.parseLong(String.valueOf(contactRow.get("rows")))).isLessThan(200);
-	}
-
-	private void read(final Runnable read) {
-		final var template = new TransactionTemplate(transactionManager);
-		template.setReadOnly(true);
-		template.executeWithoutResult(_ -> read.run());
 	}
 
 	private static String selectWithOrderBy(final String table) {
 		return single(RecordingStatementInspector.selectsFrom(table).stream()
 			.filter(sql -> sql.toLowerCase().contains("order by"))
 			.toList());
-	}
-
-	private static String single(final List<String> statements) {
-		assertThat(statements).hasSize(1);
-		return statements.getFirst();
-	}
-
-	private List<Map<String, Object>> explain(final String sql, final Object... arguments) {
-		assertThat(sql.chars().filter(c -> c == '?').count()).as("parameters of %s", sql).isEqualTo(arguments.length);
-		return jdbcTemplate.queryForList("explain " + sql, arguments);
 	}
 
 	private List<Map<String, Object>> analyze(final String sql, final Object... arguments) {

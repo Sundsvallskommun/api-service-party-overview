@@ -36,8 +36,12 @@ se.sundsvall.partyoverview
 │  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileReader (läser profilen
 │  │                            och arbetsställena), EnterpriseSniCodes (räknar fram företagets SNI-koder ur
 │  │                            arbetsställenas), SniClassificationService (skriver och läser SNI-trädet)
-│  ├─ search/                   CustomerSearchService, SearchIndexMarker, SearchIndexRelay,
-│  │                            SearchReindexService, SearchAvailability, SearchSchemaInitializer
+│  ├─ search/                   CustomerSearchService, SearchIndexMarker, SearchIndexRelay, SearchIndexRelayTrigger
+│  │                            (relayn efter commit), SearchIndexWriter (skriver en omgång kunder med writeSync),
+│  │                            SearchFailures (avgör avbrott eller avvisat dokument och beskriver felet utan
+│  │                            meddelanden), SearchIndexOutageException, SearchIndexRejectedException,
+│  │                            SearchReindexService, ReindexFailureHandler (MassIndexers fel per kund),
+│  │                            SearchAvailability, SearchSchemaInitializer, SearchProperties (search.* i §12)
 │  ├─ mapper/
 │  ├─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty, LogContext, ContactProtection,
 │  │                            FetchedProfile, OfficerContact, RegistryAnswer, ContactLevel, Contacts, NewCustomer,
@@ -45,7 +49,8 @@ se.sundsvall.partyoverview
 │  │                            LockKey (en kund att låsa, i den ordning som alla skrivningar låser kunder)
 │  └─ util/                     ColumnValueUtil (anpassar värden från Citizen och LegalEntity till kolumnerna, §5.5),
 │                               PhoneNumberUtil (normaliserar telefonnummer som i §6.2), MergePatchUtil
-│                               (JSON Merge Patch enligt RFC 7396, beslut 100)
+│                               (JSON Merge Patch enligt RFC 7396, beslut 100), EmployeeSizeUtil (storleksklassen
+│                               för ett arbetsställes anställda som tal, §5.5)
 ├─ integration/                 IntegrationOutageException (avbrott utan URL, §7.1)
 │  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), UuidUtil (ett UUID med 36 tecken, §3.1),
 │  │                            IntegrationFailureUtil (Citizens och LegalEntitys fel utan svarets detail),
@@ -53,7 +58,10 @@ se.sundsvall.partyoverview
 │  ├─ db/                       repositories, DeadlockRetry (§3.6), UnclassifiedRoleHealthIndicator (§12.2),
 │  │  │                         ProtectionRefreshHealthIndicator (§12.3)
 │  │  ├─ model/                 entiteter, AbstractHistoryEntity, AbstractAssignedIdEntity, inbäddade typer, enums
-│  │  └─ search/                CustomerDocumentBinder, SearchAnalysisConfigurer, OpenSearchHealthIndicator
+│  │  └─ search/                CustomerDocument (dokumentets fält som en ren funktion av raderna),
+│  │                            CustomerDocumentReader (läser raderna med projektioner), CustomerDocumentBinder,
+│  │                            SearchAnalysisConfigurer, OpenSearchHealthIndicator, OpenSearchClient (Hibernate
+│  │                            Searchs REST-klient och indexets skrivnamn)
 │  ├─ rabbitmq/                 MessageListener, MessageBodyReader (den strikta läsningen av kroppen),
 │  │                            RegistryChangeListener, SourceProperties (kön, källorna och dead letter-suffixet),
 │  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration,

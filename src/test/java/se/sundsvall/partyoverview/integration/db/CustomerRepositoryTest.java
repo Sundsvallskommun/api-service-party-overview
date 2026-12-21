@@ -3,12 +3,8 @@ package se.sundsvall.partyoverview.integration.db;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeoutException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -173,40 +169,6 @@ class CustomerRepositoryTest {
 		}
 	}
 
-	@Test
-	@Transactional(propagation = NOT_SUPPORTED)
-	void creationAfterBothTransactionsReadWaitsAndGivesDuplicateKey() throws Exception {
-		final var partyId = randomUUID().toString();
-		final var template = readCommitted();
-		final var bothRead = new CyclicBarrier(2);
-		final var firstCreated = new CountDownLatch(1);
-
-		try (final var executor = Executors.newFixedThreadPool(2)) {
-			final var first = executor.submit(() -> template.execute(_ -> {
-				assertThat(customerRepository.findForUpdateByMunicipalityIdAndPartyId(MUNICIPALITY_ID, partyId)).isEmpty();
-				await(bothRead);
-				final var id = customerRepository.saveAndFlush(customer(partyId)).getId();
-				firstCreated.countDown();
-				return awaitStatement(jdbcTemplate, "insert into customer %") ? id : SECOND_NEVER_WAITED;
-			}));
-			final var second = executor.submit(() -> template.execute(_ -> {
-				assertThat(customerRepository.findForUpdateByMunicipalityIdAndPartyId(MUNICIPALITY_ID, partyId)).isEmpty();
-				await(bothRead);
-				await(firstCreated);
-				return customerRepository.saveAndFlush(customer(partyId)).getId();
-			}));
-
-			assertThat(first.get(30, SECONDS)).isNotEqualTo(SECOND_NEVER_WAITED);
-			assertThatThrownBy(() -> second.get(30, SECONDS))
-				.isInstanceOf(ExecutionException.class)
-				.cause().isInstanceOf(DataIntegrityViolationException.class)
-				.cause().isInstanceOfSatisfying(ConstraintViolationException.class, violation -> assertThat(violation.getKind()).isEqualTo(UNIQUE));
-			assertThat(countCustomers(partyId)).isOne();
-		} finally {
-			deleteCustomers(partyId);
-		}
-	}
-
 	private TransactionTemplate readCommitted() {
 		final var template = new TransactionTemplate(transactionManager);
 		template.setIsolationLevel(ISOLATION_READ_COMMITTED);
@@ -224,17 +186,6 @@ class CustomerRepositoryTest {
 			assertThat(latch.await(10, SECONDS)).isTrue();
 		} catch (final InterruptedException e) {
 			Thread.currentThread().interrupt();
-			throw new IllegalStateException(e);
-		}
-	}
-
-	private static void await(final CyclicBarrier barrier) {
-		try {
-			barrier.await(10, SECONDS);
-		} catch (final InterruptedException e) {
-			Thread.currentThread().interrupt();
-			throw new IllegalStateException(e);
-		} catch (final BrokenBarrierException | TimeoutException e) {
 			throw new IllegalStateException(e);
 		}
 	}

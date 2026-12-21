@@ -11,15 +11,17 @@ import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
  * Marks customers for indexing in {@code search_index_queue}. The marks of a transaction are gathered, and written
  * just before it commits, in the order of the customers' ids, so that two transactions never take the queue's row locks
  * in different orders. Several marks of a customer in one transaction become one, which is prioritized if any of them
- * is. A transaction that rolls back writes no marks.
+ * is. A transaction that rolls back writes no marks, and one that commits with marks starts a run of the relay.
  */
 @Component
 public class SearchIndexMarker {
 
 	private final SearchIndexQueueRepository searchIndexQueueRepository;
+	private final SearchIndexRelayTrigger searchIndexRelayTrigger;
 
-	public SearchIndexMarker(final SearchIndexQueueRepository searchIndexQueueRepository) {
+	public SearchIndexMarker(final SearchIndexQueueRepository searchIndexQueueRepository, final SearchIndexRelayTrigger searchIndexRelayTrigger) {
 		this.searchIndexQueueRepository = searchIndexQueueRepository;
+		this.searchIndexRelayTrigger = searchIndexRelayTrigger;
 	}
 
 	/**
@@ -50,6 +52,11 @@ public class SearchIndexMarker {
 			@Override
 			public void beforeCommit(final boolean readOnly) {
 				marks.forEach(searchIndexQueueRepository::mark);
+			}
+
+			@Override
+			public void afterCommit() {
+				searchIndexRelayTrigger.runAfterCommit();
 			}
 
 			@Override

@@ -11,6 +11,8 @@ och en OpenSearch som inte går att nå (C12). JaCoCo-gränsen i dept44-service-
 **Regel:** IT-tester verifierar resultatet genom tjänstens GET-endpoints, och sökningarna, som tar frågan i kroppen.
 De verifierar aldrig med SQL. Testdata får läggas in och tömmas med SQL-skript. Det som bara syns i databasen, som
 FK-kaskaderna, markeringen för omindexering och att Flyway och entiteterna ger samma schema, testas i JUnit-tester.
+Undantaget är relayns utfall mot en riktig OpenSearch, som bara syns i köns `attempts` och i dokumenten: sökindexets
+IT-tester läser `search_index_queue` med SQL och dokumenten direkt i OpenSearch.
 
 - **Entitetstester**: `@PrePersist`/`@PreUpdate`, `equals`/`hashCode`/`toString`.
 - **`SchemaVerificationTest`**: `schema.sql` stämmer med entiteterna, inklusive `on delete cascade`.
@@ -84,6 +86,12 @@ FK-kaskaderna, markeringen för omindexering och att Flyway och entiteterna ger 
   globalt, med och utan namespace-filter, en etikett i ett namespace och globalt (C19), ett meddelande som via relayn
   blir sökbart, reindexering, och den största tillåtna frågan utan filter mot ett index med 90 namespaces, där varje
   namespace har värden i alla sina textfält.
+- **Sökindex (IT)**: `SearchIndexIT` mot samma testcontainer: spiken med `writeSync`, hela dokumentet för ett företag,
+  relayn efter commit, en kund som saknas, avvisade dokument och `attempts`, normalizers och sortering, versionen,
+  reindexeringen med jobbens status, låset och ett index som har försvunnit. `SearchDisabledIT` visar tjänsten med
+  sökningen avstängd, och `SearchUnreachableIT` med sökningen påslagen och en OpenSearch som inte går att nå.
+  `SearchIndexQueuePlanTest` visar med `EXPLAIN` att relayns två frågor läser
+  `idx_search_index_queue_prioritized_created_attempts` utan filesort och prövar `attempts` i indexet.
 
 Topologins argument och policyer (single-active-consumer, delivery-limit och DLX) testas inte automatiskt. De granskas i
 PR:en mot rabbitmq-topology-repot ([§3.2]).

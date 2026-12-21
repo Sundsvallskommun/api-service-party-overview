@@ -66,7 +66,7 @@ public class CustomerService {
 	 */
 	@Transactional(readOnly = true)
 	public Customer getCustomer(final String municipalityId, final String partyId, final Collection<String> namespaces) {
-		final var customer = findCustomer(municipalityId, partyId);
+		final var customer = findCustomer(customerRepository, municipalityId, partyId);
 		final var person = customer.getRegistryPartyId() == null ? null : registryPersonRepository.findByPartyId(customer.getRegistryPartyId()).orElse(null);
 		final var addresses = toAddresses(customerAddressRepository.findByCustomerIdOrderByAddressStreetAscIdAsc(customer.getId()).stream()
 			.map(CustomerAddressEntity::getAddress)
@@ -86,7 +86,7 @@ public class CustomerService {
 	 */
 	@Transactional(readOnly = true)
 	public Page<Workplace> getWorkplaces(final String municipalityId, final String partyId, final Pageable pageable) {
-		final var customer = findCustomer(municipalityId, partyId);
+		final var customer = findCustomer(customerRepository, municipalityId, partyId);
 		final var protectionLevel = customer.getProtectionLevel().name();
 		return enterpriseProfileReader.readWorkplaces(customer.getId(), pageable)
 			.map(workplace -> workplace.withProtectionLevel(protectionLevel));
@@ -117,7 +117,14 @@ public class CustomerService {
 		});
 	}
 
-	private CustomerEntity findCustomer(final String municipalityId, final String partyId) {
+	/**
+	 * @param  customerRepository the repository to read with
+	 * @param  municipalityId     the municipality
+	 * @param  partyId            the customer's partyId, in any case
+	 * @return                    the customer
+	 * @throws ThrowableProblem   404 when the municipality has no customer with the partyId
+	 */
+	static CustomerEntity findCustomer(final CustomerRepository customerRepository, final String municipalityId, final String partyId) {
 		return customerRepository.findByMunicipalityIdAndPartyId(municipalityId, partyId.toLowerCase(Locale.ROOT))
 			.orElseThrow(() -> Problem.notFound(CUSTOMER_NOT_FOUND));
 	}

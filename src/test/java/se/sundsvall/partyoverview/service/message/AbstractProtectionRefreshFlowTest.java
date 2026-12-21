@@ -22,7 +22,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.sundsvall.dept44.requestid.RequestId;
 import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
 import se.sundsvall.partyoverview.integration.db.ContactRepository;
@@ -112,8 +111,7 @@ abstract class AbstractProtectionRefreshFlowTest extends AbstractMessageFlowTest
 			) engine = InnoDB""");
 		releaseTheJobsLock();
 		protectionRefreshService = service(REGISTRY_CHANGES_QUEUE);
-		lenient().when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenAnswer(invocation -> {
-			transactionActiveOnCalls.add(TransactionSynchronizationManager.isActualTransactionActive());
+		lenient().when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenAnswer(recorded(invocation -> {
 			final String municipalityId = invocation.getArgument(0);
 			final Collection<String> partyIds = invocation.getArgument(1);
 			citizenCalls.add(new CitizenCall(municipalityId, Set.copyOf(partyIds)));
@@ -131,7 +129,7 @@ abstract class AbstractProtectionRefreshFlowTest extends AbstractMessageFlowTest
 				}
 			});
 			return answer;
-		});
+		}));
 	}
 
 	@AfterEach

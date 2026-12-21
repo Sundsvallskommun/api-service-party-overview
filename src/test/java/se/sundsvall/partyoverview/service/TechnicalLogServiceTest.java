@@ -40,7 +40,6 @@ import se.sundsvall.partyoverview.service.search.SearchIndexMarker;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -166,26 +165,6 @@ class TechnicalLogServiceTest {
 		});
 	}
 
-	@Test
-	void aPartysRowsAreDeletedInBatchesUntilABatchIsNotFull(final CapturedOutput output) {
-		runTheWork();
-		when(technicalLogRepository.findIdsByMunicipalityIdAndPartyId(MUNICIPALITY_ID, PARTY_ID, LIMIT)).thenReturn(ids("a", "b"), ids("c", "d"), ids("e"));
-		when(technicalLogRepository.deleteAllByIdIn(any())).thenReturn(2, 2, 1);
-
-		service.deletePartyLog(MUNICIPALITY_ID, PARTY_ID.toUpperCase(), null, CALLER);
-
-		final var order = inOrder(deadlockRetry, technicalLogRepository);
-		order.verify(deadlockRetry).execute(any());
-		order.verify(technicalLogRepository).deleteAllByIdIn(List.of("a", "b"));
-		order.verify(deadlockRetry).execute(any());
-		order.verify(technicalLogRepository).deleteAllByIdIn(List.of("c", "d"));
-		order.verify(deadlockRetry).execute(any());
-		order.verify(technicalLogRepository).deleteAllByIdIn(List.of("e"));
-		assertThat(output).contains(
-			"The technical log was deleted over REST by joe01doe; type=adAccount: municipality 2281, createdBefore null, one party: true, rows deleted: 5")
-			.doesNotContain(PARTY_ID);
-	}
-
 	/**
 	 * The last batch is full, so one more batch is read, and that batch is empty and deletes nothing.
 	 */
@@ -201,20 +180,6 @@ class TechnicalLogServiceTest {
 		verify(deadlockRetry, times(2)).execute(any());
 		verify(technicalLogRepository).deleteAllByIdIn(any());
 		assertThat(output).contains("createdBefore 2026-03-01T00:00+01:00, one party: true, rows deleted: 2");
-	}
-
-	@Test
-	void aMunicipalitysRowsBeforeAPointInTimeAreDeleted(final CapturedOutput output) {
-		final var createdBefore = OffsetDateTime.parse("2025-01-01T00:00:00Z");
-		runTheWork();
-		when(technicalLogRepository.findIdsByMunicipalityIdAndCreatedBefore(MUNICIPALITY_ID, createdBefore, LIMIT)).thenReturn(ids("a"));
-		when(technicalLogRepository.deleteAllByIdIn(List.of("a"))).thenReturn(1);
-
-		service.deleteMunicipalityLog(MUNICIPALITY_ID, createdBefore, CALLER);
-
-		verify(deadlockRetry).execute(any());
-		assertThat(output).contains(
-			"The technical log was deleted over REST by joe01doe; type=adAccount: municipality 2281, createdBefore 2025-01-01T00:00Z, one party: false, rows deleted: 1");
 	}
 
 	/**

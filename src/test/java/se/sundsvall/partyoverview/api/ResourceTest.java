@@ -13,6 +13,7 @@ import se.sundsvall.partyoverview.service.EngagementService;
 import se.sundsvall.partyoverview.service.NoteService;
 import se.sundsvall.partyoverview.service.PartyRoleService;
 import se.sundsvall.partyoverview.service.TechnicalLogService;
+import se.sundsvall.partyoverview.service.search.SearchReindexService;
 
 import static java.lang.annotation.ElementType.TYPE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
@@ -30,7 +31,8 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 @AutoConfigureWebTestClient
 @ActiveProfiles("junit")
 @MockitoBean(types = {
-	PartyRoleService.class, CustomerService.class, CustomerLookupService.class, EngagementService.class, NoteService.class, TechnicalLogService.class
+	PartyRoleService.class, CustomerService.class, CustomerLookupService.class, EngagementService.class, NoteService.class, TechnicalLogService.class,
+	SearchReindexService.class
 })
 @interface ResourceTest {
 }

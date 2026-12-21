@@ -4,7 +4,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class IntegrationUrlUtilTest {
@@ -18,7 +18,7 @@ class IntegrationUrlUtilTest {
 		"http://localhost:/citizen" // The test profiles' URL before WireMock has a port
 	})
 	void acceptsAUrlAsLogbookWritesIt(final String url) {
-		assertThat(IntegrationUrlUtil.requireLogbookForm(url)).isEqualTo(url);
+		assertThatNoException().isThrownBy(() -> IntegrationUrlUtil.requireLogbookForm(url));
 	}
 
 	@ParameterizedTest

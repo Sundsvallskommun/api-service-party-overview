@@ -2071,6 +2071,32 @@ profil inom `protection.profile-refresh-interval` ([beslut 59]). rabbitmq-topolo
 `api-fabriken`, och ingen tjänst får configure ([beslut 112]). Priset är att förvaltaren måste publicera i
 `api-fabriken` och stå i rabbitmq-topologys `services.yaml` ([§13.1]).
 
+## Beslut 119: Sökindexets larm ger RESTRICTED
+
+`OpenSearchHealthIndicator` är `RESTRICTED`, inte `DOWN`, när sökindexet behöver ses över ([§6.2]):
+
+- när OpenSearch inte svarar, klustret är rött eller indexet saknas
+- när en kund inte har kunnat indexeras på fem försök
+- när en rad i kön har väntat längre än `search.relay.unhealthy-after`, räknat från slutet av en reindexering som höll
+  relayns lås under tiden
+- när den senaste reindexeringen har `FAILED` eller `INTERRUPTED`
+
+Indikatorn är `DOWN` bara när kön eller jobben inte går att läsa ur databasen.
+
+**Valdes bort:**
+
+- `DOWN`, som för dead letters ([beslut 31]).
+- Att bara larma på `attempts ≥ 5`, så att en relay som står still eller en misslyckad reindexering bara syns i loggen.
+
+**Skäl:** Samma som i [beslut 96]. Ett fel i sökindexet kan vara i timmar, t.ex. tills disken har fått mer plats eller
+en reindexering har körts. Vore tjänsten `DOWN` under tiden skulle ett dead letter eller en broker som inte svarar inte
+ändra den samlade statusen, och inget larm skulle gå till Slack. Resten av tjänsten fungerar utan sökningen, och `DOWN`
+skulle dessutom ge 503 på `/actuator/health`. En relay som stannar för att OpenSearch inte tar emot skrivningar, t.ex.
+vid ett `cluster_block_exception` när disken är full eller 429 på varje omgång, räknar inga försök, så ingen rad når
+`attempts ≥ 5`. En reindexering som har misslyckats efter att kön tömdes har lämnat ett ofullständigt index, och inget i
+kön visar det. Priset är detsamma som i [beslut 96]: medan sökindexet är `RESTRICTED` larmar inte en oklassad partsroll
+eller ett misslyckat schemalagt jobb för sig.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet

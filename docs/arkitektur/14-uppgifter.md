@@ -840,8 +840,9 @@ att ta reda på står i [§13.1].
 - `SearchSchemaInitializer`, `SearchAvailability` och `OpenSearchHealthIndicator`.
 - `SearchIndexRelay` med schemaläggning.
 - `SearchIndexResource` med `POST` och `GET` på `/search/reindex-jobs` och `GET` på ett jobb, en egen
-  `MassIndexingFailureHandler`, och tabellen `search_reindex_job` i en ny Flyway-migrering ([§4.3], [§4.4]).
-- Testcontainern för OpenSearch, med `indices.query.bool.max_clause_count: 4096` som i T2.
+  `MassIndexingFailureHandler`, och tabellen `search_reindex_job` i `V1_0__create_tables.sql` ([§4.3], [§4.4]).
+- Testcontainern för OpenSearch, med `indices.query.bool.max_clause_count: 4096` och `action.auto_create_index: false`
+  som i T2.
 
 **Acceptans:**
 
@@ -871,13 +872,21 @@ att ta reda på står i [§13.1].
   - indexerar kunder som finns och tar bort kunder som saknas
   - låter en markering som kom in under indexeringen ligga kvar
   - ökar `attempts` bara på en rad vars dokument avvisas ensamt
-  - avbryter körningen utan att ändra `attempts` när OpenSearch inte går att nå eller svarar med timeout, 5xx eller 429
+  - avbryter körningen utan att ändra `attempts` när OpenSearch inte går att nå, svarar med timeout, 5xx, 429,
+    `cluster_block_exception` eller `index_not_found_exception`, eller när databasen inte går att använda
+  - hoppar efter ett sådant avbrott över körningarna efter commit i `search.relay.pause-after-outage`
+  - skriver ingenting när indexets skrivnamn saknas som alias
   - ökar `attempts` på en rad vars dokument inte går att bygga, och fortsätter med de andra raderna
   - avslutar körningen efter `search.relay.maximum-run-time`
-- `OpenSearchHealthIndicator` blir `DOWN` när någon rad har `attempts ≥ 5` och ingår inte i `readiness`.
+- `OpenSearchHealthIndicator` blir `RESTRICTED` ([beslut 119]) när OpenSearch inte svarar eller indexet saknas, när
+  någon rad har `attempts ≥ 5`, när en rad har väntat längre än `search.relay.unhealthy-after` sedan den senaste
+  reindexeringen slutade och när den senaste reindexeringen har `FAILED` eller `INTERRUPTED`. Den blir `DOWN` när kön
+  inte går att läsa, och ingår inte i `readiness`.
+- `SearchSchemaInitializer` uppdaterar mappningen för ett befintligt index och skapar inget index som saknas.
 - En markering från `CONTACT_REMOVED` eller `CUSTOMER_DELETED` sätter `prioritized`, och relayn tar de prioriterade
   raderna före äldre rader utan prioritet ([§6.2]). En senare markering utan prioritet tar inte bort den. `EXPLAIN` i
-  ett repository-test visar att relayns två frågor läser `idx_search_index_queue_prioritized_created` utan filesort.
+  ett repository-test visar att relayns två frågor läser `idx_search_index_queue_prioritized_created_attempts` utan
+  filesort och prövar `attempts` i indexet.
 - En ny markering av en kund som redan står i kön lämnar `created` orörd, så att kunden behåller sin plats i kön
   ([§6.2]).
 - `POST /search/reindex-jobs` utan `X-Sent-By` ger 400.
@@ -885,13 +894,16 @@ att ta reda på står i [§13.1].
   sökningen är avstängd. Reindexeringen pausar relayn medan den pågår, och låset förlängs med `KeepAliveLockProvider`.
 - Jobbet har `RUNNING` medan det pågår och `COMPLETED` när MassIndexer är klar, också när en kund inte kunde
   indexeras. Ett fel som avbryter MassIndexer ger `FAILED`. `createdBy` är anroparen från `X-Sent-By`.
+- Jobbet raderar och skapar indexet, tömmer kön och kör MassIndexer, i den ordningen, vilket ett enhetstest visar med
+  `inOrder`. Går indexet inte att radera och skapa får jobbet `FAILED` med kön orörd. När OpenSearch eller databasen
+  inte går att använda stoppar det första felet MassIndexer, och jobbet sparas utan att tråden är avbruten.
 - Ett jobb med `RUNNING` vars `heartbeat` är äldre än `search.reindex.lock-at-most-for` returneras med `INTERRUPTED`,
   och nästa jobb sparar `INTERRUPTED` på det. Det testas i ett databastest med ett jobb vars `heartbeat` är gammal.
 - När ett jobb startar raderas de avslutade jobben utom de tio senaste. `GET /search/reindex-jobs` ger jobben med det
   senaste först, `GET` på ett jobb ger det, och ett okänt id ger 404. Jobben går att läsa när sökningen är avstängd.
 - Reindexeringen tar bort köns rader som lades till före starten, även de med `attempts ≥ 5`, och
   `OpenSearchHealthIndicator` blir `UP` igen. En kund vars dokument inte går att bygga hamnar i kön igen med
-  `attempts = 5`, och indikatorn blir `DOWN`.
+  `attempts = 5`, och indikatorn blir `RESTRICTED`.
 - När OpenSearch-containern har startats om utan sitt index bygger `POST /search/reindex-jobs` upp det igen.
 - Sökningen är avstängd som standard. Tjänsten startar och fungerar utan OpenSearch, både med sökningen avstängd och med
   den påslagen när OpenSearch inte går att nå ([§6.2]).
@@ -2182,4 +2194,5 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
 [beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
 [beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events
+[beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
 

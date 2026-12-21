@@ -14,7 +14,20 @@
 	<name>party-overview</name>
 	<properties>
 		<zenwave-sdk.version>2.10.0</zenwave-sdk.version>
+		<hibernate-search.version>8.4.2.Final</hibernate-search.version>
+		<opensearch-testcontainers.version>4.1.0</opensearch-testcontainers.version>
 	</properties>
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>org.hibernate.search</groupId>
+				<artifactId>hibernate-search-bom</artifactId>
+				<version>${hibernate-search.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 	<dependencies>
 		<dependency>
 			<groupId>se.sundsvall.dept44</groupId>
@@ -36,6 +49,15 @@
 			<groupId>se.sundsvall.dept44</groupId>
 			<artifactId>dept44-starter-scheduler</artifactId>
 		</dependency>
+		<!-- The customer search: an OpenSearch index that the relay keeps in step with the database -->
+		<dependency>
+			<groupId>org.hibernate.search</groupId>
+			<artifactId>hibernate-search-mapper-orm</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.hibernate.search</groupId>
+			<artifactId>hibernate-search-backend-elasticsearch</artifactId>
+		</dependency>
 		<!-- Test -->
 		<dependency>
 			<groupId>se.sundsvall.dept44</groupId>
@@ -45,6 +67,12 @@
 		<dependency>
 			<groupId>se.sundsvall.dept44</groupId>
 			<artifactId>dept44-starter-jpa-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.opensearch</groupId>
+			<artifactId>opensearch-testcontainers</artifactId>
+			<version>${opensearch-testcontainers.version}</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>

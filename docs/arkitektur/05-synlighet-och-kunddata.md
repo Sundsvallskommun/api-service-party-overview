@@ -86,7 +86,8 @@ befintligt engagemang. I `CUSTOMER`-meddelanden är parten alltid kunden, oavset
 
 **Roller som saknas.** En roll som varken har en klassning för objektets namespace eller utan namespace:
 
-- loggas på WARN med källan och rollkoden, men utan partyId
+- loggas på WARN med källan och rollkoden, men utan partyId. Kontrolltecken och radavgränsare i rollkoden loggas som
+  mellanslag, så att den inte kan se ut som en egen loggrad.
 - sparas i `party_role` med `classification = UNCLASSIFIED`, objektets namespace och `created_by` null. Det görs i en
   egen transaktion efter klassningen, med `DeadlockRetry`. En rad som redan finns lämnas orörd, och en rad som ett
   `PUT` eller ett annat meddelande skapar samtidigt hittas i nästa försök ([beslut 92]).

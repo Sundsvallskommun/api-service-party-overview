@@ -312,6 +312,17 @@
         primary key (customer_id)
     ) engine=InnoDB;
 
+    create table search_reindex_job (
+        id varchar(36) not null,
+        created datetime(6) not null,
+        created_by varchar(255) not null,
+        finished datetime(6),
+        heartbeat datetime(6) not null,
+        modified datetime(6),
+        status varchar(16) not null,
+        primary key (id)
+    ) engine=InnoDB;
+
     create table sni_classification (
         code varchar(16) not null,
         created datetime(6) not null,
@@ -444,8 +455,11 @@
     alter table if exists registry_person 
        add constraint uq_registry_person_party_id unique (party_id);
 
-    create index idx_search_index_queue_prioritized_created 
-       on search_index_queue (prioritized, created);
+    create index idx_search_index_queue_prioritized_created_attempts 
+       on search_index_queue (prioritized, created, attempts);
+
+    create index idx_search_reindex_job_created 
+       on search_reindex_job (created);
 
     create index idx_sni_classification_parent_code 
        on sni_classification (parent_code);

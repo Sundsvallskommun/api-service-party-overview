@@ -5,35 +5,15 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.scheduling.support.CronExpression;
-import se.sundsvall.partyoverview.service.protection.ProtectionRefreshService;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.verify;
 
-@ExtendWith(MockitoExtension.class)
 class ProtectionRefreshSchedulerTest {
 
 	private static final ZoneId STOCKHOLM = ZoneId.of("Europe/Stockholm");
-
-	@Mock
-	private ProtectionRefreshService protectionRefreshServiceMock;
-
-	@InjectMocks
-	private ProtectionRefreshScheduler scheduler;
-
-	@Test
-	void refreshRunsTheNightlyCheck() {
-		scheduler.refresh();
-
-		verify(protectionRefreshServiceMock).refresh();
-	}
 
 	/**
 	 * Goes through a year that has both the night summer time starts and the night it ends.

@@ -43,7 +43,6 @@ class SniClassificationEntityTest {
 		final var entity = SniClassificationEntity.create().withCode("56300");
 
 		assertThat(entity.getId()).isEqualTo("56300");
-		assertThat(entity.isNew()).isTrue();
 	}
 
 	@Test

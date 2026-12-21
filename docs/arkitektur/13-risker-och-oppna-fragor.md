@@ -196,8 +196,15 @@ Del av [arkitekturen för party-overview](README.md).
 
 - En reindexering som avbryts, t.ex. av en omstart, lämnar ett halvbyggt index.
 
-  **Hantering:** Låset släpps inom fem minuter, och jobbet visas då med `INTERRUPTED` ([§6.2]). README beskriver att
-  reindexeringen då körs igen.
+  **Hantering:** Låset släpps inom fem minuter, och jobbet visas då med `INTERRUPTED` ([§6.2]).
+  `OpenSearchHealthIndicator` är `RESTRICTED` tills en reindexering har fått `COMPLETED`, så Spring Boot Admin larmar
+  ([beslut 119]). README beskriver att reindexeringen då körs igen.
+
+- OpenSearch slutar ta emot skrivningar, t.ex. med ett `cluster_block_exception` när disken är full eller 429 på varje
+  omgång. Relayn räknar då inga försök, och ändringarna når inte sökningen.
+
+  **Hantering:** `OpenSearchHealthIndicator` blir `RESTRICTED` när en rad har väntat längre än
+  `search.relay.unhealthy-after` ([beslut 119]), och relayn kommer ikapp när felet är åtgärdat ([§6.2]).
 
 - Varje namespace ger upp till sex fält i sökindexet (`contacts_ns_`, `engagements_ns_`, `notes_ns_`, `labels_ns_`,
   `phones_ns_` och `references_ns_`). OpenSearch tillåter förvalt 1 000 fält per index, och namespacet för
@@ -262,10 +269,11 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** `search.relay.batch-size` är konfigurerbar. Efter grundladdningen kan reindexering köras, och den
   tömmer kön på det som lades till före starten ([§6.2]).
 
-- Det är inte verifierat att Hibernate Search kastar ett fel när en explicit indexeringsplan misslyckas med `writeSync`.
-  Gör den inte det tas köraden bort trots att indexeringen misslyckades.
+- En senare version av Hibernate Search kan sluta kasta ett fel när en explicit indexeringsplan med `writeSync`
+  misslyckas. Då tas köraden bort trots att indexeringen misslyckades.
 
-  **Hantering:** En spike i C12 verifierar det innan relayn byggs vidare.
+  **Hantering:** Spiken i C12 visade att felet kastas. `SearchIndexIT` testar det, så bygget fallerar om det ändras
+  ([§10]).
 
 - Det tar lång tid att radera en stor företagskund, eftersom alla rader försvinner i en transaktion.
 
@@ -581,6 +589,7 @@ Del av [arkitekturen för party-overview](README.md).
 [§8.2]: 08-teknisk-logg.md#82-radering-av-den-tekniska-loggen
 [§11.1]: 11-publicerare.md#111-gemensamt-för-alla-publicerare
 [§11.5]: 11-publicerare.md#115-casedata-errand-källan-case_data
+[§10]: 10-teststrategi.md
 [§12]: 12-drift.md
 [§12.1]: 12-drift.md#121-larm-för-dead-letter-köer
 [beslut 15]: 00-beslutslogg.md#beslut-15-partsrollerna-avgör-vem-som-är-kund-och-kontaktperson
@@ -653,4 +662,5 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 114]: 00-beslutslogg.md#beslut-114-crm-object-behåller-alternate-exchange
 [beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
 [beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events
+[beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
 
