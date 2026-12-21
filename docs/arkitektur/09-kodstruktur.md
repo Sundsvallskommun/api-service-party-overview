@@ -52,9 +52,9 @@ se.sundsvall.partyoverview
 │                               (JSON Merge Patch enligt RFC 7396, beslut 100), EmployeeSizeUtil (storleksklassen
 │                               för ett arbetsställes anställda som tal, §5.5)
 ├─ integration/                 IntegrationOutageException (avbrott utan URL, §7.1)
-│  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), IntegrationFailureUtil (Citizens och
-│  │                            LegalEntitys fel utan svarets detail), IntegrationUrlUtil (URL:er som Logbook skriver
-│  │                            dem, beslut 94)
+│  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), UuidUtil (ett UUID med 36 tecken, §3.1),
+│  │                            IntegrationFailureUtil (Citizens och LegalEntitys fel utan svarets detail),
+│  │                            IntegrationUrlUtil (URL:er som Logbook skriver dem, beslut 94)
 │  ├─ db/                       repositories, DeadlockRetry (§3.6), UnclassifiedRoleHealthIndicator (§12.2),
 │  │  │                         ProtectionRefreshHealthIndicator (§12.3)
 │  │  ├─ model/                 entiteter, AbstractHistoryEntity, AbstractAssignedIdEntity, inbäddade typer, enums
@@ -62,8 +62,10 @@ se.sundsvall.partyoverview
 │  │                            CustomerDocumentReader (läser raderna med projektioner), CustomerDocumentBinder,
 │  │                            SearchAnalysisConfigurer, OpenSearchHealthIndicator, OpenSearchClient (Hibernate
 │  │                            Searchs REST-klient och indexets skrivnamn)
-│  ├─ rabbitmq/                 MessageListener, RegistryChangeListener, SourceProperties (kön och källorna),
-│  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration
+│  ├─ rabbitmq/                 MessageListener, MessageBodyReader (den strikta läsningen av kroppen),
+│  │                            RegistryChangeListener, SourceProperties (kön, källorna och dead letter-suffixet),
+│  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration,
+│  │                            SentByConfiguration (tar bort producentens X-Sent-By)
 │  ├─ citizen/                  CitizenClient, CitizenIntegration, CitizenMapper, model/, configuration/
 │  └─ legalentity/              LegalEntityClient, LegalEntityIntegration, LegalEntityMapper, model/, configuration/
 │                               Mapparna ger egna modeller, med adresserna som AddressEmbeddable, så att de
@@ -107,20 +109,33 @@ se.sundsvall.partyoverview
   `MessageConverter`-böna. Ändringskön har ett annat format och en egen klass, `RegistryChangeListener`, med en egen
   container ([§5.5]). Den finns bara när `integration.registry-changes.queue` har ett värde, så att tjänsten startar
   innan kön finns.
-- **Läsningen av kroppen:** endpointen i `MessageListener` är en `SimpleRabbitListenerEndpoint`, vars lyssnare får
-  hela `org.springframework.amqp.core.Message` utan att kroppen har konverterats. En `MethodRabbitListenerEndpoint`
+- **Läsningen av kroppen:** endpointen i `MessageListener` är en `SimpleRabbitListenerEndpoint`, vars lyssnare får hela
+  `org.springframework.amqp.core.Message` utan att kroppen har konverterats. En `MethodRabbitListenerEndpoint`
   konverterar kroppen innan metoden anropas, och ett fel där dead-letteras innan källan är kontrollerad ([beslut 116]).
-  Lyssnaren kontrollerar headrarna i ordningen i [§3.1] och läser sedan kroppen med en egen strikt `JsonMapper`. Den
-  bygger på tjänstens `JsonMapper` med `rebuild()`, så att datum och null hanteras som i REST-API:t, men stänger av
-  typomvandlingen, så att ett värde av fel typ dead-letteras ([§3.7]). Jackson 3 läser ett tal eller en
-  sträng med bara siffror i ett tidpunktsfält, och ett UUID i base64, oavsett inställningar. `OffsetDateTime` och `UUID`
-  läses därför med egna deserialiserare: en tidpunkt bara från en sträng i ISO 8601-format med zon, och ett UUID bara i
-  formen med 36 tecken och bindestreck. Ett okänt fält ignoreras ([§3.1]). Tjänstens `JsonMapper` ändras inte, så
-  REST-API:t läser som förut, och `RegistryChangeListener` använder starterns konverterare.
+  Lyssnaren tar inte emot `Channel`. Med en kanal backar containern med `basic.nack`, som inte räknas mot
+  `delivery-limit`, och ett meddelande som fastnar i ett avbrott skulle aldrig dead-letteras ([§3.7]).
+  Lyssnaren kontrollerar headrarna i ordningen i [§3.1] och läser sedan kroppen med `MessageBodyReader`, som har en egen
+  strikt `JsonMapper`. Den bygger på tjänstens `JsonMapper` med `rebuild()`, så att den har tjänstens moduler och
+  inställningar, men stänger av typomvandlingen, så att ett värde av fel typ dead-letteras ([§3.7]). Jackson 3 läser ett
+  tal eller en sträng med bara siffror i ett tidpunktsfält, ett datum från en array och ett UUID i base64, oavsett
+  inställningar, och som förval ett datum från en sträng med klockslag eller från ett tal som dagnummer.
+  `OffsetDateTime`, `LocalDate` och `UUID` läses därför med egna deserialiserare: en tidpunkt bara från en sträng i
+  ISO 8601-format med zon, ett datum bara från en sträng `ÅÅÅÅ-MM-DD` och ett UUID bara i formen med 36 tecken och
+  bindestreck (`UuidUtil`). Ett okänt fält ignoreras ([§3.1]). En kropp som inte går att läsa ger
+  `AmqpRejectAndDontRequeueException` med fältets sökväg och vilken typ det ska ha, men utan värdet och utan Jacksons
+  undantag. Jacksons meddelanden citerar värdet, som kan vara ett personnummer, och en stacktrace maskeras inte ([§12]).
+  Tjänstens `JsonMapper` ändras inte, så REST-API:t läser som förut, och `RegistryChangeListener` använder starterns
+  konverterare.
 - **`DeadLetterHealthIndicator`:** villkorad med `@ConditionalOnBooleanProperty("dept44.rabbitmq.enabled")`, samma
   tolkning som startern. `@ConditionalOnBean(ConnectionFactory.class)` fungerar inte på en komponent som tjänsten själv
   skannar in, eftersom villkoret utvärderas innan auto-konfigurationens `ConnectionFactory` finns. Då skulle
   indikatorn aldrig skapas.
+- **Producentens `X-Sent-By`:** dept44-starterns advice lägger ett meddelandes `X-Sent-By` i MDC-fältet `sent_by`, som
+  PII-maskningen inte rör ([§12]), och dept44:s Feign-klienter skickar den vidare till Citizen och LegalEntity.
+  Källornas kö får alla ändringar på `api-fabriken.crm-object`, också från källor som hoppas över, och värdet kan vara
+  en persons partyId. Meddelandeflödet använder den aldrig, så `SentByConfiguration` tar bort headern med en
+  after-receive post-processor, som containern kör före advice-kedjan. Den läggs på med en
+  `ContainerCustomizer<DirectMessageListenerContainer>`-böna, som Spring Boot bara använder när den är ensam.
 - **Schemaläggningen:** `Application` har `@EnableScheduling`, så att Spring Boot skapar trådpoolen för schemalagda
   jobb med storleken i `spring.task.scheduling.pool.size`. `dept44-starter-scheduler` slår på schemaläggningen först
   efter att Spring Boot har bestämt att inte skapa poolen ([§12]).

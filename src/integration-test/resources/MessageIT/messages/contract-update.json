@@ -1,0 +1,37 @@
+{
+	"operation": "UPDATE",
+	"objectType": "CONTRACT",
+	"municipalityId": "2281",
+	"objectId": "contract-1",
+	"version": 1,
+	"sourceModified": "2026-12-16T10:00:00Z",
+	"activities": [
+		{
+			"type": "CREATED",
+			"occurredAt": "2026-12-16T10:00:00Z"
+		}
+	],
+	"object": {
+		"reference": "CONTRACT-1",
+		"title": "Arrende",
+		"status": "ACTIVE"
+	},
+	"parties": [
+		{
+			"partyId": "d1000000-0000-4000-8000-000000000005",
+			"partyType": "PRIVATE",
+			"roles": [
+				"APPLICANT"
+			],
+			"name": "Cecilia Kontrakt",
+			"addresses": [
+				{
+					"type": "POSTAL_ADDRESS",
+					"street": "Storgatan 1",
+					"postalCode": "85230",
+					"city": "Sundsvall"
+				}
+			]
+		}
+	]
+}

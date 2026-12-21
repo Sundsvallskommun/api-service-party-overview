@@ -100,7 +100,7 @@ public class MessageService {
 	/**
 	 * Applies a message about an errand, an asset, a contract or a customer. Must not be called in a transaction.
 	 *
-	 * @param  source                   the source, from the queue the message came on
+	 * @param  source                   the source, from the message's {@code cloudEvents:source}
 	 * @param  messageId                the message's {@code message-id}
 	 * @param  message                  the message, which is validated
 	 * @throws IllegalArgumentException if the message is about a contact setting

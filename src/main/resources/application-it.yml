@@ -26,6 +26,12 @@ spring:
           legalentity:
             client-id: the-client-id
             client-secret: the-client-secret
+  rabbitmq:
+    listener:
+      direct:
+        # No broker in the tests except MessageIT, which turns them on: a listener that retries a broker that is not
+        # there holds up every switch of the test context for its 5 s back-off
+        auto-startup: false
   datasource:
     driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
     url: jdbc:tc:mariadb:10.6:///ittest

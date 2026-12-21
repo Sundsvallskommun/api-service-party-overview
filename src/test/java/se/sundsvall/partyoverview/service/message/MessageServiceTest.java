@@ -171,16 +171,6 @@ class MessageServiceTest {
 	}
 
 	@Test
-	void lineBreaksInTheObjectIdAndRolesBecomeSpacesInTheLog(final CapturedOutput output) {
-		when(legalEntityIntegration.getPartyId(MUNICIPALITY_ID, ORGANIZATION_NUMBER)).thenReturn(Optional.empty());
-
-		service.handle(SOURCE, MESSAGE_ID, update(1, legalIdParty(PartyType.ENTERPRISE, ORGANIZATION_NUMBER, "APPLICANT"), privateParty(P1, "Sök\r\nande"))
-			.withObjectId("errand-1\u2028x\u0085y"));
-
-		assertThat(output).contains("A party of the object errand-1 x y from CASE_DATA is skipped", "CASE_DATA has no classification of the role 'Sök  ande'");
-	}
-
-	@Test
 	void aFailureToMapALegalIdIsThrown() {
 		when(citizenIntegration.getPartyIds(anyString(), anyCollection())).thenThrow(new IntegrationOutageException("Citizen did not answer"));
 		final var message = update(1, legalIdParty(PartyType.PRIVATE, PERSONAL_NUMBER, "APPLICANT"));
@@ -208,6 +198,23 @@ class MessageServiceTest {
 		});
 		assertThat(output).contains("CASE_DATA has no classification of the role 'Helper'").doesNotContain(P1, P2);
 		assertThat(prepared().retainablePartyIds()).containsExactly(P2);
+	}
+
+	/**
+	 * The object id and the role codes are the producer's text, and a line break would forge a log line. A control
+	 * character or line separator becomes a space, and letters such as å, ä and ö are kept.
+	 */
+	@Test
+	void logsTheObjectIdAndTheRoleOnOneLine(final CapturedOutput output) {
+		when(legalEntityIntegration.getPartyId(MUNICIPALITY_ID, ORGANIZATION_NUMBER)).thenReturn(Optional.empty());
+
+		service.handle(SOURCE, MESSAGE_ID, update(1, legalIdParty(PartyType.ENTERPRISE, ORGANIZATION_NUMBER, "Sökande\r\nFORGED ROLE"))
+			.withObjectId("ärende\u2028FORGED OBJECT"));
+
+		assertThat(output.getOut().lines().filter(line -> line.contains("FORGED ROLE")))
+			.singleElement().asString().contains("has no classification of the role 'Sökande  FORGED ROLE'");
+		assertThat(output.getOut().lines().filter(line -> line.contains("FORGED OBJECT")))
+			.singleElement().asString().contains("A party of the object ärende FORGED OBJECT from");
 	}
 
 	@Test

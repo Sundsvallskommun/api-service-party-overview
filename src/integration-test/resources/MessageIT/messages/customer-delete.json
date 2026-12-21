@@ -1,0 +1,12 @@
+{
+	"operation": "DELETE",
+	"objectType": "CUSTOMER",
+	"municipalityId": "2281",
+	"version": 2,
+	"parties": [
+		{
+			"partyId": "d1000000-0000-4000-8000-000000000006",
+			"partyType": "PRIVATE"
+		}
+	]
+}

@@ -1663,6 +1663,7 @@ Den nattliga kontrollen gallrar tombstonerna efter 30 dagar ([§5.4]).
 **Valdes bort:**
 
 - Ingen tombstone för `CUSTOMER`, med en kontroll mot senare raderingar i rutinen för dead letters.
+- En kontroll mot den tekniska loggen innan ett äldre `CUSTOMER UPDATE` flyttas tillbaka.
 - En tombstone som sparas för alltid, med partyId eller en hash av det.
 - En tid som kan ändras i driftkonfigurationen.
 - Ett `CUSTOMER DELETE` som är inaktuellt på en tombstone när versionen är lika med radens, som för andra objekt.
@@ -1672,8 +1673,11 @@ Den nattliga kontrollen gallrar tombstonerna efter 30 dagar ([§5.4]).
 efter att källan har raderat kunden. Utan tombstone skapas kunden då igen, med de uppgifter som källan ville radera,
 och en kontroll i rutinen är lätt att glömma. Tombstonen innehåller kundens partyId, som är en personuppgift, och en
 hash av partyId är det också. Den sparas därför bara så länge som ett meddelande rimligen ligger i en dead letter-kö,
-eftersom det larmar när en kö inte är tom ([§12.1]). Ett meddelande som har legat längre kontrolleras innan det
-flyttas tillbaka, enligt README. En annan källas `DELETE` gör källans rad till en tombstone utan att höja versionen.
+eftersom det larmar när en kö inte är tom ([§12.1]). Ett `CUSTOMER UPDATE` vars `sourceModified` är 30 dagar gammalt
+eller äldre flyttas aldrig tillbaka, utan raderas, och källan publicerar kunden igen. En radering som gör det
+inaktuellt har skett efter källans ändring, så med ett yngre `sourceModified` finns tombstonen kvar. Den tekniska
+loggen räcker inte som kontroll, eftersom den kan ha raderats på personens begäran ([§8.2]). En annan källas `DELETE`
+gör källans rad till en tombstone utan att höja versionen.
 Med samma regel som för andra objekt skulle källans egen `DELETE` med versionen från dess senaste `UPDATE` då vara
 inaktuell, och kunden finnas kvar om ett engagemang har skapat den igen. Om en begäran om radering utförs skulle då bero
 på vad en annan källa har gjort. Samma `DELETE` levererad igen körs om, vilket bara ändrar något när ett
@@ -2003,7 +2007,8 @@ meddelandet utan att tillämpa det, kontrollera de andra headrarna eller läsa k
 WARN första gången efter start, tvättat med dept44:s `LogUtils.sanitizeForLogging` och kortat till 64 tecken, den
 längsta tillåtna längden för ett källnamn ([§12]). Lyssnaren minns högst 100 okända namn sedan start. När gränsen är
 nådd loggar den det en gång på WARN och loggar sedan inga fler okända källor förrän podden startas om. Ett meddelande
-som saknar `cloudEvents:source` dead-letteras, som när en annan obligatorisk header saknas.
+som saknar `cloudEvents:source`, eller har ett blankt värde, dead-letteras, som när en annan obligatorisk header saknas.
+En publicerare vars källnamn blev tomt syns då i dead letter-kön i stället för att tappa sina meddelanden.
 
 **Valdes bort:**
 
@@ -2015,15 +2020,17 @@ som saknar `cloudEvents:source` dead-letteras, som när en annan obligatorisk he
 
 **Skäl:** party-overviews kö binder `#` och får alla källors meddelanden ([beslut 112]). En publicerare som bara en
 annan konsument vill ha skulle annars fylla party-overviews dead letter-kö. När den är full stannar kön, och
-publiceringarna på exchangen nackas ([§13.3]). Dess meddelanden kan följa en senare version av kontraktet, t.ex. med
-ett nytt enum-värde, så kroppen läses inte förrän källan är känd. Brokern kan inte sortera på källa, eftersom källan
-bara står i en header. En regel skulle binda alla konsumenter till party-overviews källor, och en lista måste ändras i
+publiceringarna på exchangen nackas ([§13.3]). Dess meddelanden kan följa en senare version av kontraktet, t.ex. med ett
+nytt enum-värde, så kroppen läses inte förrän källan är känd. Brokern kan inte sortera på källa, eftersom källan bara
+står i en header. En regel skulle binda alla konsumenter till party-overviews källor, och en lista måste ändras i
 party-overview för varje ny publicerare. En WARN per meddelande skulle fylla loggen med andra konsumenters trafik.
-Headern kontrolleras inte, och CloudEvents tillåter en källa per objekt, t.ex. `/errands/123`. Utan tak skulle varje
-sådant meddelande ge en WARN, och mängden skulle växa så länge podden körs. Ett värde som loggas som det är kan med en
-radbrytning se ut som en egen loggrad. Priset är att en källa med ett felstavat namn, eller som publicerar innan dess
-rad är driftsatt, tappar sina meddelanden, och att det bara syns som en WARN ([§13.3]). Den syns inte alls om 100 andra
-okända namn redan har loggats sedan start.
+dept44-starterns loggrad på INFO skrivs ändå för varje meddelande, också för ett som hoppas över, men utan
+producentens `X-Sent-By`, som tas bort innan startern läser den ([§9]). Headern kontrolleras inte, och CloudEvents
+tillåter en källa per objekt, t.ex. `/errands/123`. Utan tak skulle varje sådant meddelande ge en WARN, och mängden
+skulle växa så länge podden körs. Ett värde som loggas som det är kan med en radbrytning se ut som en egen loggrad.
+Priset är att en källa med ett felstavat namn, eller som publicerar innan dess rad är driftsatt, tappar sina
+meddelanden, och att det bara syns som en WARN ([§13.3]). Den syns inte alls om 100 andra okända namn redan har loggats
+sedan start.
 
 ## Beslut 117: En källa pausas med en brytare för relayn
 
