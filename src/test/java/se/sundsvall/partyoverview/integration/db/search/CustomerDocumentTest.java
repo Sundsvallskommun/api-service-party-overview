@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ChannelEmbeddable;
@@ -172,10 +171,9 @@ class CustomerDocumentTest {
 		assertThat(contact("1", "engagement", null, CUSTOMER, null, null, null).group()).isEqualTo(Group.ENGAGEMENT);
 	}
 
-	@ParameterizedTest
-	@NullSource
-	void aMissingNamespaceIsGlobal(final String namespace) {
-		assertThat(CustomerDocument.suffix(namespace)).isEqualTo("global");
+	@Test
+	void aMissingNamespaceIsGlobal() {
+		assertThat(CustomerDocument.suffix(null)).isEqualTo("global");
 	}
 
 	@Test

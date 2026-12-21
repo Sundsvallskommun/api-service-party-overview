@@ -3,6 +3,7 @@ package se.sundsvall.partyoverview.service.search;
 import jakarta.persistence.EntityManagerFactory;
 import java.net.ConnectException;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import org.hibernate.search.mapper.orm.Search;
 import org.hibernate.search.mapper.orm.mapping.SearchMapping;
 import org.hibernate.search.mapper.orm.schema.management.SearchSchemaManager;
@@ -18,12 +19,13 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -123,8 +125,15 @@ class SearchSchemaInitializerTest {
 	@Test
 	void createsTheIndexOnAThreadOfItsOwnAtTheStart() {
 		when(availability.isEnabled()).thenReturn(true);
-		doNothing().when(schemaManager).createOrUpdate();
+		final var spied = spy(initializer);
+		final var thread = new CompletableFuture<Thread>();
+		doAnswer(_ -> thread.complete(Thread.currentThread())).when(spied).createOrUpdateSchema();
 
-		assertThatNoException().isThrownBy(initializer::onApplicationReady);
+		spied.onApplicationReady();
+
+		assertThat(thread).succeedsWithin(Duration.ofSeconds(5)).satisfies(started -> {
+			assertThat(started.isVirtual()).isTrue();
+			assertThat(started.getName()).isEqualTo("search-schema");
+		});
 	}
 }

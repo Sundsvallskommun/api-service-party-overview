@@ -2,11 +2,7 @@ package se.sundsvall.partyoverview.service;
 
 import java.util.Optional;
 import java.util.function.Supplier;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import se.sundsvall.dept44.exception.ClientProblem;
-import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.partyoverview.integration.citizen.CitizenIntegration;
 import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration;
@@ -14,9 +10,7 @@ import se.sundsvall.partyoverview.service.model.ResolvedParty;
 import se.sundsvall.partyoverview.service.model.ResolvedParty.EnterpriseParty;
 import se.sundsvall.partyoverview.service.model.ResolvedParty.PrivateParty;
 
-import static org.springframework.http.HttpStatus.BAD_GATEWAY;
-import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
-import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil.isNoAnswer;
+import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil.toCallerProblem;
 
 /**
  * Decides the party type of a partyId that only the caller knows, such as when a note or a contact person creates the
@@ -24,10 +18,6 @@ import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil
  */
 @Service
 public class PartyResolver {
-
-	private static final Logger LOG = LoggerFactory.getLogger(PartyResolver.class);
-	private static final String NO_ANSWER = "%s did not answer, so the party type could not be decided";
-	private static final String REFUSED = "%s refused the call, so the party type could not be decided";
 
 	private final CitizenIntegration citizenIntegration;
 	private final LegalEntityIntegration legalEntityIntegration;
@@ -60,14 +50,7 @@ public class PartyResolver {
 		try {
 			return call.get();
 		} catch (final RuntimeException e) {
-			if (isNoAnswer(e)) {
-				throw Problem.valueOf(SERVICE_UNAVAILABLE, NO_ANSWER.formatted(integration));
-			}
-			if (e instanceof final ClientProblem refusal) {
-				LOG.error("{} refused a call that decides a party type: {}", integration, refusal.getDetail());
-				throw Problem.valueOf(BAD_GATEWAY, REFUSED.formatted(integration));
-			}
-			throw e;
+			throw toCallerProblem(e, integration, "the party type could not be decided");
 		}
 	}
 }

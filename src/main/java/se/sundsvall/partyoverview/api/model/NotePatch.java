@@ -6,8 +6,7 @@ import java.util.List;
 
 /**
  * The body of a change of a note, a JSON Merge Patch (RFC 7396), as the OpenAPI document describes it. The service
- * reads
- * the patch as a JSON tree, since a missing member and null mean different things.
+ * reads the patch as a JSON tree, since a missing member and null mean different things.
  *
  * @param subject      the new subject, or null to clear it
  * @param body         the new text

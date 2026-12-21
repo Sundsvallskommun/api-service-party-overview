@@ -94,10 +94,11 @@ class SearchIndexRelayTriggerTest {
 		when(availability.isEnabled()).thenReturn(true);
 		when(lockProvider.lock(any())).thenReturn(Optional.of(lock));
 		final var running = new CountDownLatch(1);
+		final var neverReleased = new CountDownLatch(1);
 		doAnswer(_ -> {
 			running.countDown();
 			try {
-				Thread.sleep(Duration.ofSeconds(10));
+				neverReleased.await();
 			} catch (final InterruptedException _) {
 				// The relay stops with the interrupt still set, as it checks it between its writes
 				Thread.currentThread().interrupt();

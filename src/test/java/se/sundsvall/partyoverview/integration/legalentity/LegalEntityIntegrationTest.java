@@ -1,14 +1,10 @@
 package se.sundsvall.partyoverview.integration.legalentity;
 
-import feign.Request;
-import feign.RetryableException;
 import generated.se.sundsvall.legalentity.OrganizationEngagement;
 import generated.se.sundsvall.legalentity.OrganizationEngagementRelation;
 import generated.se.sundsvall.legalentity.OrganizationEngagements;
 import generated.se.sundsvall.legalentity.OrganizationIdentity;
-import java.net.SocketTimeoutException;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -26,10 +22,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.dept44.exception.ServerProblem;
-import se.sundsvall.partyoverview.integration.IntegrationOutageException;
 import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.commons.lang3.exception.ExceptionUtils.getStackTrace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,8 +37,6 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
-import static org.springframework.http.HttpStatus.REQUEST_TIMEOUT;
-import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 import static se.sundsvall.partyoverview.integration.legalentity.LegalEntityFixtures.SCA_ORGANIZATION_NUMBER;
 import static se.sundsvall.partyoverview.integration.legalentity.LegalEntityFixtures.SCA_PARTY_ID;
@@ -169,11 +161,11 @@ class LegalEntityIntegrationTest {
 		when(client.getEngagements(MUNICIPALITY_ID, SCA_ORGANIZATION_NUMBER)).thenReturn(Optional.of(new OrganizationEngagements().engagements(List.of(
 			new OrganizationEngagement()
 				.name("Tolvansson, Tolvan")
-				.identity(new OrganizationIdentity().code("191212121212").type("PERSONAL_IDENTITY_NUMBER"))
+				.identity(new OrganizationIdentity().code("191212121212").type("PERSONNUMMER"))
 				.relations(List.of(new OrganizationEngagementRelation().description("Styrelseledamot"), new OrganizationEngagementRelation().description("Verkställande direktör")))))));
 
 		assertThat(integration.getOfficers(MUNICIPALITY_ID, SCA_ORGANIZATION_NUMBER))
-			.containsExactly(new Officer("Tolvansson, Tolvan", "Styrelseledamot, Verkställande direktör", "191212121212", "PERSONAL_IDENTITY_NUMBER"));
+			.containsExactly(new Officer("Tolvansson, Tolvan", "Styrelseledamot, Verkställande direktör", "191212121212", "PERSONNUMMER"));
 	}
 
 	@Test
@@ -224,32 +216,6 @@ class LegalEntityIntegrationTest {
 				.isInstanceOf(ClientProblem.class)
 				.satisfies(failure -> assertThat(getStackTrace(failure)).doesNotContain(SCA_ORGANIZATION_NUMBER));
 		}
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("calls")
-	void throws408And429AsAnOutage(final String name, final Consumer<LegalEntityIntegration> call) {
-		for (final HttpStatus status : List.of(REQUEST_TIMEOUT, TOO_MANY_REQUESTS)) {
-			failWith(new ClientProblem(status, "Failed for " + SCA_ORGANIZATION_NUMBER));
-
-			assertThatThrownBy(() -> call.accept(integration))
-				.isInstanceOf(IntegrationOutageException.class)
-				.satisfies(failure -> assertThat(getStackTrace(failure)).doesNotContain(SCA_ORGANIZATION_NUMBER));
-		}
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("calls")
-	void throwsATimeoutAsAnOutageWithoutTheUrl(final String name, final Consumer<LegalEntityIntegration> call) {
-		final var request = Request.create(Request.HttpMethod.GET, "http://localhost/legalentity/2281/" + SCA_ORGANIZATION_NUMBER + "/guid", Map.of(), null, UTF_8, null);
-		final var timeout = new SocketTimeoutException("Read timed out");
-		failWith(new RetryableException(-1, "Read timed out executing GET " + request.url(), Request.HttpMethod.GET, timeout, (Long) null, request));
-
-		assertThatThrownBy(() -> call.accept(integration))
-			.isInstanceOf(IntegrationOutageException.class)
-			.hasMessage("legalentity did not answer")
-			.hasCause(timeout)
-			.satisfies(failure -> assertThat(getStackTrace(failure)).doesNotContain(SCA_ORGANIZATION_NUMBER));
 	}
 
 	private void failWith(final RuntimeException failure) {

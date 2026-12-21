@@ -7,12 +7,14 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import net.javacrumbs.shedlock.core.ExtensibleLockProvider;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
 import net.javacrumbs.shedlock.core.SimpleLock;
+import net.javacrumbs.shedlock.support.KeepAliveLockProvider;
 import org.hibernate.search.mapper.orm.Search;
 import org.hibernate.search.mapper.orm.mapping.SearchMapping;
 import org.hibernate.search.mapper.orm.massindexing.MassIndexer;
@@ -52,6 +54,7 @@ import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -110,11 +113,11 @@ class SearchReindexServiceTest {
 
 	@Test
 	void needsALockProviderThatCanExtendItsLocks() {
-		final var lockProvider = mock(LockProvider.class);
+		final var plainLockProvider = mock(LockProvider.class);
 		final var properties = new SearchProperties(new SearchProperties.Relay(500, Duration.ofMinutes(4)), new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
 		final var clock = Clock.systemUTC();
 
-		assertThatIllegalStateException().isThrownBy(() -> new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository,
+		assertThatIllegalStateException().isThrownBy(() -> new SearchReindexService(entityManagerFactory, plainLockProvider, availability, jobRepository, queueRepository,
 			deadlockRetry, properties, clock));
 	}
 
@@ -177,6 +180,27 @@ class SearchReindexServiceTest {
 				assertThat(problem.getDetail()).isEqualTo(SearchReindexService.JOB_RUNNING);
 			});
 		verifyNoInteractions(lockProvider);
+	}
+
+	@Test
+	void theLockIsTakenThroughAProviderThatKeepsItAlive() {
+		final var properties = new SearchProperties(new SearchProperties.Relay(500, Duration.ofMinutes(4)), new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
+		try (final var keepAlive = mockConstruction(KeepAliveLockProvider.class, (provider, context) -> {
+			assertThat(context.arguments().getFirst()).isSameAs(lockProvider);
+			when(provider.lock(any())).thenReturn(Optional.empty());
+		})) {
+			final var keptAlive = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry, properties,
+				Clock.fixed(NOW, UTC), Duration.ZERO);
+			try {
+				assertThatThrownBy(() -> keptAlive.start("joe01doe")).isInstanceOf(ThrowableProblem.class);
+			} finally {
+				keptAlive.shutdown();
+			}
+
+			assertThat(keepAlive.constructed()).hasSize(1);
+			verify(keepAlive.constructed().getFirst(), times(SearchReindexService.LOCK_ATTEMPTS)).lock(any());
+			verifyNoInteractions(lockProvider);
+		}
 	}
 
 	@Test
@@ -312,10 +336,13 @@ class SearchReindexServiceTest {
 	void runWritesTheHeartbeatFiveTimesPerLockPeriod() throws InterruptedException {
 		final var shortLock = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
 			new SearchProperties(new SearchProperties.Relay(500, Duration.ofMinutes(4)), new SearchProperties.Reindex(Duration.ofMillis(100))), Clock.fixed(NOW, UTC), Duration.ZERO);
+		final var beats = new AtomicInteger();
+		when(jobRepository.beat(JOB_ID, NOW_UTC)).thenAnswer(_ -> beats.incrementAndGet());
 		try (final var search = mockStatic(Search.class)) {
 			final var massIndexer = massIndexer(search);
+			// The job runs until five heartbeats, one every 20 ms, have been written
 			doAnswer(_ -> {
-				Thread.sleep(Duration.ofMillis(300));
+				await().atMost(5, SECONDS).until(() -> beats.get() >= 5);
 				return null;
 			}).when(massIndexer).startAndWait();
 
@@ -324,7 +351,6 @@ class SearchReindexServiceTest {
 			shortLock.shutdown();
 		}
 
-		// A heartbeat every 20 ms for 300 ms
 		verify(jobRepository, atLeast(5)).beat(JOB_ID, NOW_UTC);
 	}
 

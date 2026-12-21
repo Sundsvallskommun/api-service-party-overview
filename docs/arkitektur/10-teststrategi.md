@@ -91,7 +91,7 @@ IT-tester läser `search_index_queue` med SQL och dokumenten direkt i OpenSearch
   reindexeringen med jobbens status, låset och ett index som har försvunnit. `SearchDisabledIT` visar tjänsten med
   sökningen avstängd, och `SearchUnreachableIT` med sökningen påslagen och en OpenSearch som inte går att nå.
   `SearchIndexQueuePlanTest` visar med `EXPLAIN` att relayns två frågor läser
-  `idx_search_index_queue_prioritized_created` utan filesort.
+  `idx_search_index_queue_prioritized_created_attempts` utan filesort och prövar `attempts` i indexet.
 
 Topologins argument och policyer (single-active-consumer, delivery-limit och DLX) testas inte automatiskt. De granskas i
 PR:en mot rabbitmq-topology-repot ([§3.2]).

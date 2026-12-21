@@ -381,8 +381,8 @@ class MessageWriter {
 				byCustomerId.put(customer.getId(), engagement);
 			} else if (write.prepared.retainablePartyIds().contains(customer.getPartyId())) {
 				retainedPartyIds.add(customer.getPartyId());
-				LOG.warn("An engagement in the object {} from {} is kept unchanged, since its party has a role without classification", write.change.objectId(),
-					write.change.source());
+				final var objectId = MessageService.loggable(write.change.objectId());
+				LOG.warn("An engagement in the object {} from {} is kept unchanged, since its party has a role without classification", objectId, write.change.source());
 			} else {
 				removeEngagement(write, engagement);
 			}

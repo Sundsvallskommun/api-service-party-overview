@@ -18,11 +18,10 @@ public final class IntegrationUrlUtil {
 
 	/**
 	 * @param  url                      the URL of Citizen or LegalEntity
-	 * @return                          the URL
 	 * @throws IllegalArgumentException if the URL is missing, has no {@code http} or {@code https} scheme or no host, has
 	 *                                  the scheme's default port, a user, a query or a fragment, or ends with {@code /}
 	 */
-	public static String requireLogbookForm(final String url) {
+	public static void requireLogbookForm(final String url) {
 		if (url == null) {
 			throw new IllegalArgumentException("The URL is missing");
 		}
@@ -39,6 +38,5 @@ public final class IntegrationUrlUtil {
 			throw new IllegalArgumentException("Write the URL with http or https and a host, without the default port, a user, a query, a fragment and a "
 				+ "trailing slash, so that logbook.excluded.paths leaves its calls out of the payload log");
 		}
-		return url;
 	}
 }

@@ -30,6 +30,10 @@ import se.sundsvall.partyoverview.integration.db.model.PartyType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.explain;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.readOnly;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.single;
+import static se.sundsvall.partyoverview.integration.db.QueryPlans.timestamp;
 
 /**
  * Checks with EXPLAIN that the nightly check's queries use the indexes of §4.3. Most customers have an engagement, and
@@ -148,9 +152,9 @@ class ProtectionRefreshQueryPlanTest {
 	 */
 	@Test
 	void theCleanupsSelectionLooksUpEachCustomerInTheIndexesThatStartWithTheCustomer() {
-		read(() -> customerRepository.findUnusedAfter("", "REST", ObjectType.CUSTOMER, Limit.of(100)));
+		readOnly(transactionManager, () -> customerRepository.findUnusedAfter("", "REST", ObjectType.CUSTOMER, Limit.of(100)));
 
-		final var plan = explain(single(RecordingStatementInspector.selectsFrom("customer")), "REST", "CUSTOMER", "", 100);
+		final var plan = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("customer")), "REST", "CUSTOMER", "", 100);
 
 		assertThat(plan).extracting(row -> row.get("key")).containsExactly("PRIMARY", "idx_engagement_customer_id_source_modified", "idx_note_customer_id_created",
 			"idx_contact_customer_id_engagement_id_namespace", "uq_source_object_municipality_id_object_type_object_id_source");
@@ -159,9 +163,9 @@ class ProtectionRefreshQueryPlanTest {
 
 	@Test
 	void theCompaniesAreReadInPrimaryKeyOrderWithARangeOnThePrimaryKey() {
-		read(() -> customerRepository.findStatesByPartyTypeAndIdGreaterThanOrderByIdAsc(PartyType.ENTERPRISE, customerIds.get(CUSTOMERS / 2), Limit.of(100)));
+		readOnly(transactionManager, () -> customerRepository.findStatesByPartyTypeAndIdGreaterThanOrderByIdAsc(PartyType.ENTERPRISE, customerIds.get(CUSTOMERS / 2), Limit.of(100)));
 
-		final var plan = explain(single(RecordingStatementInspector.selectsFrom("customer")), "ENTERPRISE", customerIds.get(CUSTOMERS / 2), 100);
+		final var plan = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("customer")), "ENTERPRISE", customerIds.get(CUSTOMERS / 2), 100);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row)
@@ -174,9 +178,9 @@ class ProtectionRefreshQueryPlanTest {
 	@Test
 	void theTombstonesAreReadThroughTheIndexOnObjectTypeAndDeleted() {
 		final var before = timestamp(LIMIT);
-		read(() -> sourceObjectRepository.findTombstoneIdsAfter(ObjectType.CUSTOMER, LIMIT, "", Limit.of(100)));
+		readOnly(transactionManager, () -> sourceObjectRepository.findTombstoneIdsAfter(ObjectType.CUSTOMER, LIMIT, "", Limit.of(100)));
 
-		final var plan = explain(single(RecordingStatementInspector.selectsFrom("source_object")), "CUSTOMER", "", before, before, 100);
+		final var plan = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("source_object")), "CUSTOMER", "", before, before, 100);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "idx_source_object_object_type_deleted");
@@ -190,20 +194,20 @@ class ProtectionRefreshQueryPlanTest {
 	 */
 	@Test
 	void theChecksOfThePersonsRowsUseTheIndexesOnRegistryPartyId() {
-		read(() -> registryPersonRepository.findUnreferencedAfter("", Limit.of(100)));
-		final var unreferenced = explain(single(RecordingStatementInspector.selectsFrom("registry_person")), "", 100);
+		readOnly(transactionManager, () -> registryPersonRepository.findUnreferencedAfter("", Limit.of(100)));
+		final var unreferenced = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("registry_person")), "", 100);
 		assertThat(unreferenced).extracting(row -> row.get("key")).containsExactly("PRIMARY", "idx_customer_registry_party_id", "idx_contact_registry_party_id");
 		assertAntiJoins(unreferenced);
 
 		RecordingStatementInspector.clear();
-		read(() -> customerRepository.findMissingPersonsAfter("", Limit.of(100)));
-		final var missingForCustomers = explain(single(RecordingStatementInspector.selectsFrom("customer")), "", 100);
+		readOnly(transactionManager, () -> customerRepository.findMissingPersonsAfter("", Limit.of(100)));
+		final var missingForCustomers = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("customer")), "", 100);
 		assertThat(missingForCustomers).extracting(row -> row.get("key")).containsExactly("idx_customer_registry_party_id", "uq_registry_person_party_id");
 		assertAntiJoins(missingForCustomers);
 
 		RecordingStatementInspector.clear();
-		read(() -> contactRepository.findMissingPersonsAfter("", Limit.of(100)));
-		final var missingForContacts = explain(single(RecordingStatementInspector.selectsFrom("contact")), "", 100);
+		readOnly(transactionManager, () -> contactRepository.findMissingPersonsAfter("", Limit.of(100)));
+		final var missingForContacts = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("contact")), "", 100);
 		assertThat(missingForContacts).extracting(row -> row.get("key")).containsExactly("idx_contact_registry_party_id", "uq_registry_person_party_id", "PRIMARY");
 		assertThat(missingForContacts.getFirst().get("Extra")).asString().doesNotContain("filesort");
 		assertThat(missingForContacts.get(1).get("Extra")).asString().contains("Not exists");
@@ -220,7 +224,7 @@ class ProtectionRefreshQueryPlanTest {
 
 		RecordingStatementInspector.clear();
 		write(() -> registryPersonRepository.deleteUnreferencedByIdIn(List.of("no-such-row")));
-		final var delete = explain(single(RecordingStatementInspector.deletesFrom("registry_person")), "no-such-row");
+		final var delete = explain(jdbcTemplate, single(RecordingStatementInspector.deletesFrom("registry_person")), "no-such-row");
 		assertThat(delete).extracting(row -> row.get("key")).containsExactlyInAnyOrder("PRIMARY", "idx_customer_registry_party_id", "idx_contact_registry_party_id");
 		assertThat(delete).extracting(row -> row.get("select_type")).containsExactly("PRIMARY", "DEPENDENT SUBQUERY", "DEPENDENT SUBQUERY");
 	}
@@ -228,9 +232,9 @@ class ProtectionRefreshQueryPlanTest {
 	@Test
 	void thePersonsToCheckAreReadInPrimaryKeyOrder() {
 		final var started = NOW.atOffset(ZoneOffset.UTC);
-		read(() -> registryPersonRepository.findByIdGreaterThanAndCheckedIsNullOrIdGreaterThanAndCheckedLessThanOrderByIdAsc("", "", started, Limit.of(100)));
+		readOnly(transactionManager, () -> registryPersonRepository.findByIdGreaterThanAndCheckedIsNullOrIdGreaterThanAndCheckedLessThanOrderByIdAsc("", "", started, Limit.of(100)));
 
-		final var plan = explain(single(RecordingStatementInspector.selectsFrom("registry_person")), "", "", timestamp(started), 100);
+		final var plan = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("registry_person")), "", "", timestamp(started), 100);
 
 		assertThat(plan).singleElement().satisfies(row -> {
 			assertThat(row).containsEntry("key", "PRIMARY");
@@ -241,19 +245,13 @@ class ProtectionRefreshQueryPlanTest {
 	@Test
 	void theIndicatorsCountIsARangeOnTheIndexOnCheckedAndCreated() {
 		final var limit = timestamp(LIMIT);
-		read(() -> registryPersonRepository.countByCheckedBeforeOrCheckedIsNullAndCreatedBefore(LIMIT, LIMIT));
+		readOnly(transactionManager, () -> registryPersonRepository.countByCheckedBeforeOrCheckedIsNullAndCreatedBefore(LIMIT, LIMIT));
 
-		final var plan = explain(single(RecordingStatementInspector.selectsFrom("registry_person")), limit, limit);
+		final var plan = explain(jdbcTemplate, single(RecordingStatementInspector.selectsFrom("registry_person")), limit, limit);
 
 		assertThat(plan).singleElement().satisfies(row -> assertThat(row)
 			.containsEntry("key", "idx_registry_person_checked_created")
 			.containsEntry("type", "range"));
-	}
-
-	private void read(final Runnable read) {
-		final var template = new TransactionTemplate(transactionManager);
-		template.setReadOnly(true);
-		template.executeWithoutResult(_ -> read.run());
 	}
 
 	private void write(final Runnable write) {
@@ -273,29 +271,12 @@ class ProtectionRefreshQueryPlanTest {
 		});
 	}
 
-	private static String single(final List<String> statements) {
-		assertThat(statements).hasSize(1);
-		return statements.getFirst();
-	}
-
 	/**
 	 * Explains a statement that locks the rows it reads, as the same statement without the lock.
 	 */
 	private List<Map<String, Object>> explainLock(final String sql, final Object... arguments) {
 		final var lock = sql.toLowerCase(Locale.ROOT).lastIndexOf(" for update");
 		assertThat(lock).as("the lock in %s", sql).isPositive();
-		return explain(sql.substring(0, lock), arguments);
-	}
-
-	private List<Map<String, Object>> explain(final String sql, final Object... arguments) {
-		assertThat(sql.chars().filter(c -> c == '?').count()).as("parameters of %s", sql).isEqualTo(arguments.length);
-		return jdbcTemplate.queryForList("explain " + sql, arguments);
-	}
-
-	/**
-	 * @return the point in time as the UTC timestamp that the column stores
-	 */
-	private static Timestamp timestamp(final OffsetDateTime dateTime) {
-		return Timestamp.valueOf(dateTime.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+		return explain(jdbcTemplate, sql.substring(0, lock), arguments);
 	}
 }

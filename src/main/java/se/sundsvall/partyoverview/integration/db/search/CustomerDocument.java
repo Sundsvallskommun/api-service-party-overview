@@ -26,6 +26,7 @@ import static java.util.Comparator.reverseOrder;
 import static java.util.Locale.ROOT;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static se.sundsvall.partyoverview.integration.db.model.ChannelType.PHONE;
+import static se.sundsvall.partyoverview.service.util.EmployeeSizeUtil.sizeOf;
 
 /**
  * The values of a customer's search document that the entity's own columns do not give (§6.2), worked out from the
@@ -64,7 +65,6 @@ record CustomerDocument(List<String> careOf, List<String> street, List<String> p
 
 	/** The namespaces that {@code @ValidNamespace} and the message contract allow, which are safe in a field name. */
 	private static final Pattern VALID_NAMESPACE = Pattern.compile("[\\w-]{2,32}");
-	private static final int UNKNOWN_SIZE = Integer.MIN_VALUE;
 
 	private static final Comparator<Contact> CONTACT_ORDER = comparing(Contact::group)
 		.thenComparing(Contact::changed, nullsLast(reverseOrder()))
@@ -76,7 +76,7 @@ record CustomerDocument(List<String> careOf, List<String> street, List<String> p
 	private static final Comparator<Note> NOTE_ORDER = comparing(Note::created, nullsLast(reverseOrder()))
 		.thenComparing(Note::id, nullsLast(naturalOrder()));
 	private static final Comparator<Workplace> WORKPLACE_ORDER = comparing(Workplace::main, reverseOrder())
-		.thenComparing(CustomerDocument::sizeOf, reverseOrder())
+		.thenComparing((final Workplace workplace) -> sizeOf(workplace.employeeSizeCode()), reverseOrder())
 		.thenComparingInt(Workplace::ordinal);
 	private static final Comparator<AddressEmbeddable> ADDRESS_ORDER = comparing(AddressEmbeddable::getAddressType, nullsLast(naturalOrder()));
 
@@ -189,18 +189,6 @@ record CustomerDocument(List<String> careOf, List<String> street, List<String> p
 	private static void add(final SequencedSet<String> values, final int max, final String value) {
 		if (!isBlank(value) && values.size() < max) {
 			values.add(value.strip());
-		}
-	}
-
-	private static int sizeOf(final Workplace workplace) {
-		final var code = workplace.employeeSizeCode();
-		if (isBlank(code)) {
-			return UNKNOWN_SIZE;
-		}
-		try {
-			return Integer.parseInt(code.strip());
-		} catch (final NumberFormatException _) {
-			return UNKNOWN_SIZE;
 		}
 	}
 

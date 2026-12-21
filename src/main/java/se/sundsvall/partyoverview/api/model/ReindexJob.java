@@ -123,7 +123,7 @@ public class ReindexJob {
 		return Objects.hash(id, status, created, createdBy, finished);
 	}
 
-	// The caller is left out, since it is never logged
+	// Leaves out the caller, so that it is never logged
 	@Override
 	public String toString() {
 		return "ReindexJob{"

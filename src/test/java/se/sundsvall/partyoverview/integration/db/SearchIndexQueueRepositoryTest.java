@@ -228,6 +228,7 @@ class SearchIndexQueueRepositoryTest {
 
 		assertThat(searchIndexQueueRepository.deleteSome(2)).isEqualTo(2);
 		assertThat(searchIndexQueueRepository.deleteSome(2)).isOne();
+		assertThat(searchIndexQueueRepository.deleteSome(2)).isZero();
 		assertThat(searchIndexQueueRepository.count()).isZero();
 	}
 

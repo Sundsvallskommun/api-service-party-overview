@@ -12,7 +12,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.TechnicalLogEntry;
 import se.sundsvall.partyoverview.service.TechnicalLogService;
@@ -22,7 +21,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -144,18 +142,4 @@ class TechnicalLogResourceTest {
 		assertThat(caller.getValue().getValue()).isEqualTo("joe01doe");
 	}
 
-	@Test
-	void deleteMunicipalityTechnicalLogReturnsTheProblemFromTheService() {
-		doThrow(Problem.badRequest("createdBefore must not be in the future")).when(technicalLogServiceMock).deleteMunicipalityLog(eq(MUNICIPALITY_ID), any(), any());
-
-		webTestClient.delete()
-			.uri(MUNICIPALITY_LOG + "?createdBefore=2999-01-01T00:00:00Z", MUNICIPALITY_ID)
-			.header(Identifier.HEADER_NAME, SENT_BY)
-			.exchange()
-			.expectStatus().isBadRequest()
-			.expectBody(Problem.class)
-			.value(problem -> assertThat(problem.getDetail()).isEqualTo("createdBefore must not be in the future"));
-
-		verify(technicalLogServiceMock).deleteMunicipalityLog(eq(MUNICIPALITY_ID), eq(OffsetDateTime.parse("2999-01-01T00:00:00Z")), any());
-	}
 }

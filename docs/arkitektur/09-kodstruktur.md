@@ -49,7 +49,8 @@ se.sundsvall.partyoverview
 │  │                            LockKey (en kund att låsa, i den ordning som alla skrivningar låser kunder)
 │  └─ util/                     ColumnValueUtil (anpassar värden från Citizen och LegalEntity till kolumnerna, §5.5),
 │                               PhoneNumberUtil (normaliserar telefonnummer som i §6.2), MergePatchUtil
-│                               (JSON Merge Patch enligt RFC 7396, beslut 100)
+│                               (JSON Merge Patch enligt RFC 7396, beslut 100), EmployeeSizeUtil (storleksklassen
+│                               för ett arbetsställes anställda som tal, §5.5)
 ├─ integration/                 IntegrationOutageException (avbrott utan URL, §7.1)
 │  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), IntegrationFailureUtil (Citizens och
 │  │                            LegalEntitys fel utan svarets detail), IntegrationUrlUtil (URL:er som Logbook skriver

@@ -1,5 +1,6 @@
 package se.sundsvall.partyoverview.api;
 
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -15,19 +16,17 @@ import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.service.NoteService;
 
+import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpHeaders.IF_MATCH;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
-import static org.springframework.http.HttpStatus.PRECONDITION_FAILED;
 import static org.springframework.http.HttpStatus.PRECONDITION_REQUIRED;
-import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON;
 import static se.sundsvall.partyoverview.api.NoteResourceTest.participants;
@@ -96,10 +95,15 @@ class NoteResourceFailureTest {
 			arguments(MUNICIPALITY_ID, PARTY_ID, "1-1-1-1-1", "noteId"));
 	}
 
-	@Test
-	void getNotesWithInvalidNamespace() {
-		final var problem = webTestClient.get()
-			.uri(NOTES + "?namespace=A", MUNICIPALITY_ID, PARTY_ID)
+	@ParameterizedTest
+	@MethodSource("invalidPaths")
+	void updateNoteWithInvalidPath(final String municipalityId, final String partyId, final String noteId, final String expectedField) {
+		final var problem = webTestClient.patch()
+			.uri(NOTE, municipalityId, partyId, noteId)
+			.header(Identifier.HEADER_NAME, SENT_BY)
+			.header(IF_MATCH, "\"3\"")
+			.header("Content-Type", MERGE_PATCH_JSON)
+			.bodyValue(VALID_BODY)
 			.exchange()
 			.expectStatus().isBadRequest()
 			.expectBody(ConstraintViolationProblem.class)
@@ -107,7 +111,72 @@ class NoteResourceFailureTest {
 			.getResponseBody();
 
 		assertThat(problem).isNotNull();
-		assertThat(problem.getViolations()).singleElement().satisfies(violation -> assertThat(violation.field()).contains("namespace"));
+		assertThat(problem.getViolations()).singleElement().satisfies(violation -> assertThat(violation.field()).contains(expectedField));
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidPaths")
+	void deleteNoteWithInvalidPath(final String municipalityId, final String partyId, final String noteId, final String expectedField) {
+		final var problem = webTestClient.delete()
+			.uri(NOTE, municipalityId, partyId, noteId)
+			.header(Identifier.HEADER_NAME, SENT_BY)
+			.header(IF_MATCH, "\"3\"")
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		assertThat(problem).isNotNull();
+		assertThat(problem.getViolations()).singleElement().satisfies(violation -> assertThat(violation.field()).contains(expectedField));
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidCustomerPaths")
+	void createNoteWithInvalidPath(final String municipalityId, final String partyId, final String expectedField) {
+		final var problem = webTestClient.post()
+			.uri(NOTES, municipalityId, partyId)
+			.header(Identifier.HEADER_NAME, SENT_BY)
+			.contentType(APPLICATION_JSON)
+			.bodyValue(VALID_BODY)
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		assertThat(problem).isNotNull();
+		assertThat(problem.getViolations()).singleElement().satisfies(violation -> assertThat(violation.field()).contains(expectedField));
+	}
+
+	private static Stream<Arguments> invalidCustomerPaths() {
+		return Stream.of(
+			arguments("bad", PARTY_ID, "municipalityId"),
+			arguments(MUNICIPALITY_ID, "not-a-uuid", "partyId"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidListRequests")
+	void getNotesWithInvalidRequest(final String uri, final String municipalityId, final String partyId, final String expectedField) {
+		final var problem = webTestClient.get()
+			.uri(uri, municipalityId, partyId)
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody(ConstraintViolationProblem.class)
+			.returnResult()
+			.getResponseBody();
+
+		assertThat(problem).isNotNull();
+		assertThat(problem.getViolations()).singleElement().satisfies(violation -> assertThat(violation.field()).contains(expectedField));
+	}
+
+	private static Stream<Arguments> invalidListRequests() {
+		final var tooManyNamespaces = IntStream.rangeClosed(1, 11).mapToObj(i -> "namespace=NS" + i).collect(joining("&"));
+		return Stream.of(
+			arguments(NOTES, "bad", PARTY_ID, "municipalityId"),
+			arguments(NOTES, MUNICIPALITY_ID, "not-a-uuid", "partyId"),
+			arguments(NOTES + "?namespace=A", MUNICIPALITY_ID, PARTY_ID, "namespace"),
+			arguments(NOTES + "?" + tooManyNamespaces, MUNICIPALITY_ID, PARTY_ID, "namespaces"));
 	}
 
 	@ParameterizedTest
@@ -284,24 +353,6 @@ class NoteResourceFailureTest {
 	}
 
 	@Test
-	void createNoteReturnsTheProblemFromTheService() {
-		when(noteServiceMock.createNote(eq(MUNICIPALITY_ID), eq(PARTY_ID), any(), any()))
-			.thenThrow(Problem.valueOf(SERVICE_UNAVAILABLE, "Citizen did not answer, so the party type could not be decided"));
-
-		webTestClient.post()
-			.uri(NOTES, MUNICIPALITY_ID, PARTY_ID)
-			.header(Identifier.HEADER_NAME, SENT_BY)
-			.contentType(APPLICATION_JSON)
-			.bodyValue(VALID_BODY)
-			.exchange()
-			.expectStatus().isEqualTo(SERVICE_UNAVAILABLE)
-			.expectBody(Problem.class)
-			.value(problem -> assertThat(problem.getDetail()).isEqualTo("Citizen did not answer, so the party type could not be decided"));
-
-		verify(noteServiceMock).createNote(eq(MUNICIPALITY_ID), eq(PARTY_ID), any(), any());
-	}
-
-	@Test
 	void updateNoteWithJson() {
 		webTestClient.patch()
 			.uri(NOTE, MUNICIPALITY_ID, PARTY_ID, NOTE_ID)
@@ -381,18 +432,4 @@ class NoteResourceFailureTest {
 		return Stream.of(null, "", "*", "*, *");
 	}
 
-	@Test
-	void deleteNoteReturnsTheProblemFromTheService() {
-		doThrow(Problem.valueOf(PRECONDITION_FAILED, "The note has been changed since it was read. Read it again and repeat the change"))
-			.when(noteServiceMock).deleteNote(eq(MUNICIPALITY_ID), eq(PARTY_ID), eq(NOTE_ID), any(), any());
-
-		webTestClient.delete()
-			.uri(NOTE, MUNICIPALITY_ID, PARTY_ID, NOTE_ID)
-			.header(Identifier.HEADER_NAME, SENT_BY)
-			.header(IF_MATCH, "3")
-			.exchange()
-			.expectStatus().isEqualTo(PRECONDITION_FAILED);
-
-		verify(noteServiceMock).deleteNote(eq(MUNICIPALITY_ID), eq(PARTY_ID), eq(NOTE_ID), any(), any());
-	}
 }

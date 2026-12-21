@@ -181,34 +181,34 @@ class LegalEntityMapperTest {
 		final var engagements = new ArrayList<OrganizationEngagement>();
 		engagements.add(new OrganizationEngagement()
 			.name(" Tolvansson, Tolvan ")
-			.identity(new OrganizationIdentity().code(" 191212121212 ").type("PERSONAL_IDENTITY_NUMBER"))
+			.identity(new OrganizationIdentity().code(" 191212121212 ").type("PERSONNUMMER"))
 			.relations(List.of(
 				new OrganizationEngagementRelation().description("Styrelseledamot").code("LE"),
 				new OrganizationEngagementRelation().description(" "),
 				new OrganizationEngagementRelation().description("Verkställande direktör").code("VD"))));
 		engagements.add(new OrganizationEngagement()
 			.name("Revisionsbyrån Exempel Aktiebolag")
-			.identity(new OrganizationIdentity().code("5563793586").type("ORGANIZATION_NUMBER"))
+			.identity(new OrganizationIdentity().code("5563793586").type("ORGANISATIONSNUMMER"))
 			.relations(List.of(new OrganizationEngagementRelation().description("Revisor"))));
 		engagements.add(new OrganizationEngagement().name("Without number or relations"));
-		engagements.add(new OrganizationEngagement().name(" ").identity(new OrganizationIdentity().type("PERSONAL_IDENTITY_NUMBER")));
+		engagements.add(new OrganizationEngagement().name(" ").identity(new OrganizationIdentity().type("PERSONNUMMER")));
 		engagements.add(null);
 
 		final var result = LegalEntityMapper.toOfficers(new OrganizationEngagements().engagements(engagements));
 
 		assertThat(result).containsExactly(
-			new Officer("Tolvansson, Tolvan", "Styrelseledamot, Verkställande direktör", "191212121212", "PERSONAL_IDENTITY_NUMBER"),
-			new Officer("Revisionsbyrån Exempel Aktiebolag", "Revisor", "5563793586", "ORGANIZATION_NUMBER"),
+			new Officer("Tolvansson, Tolvan", "Styrelseledamot, Verkställande direktör", "191212121212", "PERSONNUMMER"),
+			new Officer("Revisionsbyrån Exempel Aktiebolag", "Revisor", "5563793586", "ORGANISATIONSNUMMER"),
 			new Officer("Without number or relations", null, null, null));
 		assertThat(LegalEntityMapper.toOfficers(new OrganizationEngagements())).isEmpty();
 	}
 
 	@Test
 	void doesNotWriteTheNumbersInToString() {
-		final var officer = new Officer("Tolvansson, Tolvan", "Styrelseledamot", "191212121212", "PERSONAL_IDENTITY_NUMBER");
+		final var officer = new Officer("Tolvansson, Tolvan", "Styrelseledamot", "191212121212", "PERSONNUMMER");
 		final var soleTrader = map(new LegalEntity2().organizationNumber("191212121212").name("Tolvans firma"));
 
-		assertThat(officer.toString()).doesNotContain("191212121212").contains("Tolvansson, Tolvan", "Styrelseledamot", "PERSONAL_IDENTITY_NUMBER");
+		assertThat(officer.toString()).doesNotContain("191212121212").contains("Tolvansson, Tolvan", "Styrelseledamot", "PERSONNUMMER");
 		assertThat(soleTrader.toString()).doesNotContain("191212121212").contains(SCA_PARTY_ID, "Tolvans firma");
 	}
 

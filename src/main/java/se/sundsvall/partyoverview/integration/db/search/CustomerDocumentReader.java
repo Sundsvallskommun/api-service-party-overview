@@ -61,7 +61,7 @@ final class CustomerDocumentReader {
 			.getResultList()
 			.stream()
 			.map(row -> new Contact((String) row[0], (String) row[1], (String) row[2], (ContactType) row[3], (String) row[4], (AddressEmbeddable) row[5],
-				channels.getOrDefault((String) row[0], List.of()), (OffsetDateTime) row[6]))
+				channels.getOrDefault(row[0], List.of()), (OffsetDateTime) row[6]))
 			.toList();
 	}
 
@@ -124,7 +124,7 @@ final class CustomerDocumentReader {
 			.setParameter(CUSTOMER_ID, customerId)
 			.getResultList()
 			.stream()
-			.map(row -> EnterpriseWorkplaceSniCodeEntity.create().withWorkplace(workplaces.get((String) row[0])).withOrdinal((int) row[1]).withSniCode((String) row[2])
+			.map(row -> EnterpriseWorkplaceSniCodeEntity.create().withWorkplace(workplaces.get(row[0])).withOrdinal((int) row[1]).withSniCode((String) row[2])
 				.withName((String) row[3]))
 			.toList();
 

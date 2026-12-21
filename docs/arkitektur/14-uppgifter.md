@@ -840,7 +840,7 @@ att ta reda på står i [§13.1].
 - `SearchSchemaInitializer`, `SearchAvailability` och `OpenSearchHealthIndicator`.
 - `SearchIndexRelay` med schemaläggning.
 - `SearchIndexResource` med `POST` och `GET` på `/search/reindex-jobs` och `GET` på ett jobb, en egen
-  `MassIndexingFailureHandler`, och tabellen `search_reindex_job` i en ny Flyway-migrering ([§4.3], [§4.4]).
+  `MassIndexingFailureHandler`, och tabellen `search_reindex_job` i `V1_0__create_tables.sql` ([§4.3], [§4.4]).
 - Testcontainern för OpenSearch, med `indices.query.bool.max_clause_count: 4096` som i T2.
 
 **Acceptans:**
@@ -877,7 +877,8 @@ att ta reda på står i [§13.1].
 - `OpenSearchHealthIndicator` blir `DOWN` när någon rad har `attempts ≥ 5` och ingår inte i `readiness`.
 - En markering från `CONTACT_REMOVED` eller `CUSTOMER_DELETED` sätter `prioritized`, och relayn tar de prioriterade
   raderna före äldre rader utan prioritet ([§6.2]). En senare markering utan prioritet tar inte bort den. `EXPLAIN` i
-  ett repository-test visar att relayns två frågor läser `idx_search_index_queue_prioritized_created` utan filesort.
+  ett repository-test visar att relayns två frågor läser `idx_search_index_queue_prioritized_created_attempts` utan
+  filesort och prövar `attempts` i indexet.
 - En ny markering av en kund som redan står i kön lämnar `created` orörd, så att kunden behåller sin plats i kön
   ([§6.2]).
 - `POST /search/reindex-jobs` utan `X-Sent-By` ger 400.

@@ -41,6 +41,8 @@ class SearchIndexWriterTest {
 		HSEARCH400008: Elasticsearch bulked request failed
 		Request metadata: {}Response: {"index":{"status":400,"error":{"type":"document_parsing_exception","reason":"Preview of field's value: 'Anna'"}}}""";
 
+	private static final List<String> ONE_CUSTOMER = List.of("a");
+
 	@Mock
 	private EntityManager entityManager;
 
@@ -101,7 +103,7 @@ class SearchIndexWriterTest {
 		when(query.getResultList()).thenReturn(List.of());
 		doThrow(new SearchException(REJECTED)).when(plan).execute();
 
-		assertThatExceptionOfType(SearchIndexRejectedException.class).isThrownBy(() -> writer.write(List.of("a")))
+		assertThatExceptionOfType(SearchIndexRejectedException.class).isThrownBy(() -> writer.write(ONE_CUSTOMER))
 			.withMessage("A document could not be written to the search index: SearchException, HSEARCH400008, status 400, document_parsing_exception")
 			.withNoCause();
 		verify(transactionManager).rollback(any());
@@ -112,7 +114,7 @@ class SearchIndexWriterTest {
 		when(query.getResultList()).thenReturn(List.of());
 		doThrow(new SearchException("HSEARCH400588: Call to the bulk REST API failed", new ConnectException("refused"))).when(plan).execute();
 
-		assertThatExceptionOfType(SearchIndexOutageException.class).isThrownBy(() -> writer.write(List.of("a")))
+		assertThatExceptionOfType(SearchIndexOutageException.class).isThrownBy(() -> writer.write(ONE_CUSTOMER))
 			.withMessage("The search index could not be written to: SearchException, HSEARCH400588, ConnectException")
 			.withNoCause();
 	}
@@ -121,7 +123,7 @@ class SearchIndexWriterTest {
 	void nothingIsWrittenWhileTheIndexIsMissing() throws IOException {
 		when(openSearchClient.indexExists()).thenReturn(false);
 
-		assertThatExceptionOfType(SearchIndexOutageException.class).isThrownBy(() -> writer.write(List.of("a")))
+		assertThatExceptionOfType(SearchIndexOutageException.class).isThrownBy(() -> writer.write(ONE_CUSTOMER))
 			.withMessageEndingWith(SearchIndexWriter.INDEX_MISSING);
 		verifyNoInteractions(transactionManager, session);
 	}
@@ -130,7 +132,7 @@ class SearchIndexWriterTest {
 	void anIndexThatCannotBeCheckedIsAnOutage() throws IOException {
 		when(openSearchClient.indexExists()).thenThrow(new ConnectException("refused"));
 
-		assertThatExceptionOfType(SearchIndexOutageException.class).isThrownBy(() -> writer.write(List.of("a")))
+		assertThatExceptionOfType(SearchIndexOutageException.class).isThrownBy(() -> writer.write(ONE_CUSTOMER))
 			.withMessageEndingWith("ConnectException");
 		verifyNoInteractions(transactionManager, session);
 	}

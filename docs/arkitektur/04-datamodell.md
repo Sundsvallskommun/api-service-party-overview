@@ -607,8 +607,10 @@ att en raderad kund finns kvar i kön tills den har tagits bort ur indexet.
 | `prioritized` | bit         | nej  | Satt när markeringen gäller en radering ([§6.2]). Sänks aldrig av en senare markering. |
 | `created`     | datetime(6) | nej  | Den första markeringen. Relayn tar de äldsta raderna först.                            |
 
-Index: `idx_search_index_queue_prioritized_created (prioritized, created)`. Relayn läser de prioriterade raderna och
-övriga rader med var sin fråga, med likhet på `prioritized`, så att indexet ger `created`-ordningen ([§6.2]).
+Index: `idx_search_index_queue_prioritized_created_attempts (prioritized, created, attempts)`. Relayn läser de
+prioriterade raderna och övriga rader med var sin fråga, med likhet på `prioritized`, så att indexet ger
+`created`-ordningen ([§6.2]). `attempts < 5` prövas i indexet, så att de misslyckade raderna, som ligger kvar och har
+de äldsta `created`, aldrig läses från tabellen.
 
 **`search_reindex_job`**: reindexeringsjobben ([§6.2]).
 
@@ -628,8 +630,7 @@ jobb.
 
 ## 4.4 Flyway
 
-- Grundschemat står i `V1_0__create_tables.sql`, också alla dess index. Därefter kommer ändringarna som
-  `V1_<n>__<beskrivning>.sql`: `V1_1__create_search_reindex_job.sql` skapar `search_reindex_job` ([§6.2]).
+- Allt står i `V1_0__create_tables.sql`, också alla index. Kommande ändringar blir `V1_<n>__<beskrivning>.sql`.
 - Skripten går att köra flera gånger. Tabeller skapas med `create table if not exists`, med index, unika nycklar och FK
   i tabellens `create table`. Senare skript använder `if not exists` och `if exists` på varje sats, till exempel
   `alter table … add column if not exists` och `create index if not exists`.

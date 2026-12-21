@@ -1,12 +1,12 @@
 package se.sundsvall.partyoverview.integration.db;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 import se.sundsvall.partyoverview.integration.db.model.SearchIndexQueueEntity;
@@ -24,7 +24,8 @@ public interface SearchIndexQueueRepository extends JpaRepository<SearchIndexQue
 	/**
 	 * Reads the oldest rows that the relay is to try, with {@code prioritized} as given and fewer than
 	 * {@link #MAX_ATTEMPTS} attempts, the oldest first. The equality on {@code prioritized} lets the query read
-	 * {@code idx_search_index_queue_prioritized_created} in order, without sorting.
+	 * {@code idx_search_index_queue_prioritized_created_attempts} in order, without sorting, and the attempts are checked
+	 * in the index, so that the failed rows are never read from the table.
 	 *
 	 * @param  prioritized whether to read the prioritized rows or the others
 	 * @param  attempts    the number of attempts that the rows have fewer than
@@ -64,15 +65,33 @@ public interface SearchIndexQueueRepository extends JpaRepository<SearchIndexQue
 	boolean existsByAttemptsGreaterThanEqual(int attempts);
 
 	/**
+	 * @param  limit the most rows to read
+	 * @return       some of the rows, in no particular order, without locking them
+	 */
+	List<QueuedCustomer> findBy(Limit limit);
+
+	/**
+	 * Deletes the customers' rows, whatever their version. Must be called in a transaction.
+	 *
+	 * @param  customerIds the customers' ids
+	 * @return             the number of rows deleted
+	 */
+	@Modifying
+	@Query("delete from SearchIndexQueueEntity q where q.customerId in :customerIds")
+	int deleteByCustomerIdIn(Collection<String> customerIds);
+
+	/**
 	 * Deletes some of the rows, so that the whole queue can be deleted in batches whose locks are held for a short time.
-	 * Must be called in a transaction.
+	 * Joins the caller's transaction.
 	 *
 	 * @param  limit the most rows to delete
 	 * @return       the number of rows deleted
 	 */
-	@Modifying
-	@NativeQuery("delete from search_index_queue limit :limit")
-	int deleteSome(int limit);
+	@Transactional(propagation = MANDATORY)
+	default int deleteSome(final int limit) {
+		final var customerIds = findBy(Limit.of(limit)).stream().map(QueuedCustomer::getCustomerId).toList();
+		return customerIds.isEmpty() ? 0 : deleteByCustomerIdIn(customerIds);
+	}
 
 	/**
 	 * Puts a customer that the reindexing could not index in the queue with {@link #MAX_ATTEMPTS} attempts, so that the

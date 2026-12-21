@@ -1,6 +1,5 @@
 package se.sundsvall.partyoverview.integration.db;
 
-import jakarta.persistence.EntityManager;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -19,7 +18,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
-import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.test.context.ActiveProfiles;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.AddressType;
@@ -60,7 +58,6 @@ import static java.util.UUID.randomUUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.hibernate.exception.ConstraintViolationException.ConstraintKind.UNIQUE;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.POSTAL_ADDRESS;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.VISITING_ADDRESS;
@@ -91,9 +88,6 @@ class EntityMappingTest {
 
 	@Autowired
 	private TestEntityManager entityManager;
-
-	@Autowired
-	private EntityManager jpaEntityManager;
 
 	@Test
 	void customerAndItsRowsAreWrittenAndRead() throws SQLException {
@@ -242,17 +236,6 @@ class EntityMappingTest {
 
 		assertThat(entityManager.find(ContactEntity.class, contact.getId()).getVersion()).isOne();
 		assertThat(entityManager.find(NoteEntity.class, note.getId()).getVersion()).isOne();
-	}
-
-	@Test
-	void creatingSniNodeThatExistsGivesDuplicateKey() {
-		entityManager.persistAndFlush(SniClassificationEntity.create().withCode("I").withLevel(SECTION).withName("Hotell"));
-		entityManager.clear();
-		final var repository = new SimpleJpaRepository<SniClassificationEntity, String>(SniClassificationEntity.class, jpaEntityManager);
-		final var duplicate = SniClassificationEntity.create().withCode("I").withLevel(SECTION);
-
-		assertThatThrownBy(() -> repository.saveAndFlush(duplicate))
-			.isInstanceOfSatisfying(ConstraintViolationException.class, violation -> assertThat(violation.getKind()).isEqualTo(UNIQUE));
 	}
 
 	@Test

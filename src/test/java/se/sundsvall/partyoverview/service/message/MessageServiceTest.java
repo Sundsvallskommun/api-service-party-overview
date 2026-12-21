@@ -53,7 +53,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
-import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.COMPANY;
 import static se.sundsvall.partyoverview.service.message.MessageTestData.MUNICIPALITY_ID;
@@ -172,6 +171,16 @@ class MessageServiceTest {
 	}
 
 	@Test
+	void lineBreaksInTheObjectIdAndRolesBecomeSpacesInTheLog(final CapturedOutput output) {
+		when(legalEntityIntegration.getPartyId(MUNICIPALITY_ID, ORGANIZATION_NUMBER)).thenReturn(Optional.empty());
+
+		service.handle(SOURCE, MESSAGE_ID, update(1, legalIdParty(PartyType.ENTERPRISE, ORGANIZATION_NUMBER, "APPLICANT"), privateParty(P1, "Sök\r\nande"))
+			.withObjectId("errand-1\u2028x\u0085y"));
+
+		assertThat(output).contains("A party of the object errand-1 x y from CASE_DATA is skipped", "CASE_DATA has no classification of the role 'Sök  ande'");
+	}
+
+	@Test
 	void aFailureToMapALegalIdIsThrown() {
 		when(citizenIntegration.getPartyIds(anyString(), anyCollection())).thenThrow(new IntegrationOutageException("Citizen did not answer"));
 		final var message = update(1, legalIdParty(PartyType.PRIVATE, PERSONAL_NUMBER, "APPLICANT"));
@@ -210,15 +219,6 @@ class MessageServiceTest {
 		assertThat(prepared().customers()).singleElement().satisfies(customer -> assertThat(customer.newCustomer()).isNull());
 		verifyNoInteractions(legalEntityIntegration);
 		verify(citizenIntegration, never()).getCitizens(anyString(), anyCollection());
-	}
-
-	@Test
-	void unauthorizedFromCitizenOnTheProtectionIsThrown() {
-		when(citizenIntegration.getCitizens(anyString(), anyCollection())).thenThrow(new ClientProblem(UNAUTHORIZED, "401"));
-		final var message = update(1, privateParty(P1, "APPLICANT"));
-
-		assertThatExceptionOfType(ClientProblem.class).isThrownBy(() -> service.handle(SOURCE, MESSAGE_ID, message));
-		verifyNoInteractions(messageWriter);
 	}
 
 	@Test

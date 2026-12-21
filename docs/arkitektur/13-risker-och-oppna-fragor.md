@@ -252,10 +252,11 @@ Del av [arkitekturen för party-overview](README.md).
   **Hantering:** `search.relay.batch-size` är konfigurerbar. Efter grundladdningen kan reindexering köras, och den
   tömmer kön på det som lades till före starten ([§6.2]).
 
-- Det är inte verifierat att Hibernate Search kastar ett fel när en explicit indexeringsplan misslyckas med `writeSync`.
-  Gör den inte det tas köraden bort trots att indexeringen misslyckades.
+- En senare version av Hibernate Search kan sluta kasta ett fel när en explicit indexeringsplan med `writeSync`
+  misslyckas. Då tas köraden bort trots att indexeringen misslyckades.
 
-  **Hantering:** En spike i C12 verifierar det innan relayn byggs vidare.
+  **Hantering:** Spiken i C12 visade att felet kastas. `SearchIndexIT` testar det, så bygget fallerar om det ändras
+  ([§10]).
 
 - Det tar lång tid att radera en stor företagskund, eftersom alla rader försvinner i en transaktion.
 
@@ -571,6 +572,7 @@ Del av [arkitekturen för party-overview](README.md).
 [§8.2]: 08-teknisk-logg.md#82-radering-av-den-tekniska-loggen
 [§11.1]: 11-publicerare.md#111-gemensamt-för-alla-publicerare
 [§11.5]: 11-publicerare.md#115-casedata-errand-källan-case_data
+[§10]: 10-teststrategi.md
 [§12]: 12-drift.md
 [§12.1]: 12-drift.md#121-larm-för-dead-letter-köer
 [beslut 15]: 00-beslutslogg.md#beslut-15-partsrollerna-avgör-vem-som-är-kund-och-kontaktperson

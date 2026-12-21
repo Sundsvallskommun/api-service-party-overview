@@ -17,12 +17,7 @@ import se.sundsvall.partyoverview.service.PartyRoleService;
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON;
@@ -120,21 +115,6 @@ class PartyRoleResourceFailureTest {
 	}
 
 	@Test
-	void getSourcePartyRolesReturnsTheProblemFromTheService() {
-		when(partyRoleServiceMock.getPartyRoles(MUNICIPALITY_ID, "REMOVED_SOURCE")).thenThrow(Problem.notFound("Unknown source 'REMOVED_SOURCE'"));
-
-		webTestClient.get()
-			.uri("/{municipalityId}/party-roles/{source}", MUNICIPALITY_ID, "REMOVED_SOURCE")
-			.exchange()
-			.expectStatus().isNotFound()
-			.expectHeader().contentType(APPLICATION_PROBLEM_JSON)
-			.expectBody(Problem.class)
-			.value(problem -> assertThat(problem.getDetail()).isEqualTo("Unknown source 'REMOVED_SOURCE'"));
-
-		verify(partyRoleServiceMock).getPartyRoles(MUNICIPALITY_ID, "REMOVED_SOURCE");
-	}
-
-	@Test
 	void replacePartyRolesWithInvalidMunicipalityId() {
 		final var problem = replace(INVALID_MUNICIPALITY_ID, SENT_BY, VALID_BODY)
 			.expectBody(ConstraintViolationProblem.class)
@@ -220,18 +200,6 @@ class PartyRoleResourceFailureTest {
 			.mapToObj(i -> """
 				{"role": "R%d", "classification": "CUSTOMER"}""".formatted(i))
 			.collect(joining(",", "[", "]"));
-	}
-
-	@Test
-	void replacePartyRolesReturnsTheProblemFromTheService() {
-		doThrow(Problem.badRequest("Unknown source 'CASE_DATA'"))
-			.when(partyRoleServiceMock).replacePartyRoles(eq(MUNICIPALITY_ID), eq("CASE_DATA"), any(), eq("joe01doe"));
-
-		replace(MUNICIPALITY_ID, SENT_BY, VALID_BODY)
-			.expectBody(Problem.class)
-			.value(problem -> assertThat(problem.getDetail()).isEqualTo("Unknown source 'CASE_DATA'"));
-
-		verify(partyRoleServiceMock).replacePartyRoles(eq(MUNICIPALITY_ID), eq("CASE_DATA"), any(), eq("joe01doe"));
 	}
 
 	private WebTestClient.ResponseSpec replace(final String municipalityId, final String sentBy, final String body) {

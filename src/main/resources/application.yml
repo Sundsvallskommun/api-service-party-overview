@@ -72,7 +72,7 @@ spring:
   datasource:
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
-      maximum-pool-size: 20 # Seven listeners, the scheduled jobs and REST at the same time
+      maximum-pool-size: 20 # Two listeners, the scheduled jobs and REST at the same time
       connection-init-sql: SET SESSION innodb_lock_wait_timeout = 10 # A lock wait fails after 10 s instead of 50, and DeadlockRetry tries again
   flyway:
     enabled: false

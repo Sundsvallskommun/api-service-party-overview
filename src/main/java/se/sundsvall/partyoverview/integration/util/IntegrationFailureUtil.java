@@ -8,17 +8,21 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.web.client.RestClientResponseException;
 import se.sundsvall.dept44.configuration.feign.decoder.ProblemErrorDecoder;
 import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.dept44.exception.ServerProblem;
+import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.partyoverview.integration.IntegrationOutageException;
 
 import static org.springframework.http.HttpStatus.BAD_GATEWAY;
 import static org.springframework.http.HttpStatus.REQUEST_TIMEOUT;
+import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 /**
@@ -27,6 +31,8 @@ import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
  * whose detail may hold a legalId.
  */
 public final class IntegrationFailureUtil {
+
+	private static final Logger LOG = LoggerFactory.getLogger(IntegrationFailureUtil.class);
 
 	/**
 	 * Every error status keeps its own code in the decoded problem, so that the integrations can tell them apart. A
@@ -66,6 +72,28 @@ public final class IntegrationFailureUtil {
 	 */
 	public static boolean isNoAnswer(final RuntimeException failure) {
 		return failure instanceof IntegrationOutageException || failure instanceof ServerProblem || failure instanceof CallNotPermittedException;
+	}
+
+	/**
+	 * Gives the problem for a failed call that a REST answer depends on: 503 when the integration did not answer, and 502
+	 * when it refused the call, such as for a missing permission. The integration's own detail of a refusal is meant for
+	 * the operators, so it is logged and the problem gets a detail of its own.
+	 *
+	 * @param  failure     the failure that a method of the integration threw
+	 * @param  integration the integration's name
+	 * @param  consequence what could not be done, which ends the problem's detail
+	 * @return             the problem, or the failure as it is when the integration neither failed to answer nor refused
+	 */
+	public static RuntimeException toCallerProblem(final RuntimeException failure, final String integration, final String consequence) {
+		if (isNoAnswer(failure)) {
+			return Problem.valueOf(SERVICE_UNAVAILABLE, "%s did not answer, so %s".formatted(integration, consequence));
+		}
+		if (failure instanceof final ClientProblem refusal) {
+			final var detail = "%s refused the call, so %s".formatted(integration, consequence);
+			LOG.error("{}: {}", detail, refusal.getDetail());
+			return Problem.valueOf(BAD_GATEWAY, detail);
+		}
+		return failure;
 	}
 
 	/**

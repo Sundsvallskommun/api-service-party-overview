@@ -140,7 +140,7 @@ class CustomerLookupServiceTest {
 				assertThat(problem.getStatus()).isEqualTo(BAD_GATEWAY);
 				assertThat(problem.getDetail()).isEqualTo("Citizen refused the call, so the customer could not be looked up");
 			});
-		assertThat(output.getAll()).contains("Citizen refused a customer lookup: Citizen answered 401 Unauthorized").doesNotContain(PERSONAL_IDENTITY_NUMBER);
+		assertThat(output.getAll()).contains("Citizen refused the call, so the customer could not be looked up: Citizen answered 401 Unauthorized").doesNotContain(PERSONAL_IDENTITY_NUMBER);
 	}
 
 	@Test
@@ -152,7 +152,7 @@ class CustomerLookupServiceTest {
 				assertThat(problem.getStatus()).isEqualTo(BAD_GATEWAY);
 				assertThat(problem.getDetail()).isEqualTo("LegalEntity refused the call, so the customer could not be looked up");
 			});
-		assertThat(output.getAll()).contains("LegalEntity refused a customer lookup: LegalEntity answered 403 Forbidden").doesNotContain(ORGANIZATION_NUMBER);
+		assertThat(output.getAll()).contains("LegalEntity refused the call, so the customer could not be looked up: LegalEntity answered 403 Forbidden").doesNotContain(ORGANIZATION_NUMBER);
 	}
 
 	@Test

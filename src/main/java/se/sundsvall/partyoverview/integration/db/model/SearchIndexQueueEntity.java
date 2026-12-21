@@ -22,7 +22,7 @@ import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
  */
 @Entity
 @Table(name = "search_index_queue",
-	indexes = @Index(name = "idx_search_index_queue_prioritized_created", columnList = "prioritized, created"))
+	indexes = @Index(name = "idx_search_index_queue_prioritized_created_attempts", columnList = "prioritized, created, attempts"))
 public class SearchIndexQueueEntity extends AbstractAssignedIdEntity<String> {
 
 	@Id

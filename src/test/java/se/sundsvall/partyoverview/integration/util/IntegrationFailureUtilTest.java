@@ -12,8 +12,11 @@ import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.oauth2.client.ClientAuthorizationException;
@@ -41,6 +44,7 @@ import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
+@ExtendWith(OutputCaptureExtension.class)
 class IntegrationFailureUtilTest {
 
 	private static final String CLIENT_ID = "legalentity";
@@ -226,6 +230,35 @@ class IntegrationFailureUtilTest {
 		assertThat(IntegrationFailureUtil.isNoAnswer(CallNotPermittedException.createCallNotPermittedException(circuitBreaker))).isTrue();
 		assertThat(IntegrationFailureUtil.isNoAnswer(new ClientProblem(UNAUTHORIZED, "401"))).isFalse();
 		assertThat(IntegrationFailureUtil.isNoAnswer(new IllegalStateException("Something else"))).isFalse();
+	}
+
+	@Test
+	void givesTheCaller503WhenTheIntegrationDidNotAnswer() {
+		final var problem = IntegrationFailureUtil.toCallerProblem(new IntegrationOutageException("No answer"), "Citizen", "the customer could not be looked up");
+
+		assertThat(problem).isInstanceOfSatisfying(ThrowableProblem.class, answer -> {
+			assertThat(answer.getStatus()).isEqualTo(SERVICE_UNAVAILABLE);
+			assertThat(answer.getDetail()).isEqualTo("Citizen did not answer, so the customer could not be looked up");
+		});
+	}
+
+	@Test
+	void givesTheCaller502WithoutTheIntegrationsDetailWhenTheIntegrationRefusedTheCall(final CapturedOutput output) {
+		final var problem = IntegrationFailureUtil.toCallerProblem(new ClientProblem(UNAUTHORIZED, "Citizen answered 401 Unauthorized"), "Citizen",
+			"the customer could not be looked up");
+
+		assertThat(problem).isInstanceOfSatisfying(ThrowableProblem.class, answer -> {
+			assertThat(answer.getStatus()).isEqualTo(BAD_GATEWAY);
+			assertThat(answer.getDetail()).isEqualTo("Citizen refused the call, so the customer could not be looked up");
+		});
+		assertThat(output).contains("Citizen refused the call, so the customer could not be looked up: Citizen answered 401 Unauthorized");
+	}
+
+	@Test
+	void givesTheCallerAnyOtherFailureAsItIs() {
+		final var failure = new IllegalStateException("Something else");
+
+		assertThat(IntegrationFailureUtil.toCallerProblem(failure, "Citizen", "the customer could not be looked up")).isSameAs(failure);
 	}
 
 	@Test

@@ -40,8 +40,6 @@ import static org.springframework.web.util.UriComponentsBuilder.fromPath;
 @ApiResponse(responseCode = "500", description = "Internal server error", content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = Problem.class)))
 class SearchIndexResource {
 
-	private static final String JOB_PATH = "/search/reindex-jobs/{jobId}";
-
 	private final SearchReindexService searchReindexService;
 
 	SearchIndexResource(final SearchReindexService searchReindexService) {
@@ -71,7 +69,7 @@ class SearchIndexResource {
 		@Parameter(name = Identifier.HEADER_NAME, description = "The caller, saved as createdBy", example = "joe01doe; type=adAccount") @RequestHeader(Identifier.HEADER_NAME) final String xSentBy) {
 
 		final var job = searchReindexService.start(SentBy.get().getValue());
-		final var location = fromPath(JOB_PATH).buildAndExpand(job.getId()).toUri();
+		final var location = fromPath("/search/reindex-jobs/{jobId}").buildAndExpand(job.getId()).toUri();
 		return accepted().location(location).body(job);
 	}
 

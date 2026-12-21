@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,6 +76,7 @@ import static se.sundsvall.partyoverview.integration.db.model.RoleClassification
 public class MessageService {
 
 	private static final Logger LOG = LoggerFactory.getLogger(MessageService.class);
+	private static final Pattern LINE_BREAKING = Pattern.compile("[\\p{Cc}\\p{Zl}\\p{Zp}]");
 
 	private final PartyRoleRepository partyRoleRepository;
 	private final CustomerRepository customerRepository;
@@ -194,8 +196,10 @@ public class MessageService {
 				final var partyIds = party.partyType() == PRIVATE ? personPartyIds : enterprisePartyIds;
 				Optional.ofNullable(partyIds.get(party.legalId())).ifPresentOrElse(
 					partyId -> mapped.add(party.withPartyId(partyId)),
-					() -> LOG.warn("A party of the object {} from {} is skipped, since its legalId is not known or has the wrong format", change.objectId(),
-						change.source()));
+					() -> {
+						final var objectId = loggable(change.objectId());
+						LOG.warn("A party of the object {} from {} is skipped, since its legalId is not known or has the wrong format", objectId, change.source());
+					});
 			}
 		}
 		return mapped;
@@ -205,7 +209,9 @@ public class MessageService {
 		if (missingRoles.isEmpty()) {
 			return;
 		}
-		missingRoles.forEach(role -> LOG.warn("{} has no classification of the role '{}' in party_role", change.source(), role));
+		missingRoles.stream()
+			.map(MessageService::loggable)
+			.forEach(role -> LOG.warn("{} has no classification of the role '{}' in party_role", change.source(), role));
 		final var namespaceKey = requireNonNullElse(change.namespace(), "");
 		deadlockRetry.execute(() -> {
 			missingRoles.stream()
@@ -283,6 +289,15 @@ public class MessageService {
 			return customer.getRegistryPartyId() != null ? ContactProtection.registry(customer.getRegistryPartyId()) : ContactProtection.company();
 		}
 		return partyLookup.enterpriseProtection(municipalityId, party.partyId(), party.legalId(), onNoAnswer);
+	}
+
+	/**
+	 * @param  value a value from a message
+	 * @return       the value with every control character and line separator replaced by a space, so that it cannot
+	 *               make a line of its own in the log, or null if the value is null
+	 */
+	static String loggable(final String value) {
+		return value == null ? null : LINE_BREAKING.matcher(value).replaceAll(" ");
 	}
 
 	/**

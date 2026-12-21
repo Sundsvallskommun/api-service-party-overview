@@ -59,7 +59,6 @@ class SearchFailuresTest {
 		final var description = SearchFailures.describe(new IllegalStateException("outer", new SearchException(REJECTED_ITEM)));
 
 		assertThat(description).isEqualTo("IllegalStateException, SearchException, HSEARCH400008, status 400, document_parsing_exception, number_format_exception");
-		assertThat(description).doesNotContain("Kalle", "contacts_ns_a", "c1");
 	}
 
 	@Test

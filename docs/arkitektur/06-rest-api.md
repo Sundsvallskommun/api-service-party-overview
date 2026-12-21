@@ -302,8 +302,8 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
 
    Varje körning tar raderna med `attempts < 5` i omgångar om högst `search.relay.batch-size` (förval 500), tills kön
    är tom: först de prioriterade och sedan övriga, de äldsta först i båda. Det görs med två frågor, `prioritized = 1`
-   och sedan `prioritized = 0`, så att båda läser `idx_search_index_queue_prioritized_created` i ordning utan filesort
-   ([§4.3]).
+   och sedan `prioritized = 0`, så att båda läser `idx_search_index_queue_prioritized_created_attempts` i ordning utan
+   filesort och prövar `attempts` i indexet ([§4.3]).
    - Före skrivningen kontrolleras med `HEAD` att indexets skrivnamn finns. Ett index som saknas, t.ex. när
    OpenSearch-podden har startats om, räknas som ett avbrott, så att OpenSearch inte skapar ett index med mappningar
    som gissas fram ur det första dokumentet. Indexet byggs av en reindexering.

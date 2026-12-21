@@ -37,6 +37,7 @@ import static java.time.ZoneId.systemDefault;
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_CREATED;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.PROTECTION_CHANGED;
+import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRISE;
 import static se.sundsvall.partyoverview.integration.db.model.PartyType.PRIVATE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
@@ -126,7 +127,7 @@ public class RestCustomerWriter {
 			officerPartyIds.stream().filter(unanswered::contains).forEach(_ -> noAnswers.officer(integration));
 		});
 		noAnswers.log();
-		return new PreparedCustomer(municipalityId, partyId, company.partyType(), company, newCustomer, registryAnswers);
+		return new PreparedCustomer(municipalityId, partyId, ENTERPRISE, company, newCustomer, registryAnswers);
 	}
 
 	/**

@@ -48,7 +48,9 @@ final class ReindexFailureHandler implements MassIndexingFailureHandler {
 			try {
 				markFailed.accept(customerId);
 				failedCustomers.incrementAndGet();
-				LOG.warn("Customer {} could not be indexed, and is put in the queue as failed ({})", customerId, SearchFailures.describe(context.throwable()));
+				if (LOG.isWarnEnabled()) {
+					LOG.warn("Customer {} could not be indexed, and is put in the queue as failed ({})", customerId, SearchFailures.describe(context.throwable()));
+				}
 			} catch (final RuntimeException e) {
 				fail("Customer " + customerId + " could not be indexed nor put in the queue as failed ({})", e);
 			}
@@ -73,7 +75,7 @@ final class ReindexFailureHandler implements MassIndexingFailureHandler {
 	 * Fails the job, and logs only the first such failure, since an outage fails every batch after it.
 	 */
 	private void fail(final String message, final Throwable throwable) {
-		if (failed.compareAndSet(false, true)) {
+		if (failed.compareAndSet(false, true) && LOG.isWarnEnabled()) {
 			LOG.warn(message, SearchFailures.describe(throwable));
 		}
 	}

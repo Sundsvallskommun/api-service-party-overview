@@ -26,7 +26,7 @@ import se.sundsvall.partyoverview.service.model.Contacts;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
-import static se.sundsvall.partyoverview.service.CustomerService.CUSTOMER_NOT_FOUND;
+import static se.sundsvall.partyoverview.service.CustomerService.findCustomer;
 import static se.sundsvall.partyoverview.service.mapper.EngagementMapper.toEngagement;
 
 /**
@@ -68,7 +68,7 @@ public class EngagementService {
 	 */
 	public Page<Engagement> getEngagements(final String municipalityId, final String partyId, final Collection<String> namespaces, final ObjectType objectType,
 		final Pageable pageable) {
-		final var customer = findCustomer(municipalityId, partyId);
+		final var customer = findCustomer(customerRepository, municipalityId, partyId);
 		final var page = findEngagements(customer.getId(), namespaces, objectType, pageable);
 		return page.map(withDetails(customer, page.map(EngagementEntity::getId).toList()));
 	}
@@ -82,7 +82,7 @@ public class EngagementService {
 	 *                          engagement with the id
 	 */
 	public Engagement getEngagement(final String municipalityId, final String partyId, final String engagementId) {
-		final var customer = findCustomer(municipalityId, partyId);
+		final var customer = findCustomer(customerRepository, municipalityId, partyId);
 		final var engagement = findEngagement(customer, engagementId);
 		return withDetails(customer, List.of(engagement.getId())).apply(engagement);
 	}
@@ -97,7 +97,7 @@ public class EngagementService {
 	 *                          engagement with the id
 	 */
 	public Page<HistoryEntry> getHistory(final String municipalityId, final String partyId, final String engagementId, final Pageable pageable) {
-		final var engagement = findEngagement(findCustomer(municipalityId, partyId), engagementId);
+		final var engagement = findEngagement(findCustomer(customerRepository, municipalityId, partyId), engagementId);
 		return engagementHistoryRepository.findByEngagementId(engagement.getId(), pageable)
 			.map(HistoryMapper::toHistoryEntry);
 	}
@@ -132,11 +132,6 @@ public class EngagementService {
 		}
 		return engagementRoleRepository.findByIdEngagementIdInOrderByIdEngagementIdAscIdRoleAsc(engagementIds).stream()
 			.collect(groupingBy(role -> role.getId().getEngagementId(), mapping(role -> role.getId().getRole(), toList())));
-	}
-
-	private CustomerEntity findCustomer(final String municipalityId, final String partyId) {
-		return customerRepository.findByMunicipalityIdAndPartyId(municipalityId, partyId.toLowerCase(Locale.ROOT))
-			.orElseThrow(() -> Problem.notFound(CUSTOMER_NOT_FOUND));
 	}
 
 	private EngagementEntity findEngagement(final CustomerEntity customer, final String engagementId) {

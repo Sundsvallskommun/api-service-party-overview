@@ -21,7 +21,7 @@ import static org.hibernate.annotations.TimeZoneStorageType.NORMALIZE;
 
 /**
  * The classification of a source's role code, which decides who in a message becomes a customer and
- * who becomes a contact person. A classification is unique per municipality, source and namespace regardless of
+ * who becomes a contact person. A classification is unique per municipality, source, namespace and role regardless of
  * case, through the generated columns {@code namespace_key} and {@code role_key}.
  */
 @Entity

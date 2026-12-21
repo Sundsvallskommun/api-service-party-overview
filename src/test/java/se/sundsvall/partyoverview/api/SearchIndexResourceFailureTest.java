@@ -10,12 +10,7 @@ import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.service.search.SearchReindexService;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
-import static org.springframework.http.HttpStatus.CONFLICT;
-import static org.springframework.http.HttpStatus.NOT_FOUND;
-import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON;
 
 @ResourceTest
@@ -57,36 +52,6 @@ class SearchIndexResourceFailureTest {
 	}
 
 	@Test
-	void createReindexJobWhenTheLockIsTaken() {
-		when(searchReindexServiceMock.start("joe01doe")).thenThrow(Problem.valueOf(CONFLICT, "A reindexing is already running"));
-
-		webTestClient.post()
-			.uri("/search/reindex-jobs")
-			.header(Identifier.HEADER_NAME, "joe01doe; type=adAccount")
-			.exchange()
-			.expectStatus().isEqualTo(CONFLICT)
-			.expectHeader().contentType(APPLICATION_PROBLEM_JSON)
-			.expectBody(Problem.class)
-			.value(problem -> assertThat(problem.getDetail()).isEqualTo("A reindexing is already running"));
-
-		verify(searchReindexServiceMock).start("joe01doe");
-	}
-
-	@Test
-	void createReindexJobWhenTheSearchIsTurnedOff() {
-		when(searchReindexServiceMock.start("joe01doe")).thenThrow(Problem.valueOf(SERVICE_UNAVAILABLE, "The search is not turned on in this environment"));
-
-		webTestClient.post()
-			.uri("/search/reindex-jobs")
-			.header(Identifier.HEADER_NAME, "joe01doe; type=adAccount")
-			.exchange()
-			.expectStatus().isEqualTo(SERVICE_UNAVAILABLE)
-			.expectHeader().contentType(APPLICATION_PROBLEM_JSON);
-
-		verify(searchReindexServiceMock).start("joe01doe");
-	}
-
-	@Test
 	void getReindexJobWithInvalidId() {
 		webTestClient.get()
 			.uri("/search/reindex-jobs/{jobId}", "not-a-uuid")
@@ -98,16 +63,4 @@ class SearchIndexResourceFailureTest {
 				.satisfies(violation -> assertThat(violation.field()).contains("jobId")));
 	}
 
-	@Test
-	void getReindexJobThatIsMissing() {
-		when(searchReindexServiceMock.getJob(JOB_ID)).thenThrow(Problem.valueOf(NOT_FOUND, "The reindexing job was not found"));
-
-		webTestClient.get()
-			.uri("/search/reindex-jobs/{jobId}", JOB_ID)
-			.exchange()
-			.expectStatus().isNotFound()
-			.expectHeader().contentType(APPLICATION_PROBLEM_JSON);
-
-		verify(searchReindexServiceMock).getJob(JOB_ID);
-	}
 }

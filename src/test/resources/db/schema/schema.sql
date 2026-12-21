@@ -455,8 +455,8 @@
     alter table if exists registry_person 
        add constraint uq_registry_person_party_id unique (party_id);
 
-    create index idx_search_index_queue_prioritized_created 
-       on search_index_queue (prioritized, created);
+    create index idx_search_index_queue_prioritized_created_attempts 
+       on search_index_queue (prioritized, created, attempts);
 
     create index idx_search_reindex_job_created 
        on search_reindex_job (created);

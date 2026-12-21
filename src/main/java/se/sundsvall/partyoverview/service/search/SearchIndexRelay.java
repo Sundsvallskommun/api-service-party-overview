@@ -78,9 +78,9 @@ public class SearchIndexRelay {
 			}
 		}
 		if (Thread.currentThread().isInterrupted()) {
-			LOG.info("The relay stopped when interrupted, with rows left in the queue");
+			LOG.info("The relay stopped when interrupted, and the queue may have rows left");
 		} else {
-			LOG.info("The relay stopped after {} with rows left in the queue", searchProperties.relay().maximumRunTime());
+			LOG.info("The relay stopped after {}, and the queue may have rows left", searchProperties.relay().maximumRunTime());
 		}
 	}
 

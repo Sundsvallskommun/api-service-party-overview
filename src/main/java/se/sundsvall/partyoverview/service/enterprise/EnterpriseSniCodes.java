@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
-import se.sundsvall.partyoverview.integration.db.model.EnterpriseWorkplaceEntity;
 import se.sundsvall.partyoverview.integration.db.model.EnterpriseWorkplaceSniCodeEntity;
 import se.sundsvall.partyoverview.integration.legalentity.model.SniCode;
 
@@ -16,13 +15,13 @@ import static java.util.Comparator.comparingInt;
 import static java.util.Comparator.naturalOrder;
 import static java.util.Comparator.reverseOrder;
 import static org.apache.commons.lang3.StringUtils.isBlank;
+import static se.sundsvall.partyoverview.service.util.EmployeeSizeUtil.sizeOf;
 
 /**
  * Works out a company's SNI codes from its workplaces' codes, since LegalEntity only gives the workplaces' codes.
  */
 public final class EnterpriseSniCodes {
 
-	private static final int UNKNOWN_SIZE = Integer.MIN_VALUE;
 	private static final Comparator<EnterpriseWorkplaceSniCodeEntity> SAVED_ORDER = comparingInt((final EnterpriseWorkplaceSniCodeEntity row) -> row.getWorkplace().getOrdinal())
 		.thenComparingInt(EnterpriseWorkplaceSniCodeEntity::getOrdinal);
 
@@ -48,7 +47,7 @@ public final class EnterpriseSniCodes {
 		final var largestSize = new HashMap<String, Integer>();
 		ordered.forEach(row -> {
 			names.putIfAbsent(row.getSniCode(), row.getName());
-			largestSize.merge(row.getSniCode(), sizeOf(row.getWorkplace()), Math::max);
+			largestSize.merge(row.getSniCode(), sizeOf(row.getWorkplace().getEmployeeSizeCode()), Math::max);
 		});
 
 		final var mainCodes = ordered.stream()
@@ -65,17 +64,5 @@ public final class EnterpriseSniCodes {
 		return Stream.concat(mainCodes.stream(), otherCodes.stream())
 			.map(code -> new SniCode(code, names.get(code)))
 			.toList();
-	}
-
-	private static int sizeOf(final EnterpriseWorkplaceEntity workplace) {
-		final var code = workplace.getEmployeeSizeCode();
-		if (isBlank(code)) {
-			return UNKNOWN_SIZE;
-		}
-		try {
-			return Integer.parseInt(code.strip());
-		} catch (final NumberFormatException _) {
-			return UNKNOWN_SIZE;
-		}
 	}
 }

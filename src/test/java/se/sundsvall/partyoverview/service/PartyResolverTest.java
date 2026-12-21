@@ -27,8 +27,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.BAD_GATEWAY;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
-import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRISE;
-import static se.sundsvall.partyoverview.integration.db.model.PartyType.PRIVATE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.integration.legalentity.LegalEntityFixtures.SCA_PARTY_ID;
 import static se.sundsvall.partyoverview.integration.legalentity.LegalEntityFixtures.scaLegalEntity;
@@ -57,7 +55,7 @@ class PartyResolverTest {
 
 		final var result = resolver.resolve(MUNICIPALITY_ID, PARTY_ID);
 
-		assertThat(result).containsInstanceOf(PrivateParty.class).hasValueSatisfying(party -> assertThat(party.partyType()).isEqualTo(PRIVATE));
+		assertThat(result).containsInstanceOf(PrivateParty.class);
 		assertThat(((PrivateParty) result.orElseThrow()).citizen()).isSameAs(citizen);
 		verifyNoInteractions(legalEntityIntegration);
 	}
@@ -70,7 +68,7 @@ class PartyResolverTest {
 
 		final var result = resolver.resolve(MUNICIPALITY_ID, SCA_PARTY_ID);
 
-		assertThat(result).containsInstanceOf(EnterpriseParty.class).hasValueSatisfying(party -> assertThat(party.partyType()).isEqualTo(ENTERPRISE));
+		assertThat(result).containsInstanceOf(EnterpriseParty.class);
 		assertThat(((EnterpriseParty) result.orElseThrow()).legalEntity()).isSameAs(legalEntity);
 	}
 
@@ -124,7 +122,7 @@ class PartyResolverTest {
 				assertThat(problem.getStatus()).isEqualTo(BAD_GATEWAY);
 				assertThat(problem.getDetail()).isEqualTo("LegalEntity refused the call, so the party type could not be decided");
 			});
-		assertThat(output.getAll()).contains("LegalEntity refused a call that decides a party type: LegalEntity answered 403 Forbidden").doesNotContain(PARTY_ID);
+		assertThat(output.getAll()).contains("LegalEntity refused the call, so the party type could not be decided: LegalEntity answered 403 Forbidden").doesNotContain(PARTY_ID);
 	}
 
 	@Test

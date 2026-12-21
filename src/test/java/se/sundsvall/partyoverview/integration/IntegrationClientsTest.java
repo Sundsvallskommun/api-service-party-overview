@@ -286,7 +286,7 @@ class IntegrationClientsTest {
 			.willReturn(aResponse().withHeader("Content-Type", "text/plain").withBody("\"" + SCA_PARTY_ID + "\"")));
 		stubFor(get(urlPathEqualTo(LEGAL_ENTITY + "/" + SCA_PARTY_ID)).willReturn(okJson(scaJson())));
 		stubFor(get(urlPathEqualTo(LEGAL_ENTITY + "/engagements/organization/" + SCA_ORGANIZATION_NUMBER)).willReturn(okJson("""
-			{"engagements":[{"name":"Tolvansson, Tolvan","identity":{"code":"191212121212","type":"PERSONAL_IDENTITY_NUMBER"},
+			{"engagements":[{"name":"Tolvansson, Tolvan","identity":{"code":"191212121212","type":"PERSONNUMMER"},
 			"relations":[{"description":"Styrelseledamot","code":"LE","type":"FUNCTION"},{"description":"Verkställande direktör","code":"VD","type":"FUNCTION"}]}]}
 			""")));
 	}
