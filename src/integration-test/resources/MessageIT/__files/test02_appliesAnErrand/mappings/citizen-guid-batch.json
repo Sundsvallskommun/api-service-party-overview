@@ -9,7 +9,7 @@
 		},
 		"headers": {
 			"X-Sent-By": {
-				"absent": true
+				"equalTo": "joe01doe; type=adAccount"
 			}
 		},
 		"bodyPatterns": [

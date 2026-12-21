@@ -64,8 +64,7 @@ se.sundsvall.partyoverview
 │  │                            Searchs REST-klient och indexets skrivnamn)
 │  ├─ rabbitmq/                 MessageListener, MessageBodyReader (den strikta läsningen av kroppen),
 │  │                            RegistryChangeListener, SourceProperties (kön, källorna och dead letter-suffixet),
-│  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration,
-│  │                            SentByConfiguration (tar bort producentens X-Sent-By)
+│  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration
 │  ├─ citizen/                  CitizenClient, CitizenIntegration, CitizenMapper, model/, configuration/
 │  └─ legalentity/              LegalEntityClient, LegalEntityIntegration, LegalEntityMapper, model/, configuration/
 │                               Mapparna ger egna modeller, med adresserna som AddressEmbeddable, så att de
@@ -130,12 +129,6 @@ se.sundsvall.partyoverview
   tolkning som startern. `@ConditionalOnBean(ConnectionFactory.class)` fungerar inte på en komponent som tjänsten själv
   skannar in, eftersom villkoret utvärderas innan auto-konfigurationens `ConnectionFactory` finns. Då skulle
   indikatorn aldrig skapas.
-- **Producentens `X-Sent-By`:** dept44-starterns advice lägger ett meddelandes `X-Sent-By` i MDC-fältet `sent_by`, som
-  PII-maskningen inte rör ([§12]), och dept44:s Feign-klienter skickar den vidare till Citizen och LegalEntity.
-  Källornas kö får alla ändringar på `api-fabriken.crm-object`, också från källor som hoppas över, och värdet kan vara
-  en persons partyId. Meddelandeflödet använder den aldrig, så `SentByConfiguration` tar bort headern med en
-  after-receive post-processor, som containern kör före advice-kedjan. Den läggs på med en
-  `ContainerCustomizer<DirectMessageListenerContainer>`-böna, som Spring Boot bara använder när den är ensam.
 - **Schemaläggningen:** `Application` har `@EnableScheduling`, så att Spring Boot skapar trådpoolen för schemalagda
   jobb med storleken i `spring.task.scheduling.pool.size`. `dept44-starter-scheduler` slår på schemaläggningen först
   efter att Spring Boot har bestämt att inte skapa poolen ([§12]).

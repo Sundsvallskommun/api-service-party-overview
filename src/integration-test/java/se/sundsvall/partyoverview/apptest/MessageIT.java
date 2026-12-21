@@ -166,9 +166,8 @@ class MessageIT extends AbstractAppTest {
 		givenTheTopology();
 		setupCall().withMaxVerificationDelayInSeconds((int) WAIT_SECONDS);
 
-		// A citizen as the producer's actor. Citizen's stub matches only without X-Sent-By, which dept44 would forward from
-		// the thread, and set in the MDC with it
-		publish("SUPPORT_MANAGEMENT", "errand.update", "errand-update", properties -> properties.setHeader("X-Sent-By", "d1000000-0000-4000-8000-0000000000aa; type=partyId"));
+		// Citizen's stub requires the producer's X-Sent-By, which is forwarded from the message
+		publish("SUPPORT_MANAGEMENT", "errand.update", "errand-update", properties -> properties.setHeader("X-Sent-By", "joe01doe; type=adAccount"));
 
 		verifyStubs();
 		awaitStatus("/2281/customers/" + ERRAND_CUSTOMER, OK);
