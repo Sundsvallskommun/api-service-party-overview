@@ -66,7 +66,7 @@ class SearchIndexRelayTest {
 	@BeforeEach
 	void setup() {
 		relay = new SearchIndexRelay(repository, writer, availability, deadlockRetry,
-			new SearchProperties(new SearchProperties.Relay(BATCH_SIZE, MAXIMUM_RUN_TIME, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5))), clock, LOCK_AT_MOST_FOR);
+			new SearchProperties(Duration.ofSeconds(5), new SearchProperties.Relay(BATCH_SIZE, MAXIMUM_RUN_TIME, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5))), clock, LOCK_AT_MOST_FOR);
 		when(availability.isEnabled()).thenReturn(true);
 		when(clock.instant()).thenReturn(START);
 		when(deadlockRetry.execute(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
@@ -260,7 +260,7 @@ class SearchIndexRelayTest {
 
 	@Test
 	void needsARunTimeThatIsShorterThanTheLock() {
-		final var properties = new SearchProperties(new SearchProperties.Relay(BATCH_SIZE, LOCK_AT_MOST_FOR, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5)));
+		final var properties = new SearchProperties(Duration.ofSeconds(5), new SearchProperties.Relay(BATCH_SIZE, LOCK_AT_MOST_FOR, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5)));
 
 		assertThatIllegalStateException().isThrownBy(() -> new SearchIndexRelay(repository, writer, availability, deadlockRetry, properties, clock, LOCK_AT_MOST_FOR));
 	}

@@ -1,14 +1,17 @@
 package se.sundsvall.partyoverview.service;
 
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Order;
 import org.springframework.stereotype.Component;
 import se.sundsvall.partyoverview.integration.db.ContactRepository;
+import se.sundsvall.partyoverview.integration.db.ContactRepository.ContactPersonProtection;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository.CustomerLevel;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
@@ -24,6 +27,8 @@ import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
 import static se.sundsvall.partyoverview.integration.db.model.ContactType.CONTACT_PERSON;
 import static se.sundsvall.partyoverview.integration.db.model.ContactType.CUSTOMER;
+import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.PROTECTED_REGISTRATION;
+import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNKNOWN;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.UNVERIFIED;
 import static se.sundsvall.partyoverview.service.mapper.ContactMapper.toContactChannels;
@@ -50,6 +55,8 @@ import static se.sundsvall.partyoverview.service.mapper.ContactMapper.toContactP
 public class ContactReader {
 
 	private static final Sort CONTACT_ORDER = Sort.by(Order.asc("name").nullsLast(), Order.asc("id"));
+	/** The levels of a contact person that a search hit shows as protected. */
+	private static final Set<ProtectionLevel> PROTECTED = EnumSet.of(UNKNOWN, SECRECY_MARKING, PROTECTED_REGISTRATION);
 
 	private final ContactRepository contactRepository;
 	private final CustomerRepository customerRepository;
@@ -95,6 +102,30 @@ public class ContactReader {
 			.collect(groupingBy(row -> row.getEngagement().getId()))
 			.entrySet().stream()
 			.collect(toMap(Map.Entry::getKey, entry -> toContacts(entry.getValue(), levels)));
+	}
+
+	/**
+	 * Finds the customers that have a contact person whose level is {@code UNKNOWN} or higher, worked out as described on
+	 * the class, among the contact persons of the customers themselves and of their engagements. {@code UNVERIFIED} does
+	 * not count. Whatever the number of customers, the levels are read with one query.
+	 *
+	 * @param  municipalityId the customers' municipality
+	 * @param  customerIds    the customers' ids
+	 * @param  namespaces     the namespaces whose contact persons count besides the global ones, or empty for all
+	 * @return                the ids of the customers that have such a contact person
+	 */
+	public Set<String> findCustomersWithProtectedContacts(final String municipalityId, final Collection<String> customerIds, final Collection<String> namespaces) {
+		if (customerIds.isEmpty()) {
+			return Set.of();
+		}
+		final var rows = namespaces.isEmpty()
+			? contactRepository.findContactPersonProtection(municipalityId, customerIds, PROTECTED)
+			: contactRepository.findContactPersonProtectionInNamespaces(municipalityId, customerIds, namespaces, PROTECTED);
+		return rows.stream()
+			.filter(row -> PROTECTED.contains(level(row.getPartyProtection(), row.getCustomerLevel(), registryLevel(row.getRegistryPartyId(), row.getPersonPartyId() != null,
+				row.getPersonLevel()), row.getFallbackProtection())))
+			.map(ContactPersonProtection::getCustomerId)
+			.collect(toSet());
 	}
 
 	/**
@@ -148,15 +179,24 @@ public class ContactReader {
 			.collect(toMap(RegistryPersonEntity::getPartyId, Function.identity()));
 	}
 
+	/**
+	 * @param  registryPartyId the contact row's {@code registry_party_id}, or null
+	 * @param  personFound     whether the person has a row in {@code registry_person}
+	 * @param  personLevel     the level in the person's row, if it has one
+	 * @return                 the level that the person's row gives: null without a {@code registry_party_id}, and
+	 *                         {@code UNKNOWN} when the row is missing
+	 */
+	private static ProtectionLevel registryLevel(final String registryPartyId, final boolean personFound, final ProtectionLevel personLevel) {
+		if (registryPartyId == null) {
+			return null;
+		}
+		return personFound ? personLevel : UNKNOWN;
+	}
+
 	private static ContactLevel levelOf(final ContactEntity row, final Map<String, ProtectionLevel> customerLevels, final Map<String, RegistryPersonEntity> persons) {
 		final var customerLevel = row.getPartyId() == null ? null : customerLevels.get(row.getPartyId());
 		final var person = row.getRegistryPartyId() == null ? null : persons.get(row.getRegistryPartyId());
-		final ProtectionLevel registryLevel;
-		if (row.getRegistryPartyId() == null) {
-			registryLevel = null;
-		} else {
-			registryLevel = person == null ? UNKNOWN : person.getProtection();
-		}
+		final var registryLevel = registryLevel(row.getRegistryPartyId(), person != null, person == null ? null : person.getProtection());
 		return new ContactLevel(level(row.getPartyProtection(), customerLevel, registryLevel, row.getFallbackProtection()),
 			person == null ? null : person.getClassified(),
 			person == null ? null : person.getProtectedNr());

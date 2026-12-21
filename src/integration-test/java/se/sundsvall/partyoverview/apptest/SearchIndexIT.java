@@ -56,8 +56,8 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.http.HttpStatus.OK;
 
 /**
- * The search index against OpenSearch 3.6 in a container, with the search turned on (§6.2). The search endpoint comes
- * later, so the documents are read from OpenSearch directly.
+ * The search index against OpenSearch 3.6 in a container, with the search turned on (§6.2): the documents and the index
+ * are read from OpenSearch directly. The search endpoint is shown in CustomerSearchIT.
  */
 @ActiveProfiles("it")
 @SpringBootTest(

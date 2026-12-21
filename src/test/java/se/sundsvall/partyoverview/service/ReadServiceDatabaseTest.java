@@ -64,6 +64,9 @@ class ReadServiceDatabaseTest {
 	private EngagementService engagementService;
 
 	@Autowired
+	private ContactReader contactReader;
+
+	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
 	@AfterEach
@@ -149,6 +152,49 @@ class ReadServiceDatabaseTest {
 		assertThat(jdbcTemplate.queryForList("select version, modified from contact where id in (?, ?, ?)", row, otherRow, engagementRow))
 			.hasSize(3)
 			.allSatisfy(contact -> assertThat(contact).containsEntry("version", 0L).containsEntry("modified", null));
+	}
+
+	@Test
+	void customersWithProtectedContactPersonsAreFoundWithOneQuery() {
+		final var protectedPerson = uuid();
+		person(protectedPerson, "PROTECTED_REGISTRATION", null, "J");
+		final var unprotectedPerson = uuid();
+		person(unprotectedPerson, "NONE", null, null);
+		final var customerElsewhere = uuid();
+		customer(OTHER_MUNICIPALITY_ID, customerElsewhere, "PRIVATE", "SECRECY_MARKING");
+		final var customerHere = uuid();
+		customer(MUNICIPALITY_ID, customerHere, "PRIVATE", "SECRECY_MARKING");
+
+		final var inRegistry = customer(MUNICIPALITY_ID, uuid(), "ENTERPRISE", "NONE");
+		contact(inRegistry, engagement(inRegistry, "BYGGR", "ERRAND", MODIFIED), "BYGGR", "CONTACT_PERSON", protectedPerson, protectedPerson, null, "EMAIL", "a@example.com");
+		final var notInRegistry = customer(MUNICIPALITY_ID, uuid(), "ENTERPRISE", "NONE");
+		contact(notInRegistry, null, "CONTACTCENTER", "CONTACT_PERSON", null, uuid(), null, "EMAIL", "b@example.com");
+		final var fromTheSource = customer(MUNICIPALITY_ID, uuid(), "ENTERPRISE", "NONE");
+		final var sourceRow = contact(fromTheSource, null, null, "CONTACT_PERSON", null, null, null, "EMAIL", "c@example.com");
+		jdbcTemplate.update("update contact set party_protection = 'UNKNOWN' where id = ?", sourceRow);
+		final var aCustomerHere = customer(MUNICIPALITY_ID, uuid(), "ENTERPRISE", "NONE");
+		contact(aCustomerHere, null, "BYGGR", "CONTACT_PERSON", customerHere, null, "UNVERIFIED", "EMAIL", "d@example.com");
+		final var unverified = customer(MUNICIPALITY_ID, uuid(), "ENTERPRISE", "NONE");
+		contact(unverified, null, null, "CONTACT_PERSON", null, null, "UNVERIFIED", "EMAIL", "e@example.com");
+		final var fallbackOverruled = customer(MUNICIPALITY_ID, uuid(), "ENTERPRISE", "NONE");
+		contact(fallbackOverruled, null, null, "CONTACT_PERSON", unprotectedPerson, unprotectedPerson, "PROTECTED_REGISTRATION", "EMAIL", "f@example.com");
+		final var aCustomerElsewhere = customer(MUNICIPALITY_ID, uuid(), "ENTERPRISE", "NONE");
+		contact(aCustomerElsewhere, null, null, "CONTACT_PERSON", customerElsewhere, null, "UNVERIFIED", "EMAIL", "g@example.com");
+		final var ownRow = customer(MUNICIPALITY_ID, uuid(), "ENTERPRISE", "NONE");
+		final var customerRow = contact(ownRow, null, null, "CUSTOMER", null, null, "PROTECTED_REGISTRATION", "EMAIL", "h@example.com");
+		jdbcTemplate.update("update contact set party_protection = 'PROTECTED_REGISTRATION' where id = ?", customerRow);
+		final var all = List.of(inRegistry, notInRegistry, fromTheSource, aCustomerHere, unverified, fallbackOverruled, aCustomerElsewhere, ownRow);
+		RecordingStatementInspector.clear();
+
+		assertThat(contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, all, List.of()))
+			.containsExactlyInAnyOrder(inRegistry, notInRegistry, fromTheSource, aCustomerHere);
+		assertThat(RecordingStatementInspector.selectsFrom("contact")).hasSize(1);
+		assertThat(RecordingStatementInspector.selectsFrom("customer")).isEmpty();
+		assertThat(RecordingStatementInspector.selectsFrom("registry_person")).isEmpty();
+		assertThat(contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, all, List.of("BYGGR")))
+			.containsExactlyInAnyOrder(inRegistry, fromTheSource, aCustomerHere);
+		assertThat(contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, all, List.of("SOCIAL")))
+			.containsExactly(fromTheSource);
 	}
 
 	private List<String> levels(final String municipalityId, final String partyId) {

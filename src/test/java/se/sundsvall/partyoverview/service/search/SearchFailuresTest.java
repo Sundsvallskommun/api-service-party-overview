@@ -7,6 +7,7 @@ import java.sql.SQLTransientConnectionException;
 import java.util.stream.Stream;
 import org.hibernate.TransactionException;
 import org.hibernate.search.util.common.SearchException;
+import org.hibernate.search.util.common.SearchTimeoutException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -59,6 +60,43 @@ class SearchFailuresTest {
 	@MethodSource("failures")
 	void tellsAnOutageFromADocumentsOwnFailure(final String description, final Throwable failure, final boolean outage) {
 		assertThat(SearchFailures.isOutage(failure)).as(description).isEqualTo(outage);
+	}
+
+	private static Stream<Arguments> searchFailures() {
+		final var request = "Request: POST /customer-read/_search with parameters {} and 1 objects in payload: '{\"query\":\"HSEARCH400590 too_many_clauses status 400\"}'\n";
+		return Stream.of(
+			arguments("a search that was given up", new SearchTimeoutException("HSEARCH400590: Request execution exceeded the timeout of 5s. " + request), true, false),
+			arguments("a timeout as the cause", new SearchException("HSEARCH400007: Elasticsearch request failed", new SearchTimeoutException("timed out")), true, false),
+			arguments("a timeout in OpenSearch", new SearchException("HSEARCH400010: Elasticsearch response indicates a timeout (HTTP status 408)"), true, false),
+			arguments("too many nested clauses", new SearchException("HSEARCH400007: Elasticsearch request failed\n" + request + """
+				Response: 500 'Internal Server Error' from 'localhost:9200' with body {"error":{"root_cause":[{"type":"too_many_nested_clauses"}],\
+				"type":"search_phase_execution_exception"},"status":500}"""), false, true),
+			arguments("too many clauses", new SearchException("HSEARCH400007: Elasticsearch request failed\n" + request + """
+				Response: 500 'Internal Server Error' from 'localhost:9200' with body {"error":{"type":"too_many_clauses"},"status":500}"""), false, true),
+			arguments("a query that OpenSearch refuses", new SearchException("HSEARCH400007: Elasticsearch request failed\n" + request + """
+				Response: 400 'Bad Request' from 'localhost:9200' with body {"error":{"type":"illegal_argument_exception"},"status":400}"""), false, true),
+			arguments("a server error, whatever the query says", new SearchException("HSEARCH400007: Elasticsearch request failed: HSEARCH400590\n" + request + """
+				Response: 503 'Service Unavailable' from 'localhost:9200' with body """), false, false),
+			arguments("an OpenSearch that cannot be reached", new SearchException("HSEARCH400007: Elasticsearch request failed", new ConnectException("Connection refused")),
+				false, false),
+			arguments("a failure without a message", new IllegalStateException(), false, false));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("searchFailures")
+	void tellsATimeoutAndARefusedQueryFromOtherFailures(final String description, final Throwable failure, final boolean timeout, final boolean refused) {
+		assertThat(SearchFailures.isTimeout(failure)).as(description).isEqualTo(timeout);
+		assertThat(SearchFailures.isRefusedQuery(failure)).as(description).isEqualTo(refused);
+	}
+
+	@Test
+	void describesOnlyTheCodeThatStartsAMessage() {
+		final var failure = new SearchException("HSEARCH400007: Elasticsearch request failed: HSEARCH199001\nRequest: {\"query\":\"HSEARCH199001\"}",
+			new IllegalArgumentException("Connection reset by HSEARCH400590"));
+
+		assertThat(SearchFailures.describe(failure)).isEqualTo("SearchException, HSEARCH400007, IllegalArgumentException");
+		assertThat(SearchFailures.isTimeout(failure)).isFalse();
+		assertThat(SearchFailures.isOutage(failure)).isFalse();
 	}
 
 	@Test

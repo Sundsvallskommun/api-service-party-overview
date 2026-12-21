@@ -13,7 +13,8 @@ se.sundsvall.partyoverview
 │  ├─ validation/               MessageValidationConfiguration, ValidObjectMessage: reglerna som de genererade
 │  │                            meddelandeklasserna saknar (§3.1), ValidLegalId (numret i uppslaget, §3.1),
 │  │                            ValidParticipant (en noterings deltagare, beslut 78)
-│  └─ model/                    Customer, CustomerLookup, ContactPerson, EnterpriseProfile, Workplace, Engagement,
+│  └─ model/                    Customer, CustomerLookup, CustomerSearch, CustomerSearchHit,
+│                               ContactPerson, EnterpriseProfile, Workplace, Engagement,
 │                               HistoryEntry, Note, NoteAttachment, Participant, Label, …
 ├─ service/                     CustomerService, CustomerLookupService (ingen tx, mappar numret till partyId och
 │  │                            läser kunden), EngagementService, ContactReader (kontaktraderna och kontaktpersonernas
@@ -36,12 +37,14 @@ se.sundsvall.partyoverview
 │  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileReader (läser profilen
 │  │                            och arbetsställena), EnterpriseSniCodes (räknar fram företagets SNI-koder ur
 │  │                            arbetsställenas), SniClassificationService (skriver och läser SNI-trädet)
-│  ├─ search/                   CustomerSearchService, SearchIndexMarker, SearchIndexRelay, SearchIndexRelayTrigger
+│  ├─ search/                   CustomerSearchService (frågans gränser, felen och träffarna ur databasen, §6.2),
+│  │                            SearchIndexMarker, SearchIndexRelay, SearchIndexRelayTrigger
 │  │                            (relayn efter commit), SearchIndexWriter (skriver en omgång kunder med writeSync),
-│  │                            SearchFailures (avgör avbrott eller avvisat dokument och beskriver felet utan
-│  │                            meddelanden), SearchIndexOutageException, SearchIndexRejectedException,
-│  │                            SearchReindexService, ReindexFailureHandler (MassIndexers fel per kund),
-│  │                            SearchAvailability, SearchSchemaInitializer, SearchProperties (search.* i §12)
+│  │                            SearchFailures (avgör avbrott, timeout, avvisat dokument eller avvisad fråga och
+│  │                            beskriver felet utan meddelanden), SearchIndexOutageException,
+│  │                            SearchIndexRejectedException, SearchReindexService, ReindexFailureHandler
+│  │                            (MassIndexers fel per kund), SearchAvailability, SearchSchemaInitializer,
+│  │                            SearchProperties (search.* i §12)
 │  ├─ mapper/
 │  ├─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty, LogContext, ContactProtection,
 │  │                            FetchedProfile, OfficerContact, RegistryAnswer, ContactLevel, Contacts, NewCustomer,
@@ -61,7 +64,8 @@ se.sundsvall.partyoverview
 │  │  └─ search/                CustomerDocument (dokumentets fält som en ren funktion av raderna),
 │  │                            CustomerDocumentReader (läser raderna med projektioner), CustomerDocumentBinder,
 │  │                            SearchAnalysisConfigurer, OpenSearchHealthIndicator, OpenSearchClient (Hibernate
-│  │                            Searchs REST-klient och indexets skrivnamn)
+│  │                            Searchs REST-klient och indexets skrivnamn), CustomerSearchIndex (frågan mot
+│  │                            OpenSearch, som ger kundernas id, beslut 120), CustomerQuery (frågans värden)
 │  ├─ rabbitmq/                 MessageListener, MessageBodyReader (den strikta läsningen av kroppen),
 │  │                            RegistryChangeListener, SourceProperties (kön, källorna och dead letter-suffixet),
 │  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration

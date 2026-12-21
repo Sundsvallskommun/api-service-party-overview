@@ -58,6 +58,7 @@ scheduler:
     shedlock-lock-at-most-for: PT5M # Above search.relay.maximum-run-time, so that two relays never write at the same time
     maximum-execution-time: PT5M
 search:
+  timeout: PT5S # A search that OpenSearch has not answered in this time gives 504. Below backend.read_timeout
   relay:
     batch-size: 500 # Rows of search_index_queue per batch
     maximum-run-time: PT4M # A run ends after this long, below the relay's shedlock-lock-at-most-for

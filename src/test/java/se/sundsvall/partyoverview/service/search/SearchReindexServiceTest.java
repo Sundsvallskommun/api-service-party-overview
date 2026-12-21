@@ -111,7 +111,7 @@ class SearchReindexServiceTest {
 	@BeforeEach
 	void setup() {
 		service = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
-			new SearchProperties(RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ZERO);
+			new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ZERO);
 		when(deadlockRetry.execute(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
 	}
 
@@ -123,7 +123,7 @@ class SearchReindexServiceTest {
 	@Test
 	void needsALockProviderThatCanExtendItsLocks() {
 		final var plainLockProvider = mock(LockProvider.class);
-		final var properties = new SearchProperties(RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
+		final var properties = new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
 		final var clock = Clock.systemUTC();
 
 		assertThatIllegalStateException().isThrownBy(() -> new SearchReindexService(entityManagerFactory, plainLockProvider, availability, jobRepository, queueRepository,
@@ -193,7 +193,7 @@ class SearchReindexServiceTest {
 
 	@Test
 	void theLockIsTakenThroughAProviderThatKeepsItAlive() {
-		final var properties = new SearchProperties(RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
+		final var properties = new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
 		try (final var keepAlive = mockConstruction(KeepAliveLockProvider.class, (provider, context) -> {
 			assertThat(context.arguments().getFirst()).isSameAs(lockProvider);
 			when(provider.lock(any())).thenReturn(Optional.empty());
@@ -229,7 +229,7 @@ class SearchReindexServiceTest {
 	void startGives409WhenInterruptedWhileWaitingForTheLock() {
 		when(lockProvider.lock(any())).thenReturn(Optional.empty());
 		final var waiting = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
-			new SearchProperties(RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ofSeconds(10));
+			new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ofSeconds(10));
 		Thread.currentThread().interrupt();
 		try {
 			assertThatThrownBy(() -> waiting.start("joe01doe")).isInstanceOf(ThrowableProblem.class);
@@ -401,7 +401,7 @@ class SearchReindexServiceTest {
 	@Test
 	void runWritesTheHeartbeatFiveTimesPerLockPeriod() throws InterruptedException {
 		final var shortLock = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
-			new SearchProperties(RELAY, new SearchProperties.Reindex(Duration.ofMillis(100))), Clock.fixed(NOW, UTC), Duration.ZERO);
+			new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(Duration.ofMillis(100))), Clock.fixed(NOW, UTC), Duration.ZERO);
 		final var beats = new AtomicInteger();
 		when(jobRepository.beat(JOB_ID, NOW_UTC)).thenAnswer(_ -> beats.incrementAndGet());
 		try (final var search = mockStatic(Search.class)) {

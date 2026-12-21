@@ -425,7 +425,8 @@ kroppen ([beslut 46]).
   - en `simple_query_string` med AND och flaggorna `AND`, `OR`, `PHRASE`, `PRECEDENCE`, `WHITESPACE` och `ESCAPE`,
     över namn, adress, `business`, `workplaces` och fälten för kontakter, engagemang, noteringar och etiketter, både
     de globala och namespace-fälten. Alla fält står i samma klausul, så att AND gäller över dem ([beslut 25b]). Utan
-    negation, prefix och fuzzy söker `-x` på `x` och `anna~2` på `anna` och `2`, och `*` ensam matchar ingenting.
+    negation, prefix och fuzzy söker `-x` på `x` och `anna~2` på `anna` och `2`. En fråga som bara är `*` skickas som
+    `\*`, eftersom Lucene läser en ensam `*` som alla dokument oavsett flaggor. Den matchar då ingenting, liksom `~`.
   - en matchning av telefonnummer över de globala fälten och namespace-fälten för telefon, men bara när frågan består
     av siffror, blanksteg och tecknen `+`, `-`, `(` och `)`, med minst en siffra
   - en matchning av referenser över de globala fälten och namespace-fälten för referenser, men bara när frågan saknar
@@ -443,12 +444,18 @@ kroppen ([beslut 46]).
   `simple_query_string` med alla fält i samma klausul, och en `multi_match` för telefon och referenser, eftersom
   `match` inte tar jokertecken i fältnamn.
 
-- `failAfter(search.timeout)`.
+- `failAfter(search.timeout)`, med förvalet `PT5S` under klientens `read_timeout` ([§12]), så att en sökning som
+  OpenSearch inte hinner svara på ger 504 och inte 503.
 
-*Träffarna:*
+*Träffarna* ([beslut 120]):
 
-- Hibernate Search laddar träffarna från databasen.
-- En kund som har raderats ger ingen träff.
+- OpenSearch ger kundernas `id` i sökningens ordning. Sökningen görs med en `EntityManager` utan transaktion, så ingen
+  databasanslutning hålls medan OpenSearch svarar.
+- Träffarna läses sedan i en read-only-transaktion med en fråga per tabell: kunderna, personerna i `registry_person`,
+  adresserna och kontaktpersonernas nivåer. Ordningen från OpenSearch behålls. En sida utan träffar läser ingenting ur
+  databasen.
+- En kund som har raderats ger ingen träff. `totalElements` är OpenSearchs antal och räknar den tills dokumentet har
+  tagits bort.
 
 *Svar:* `Page<CustomerSearchHit>` med `partyId`, `partyType`, `protectionLevel`, `classified`, `protectedNr`, `name`,
 `addresses[]` och `hasProtectedContacts`, med värdena från databasen ([§5.4]). `hasProtectedContacts` är sant när någon
@@ -457,14 +464,23 @@ kontaktperson på kunden eller på kundens engagemang som omfattas av filtret, e
 ([beslut 48]). En träff på en skyddad kontaktpersons namn visar därför att träffen rör en skyddad person, också när
 kunden själv är oskyddad. Nivåerna läses med en fråga för hela sidan.
 
-*Fel:* timeout ger 504. En OpenSearch som inte svarar, eller som svarar med 5xx, 429 eller ett `cluster_block`, ger
-503, som för relayn. Ett fel i frågans form, t.ex. för många delfrågor (`too_many_clauses` eller
-`too_many_nested_clauses`), ger 400 med en fast text och aldrig OpenSearchs meddelande, och loggas på WARN utan frågan.
-Med taken händer det i praktiken bara när indexet har fler namespaces än taket på delfrågor räcker till, eller för en
-fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3]).
-`simple_query_string` ger inga parsfel.
+*Fel:* är sökningen avstängd blir svaret 503, som för reindexeringen.
+Ett fel från OpenSearch prövas i den här ordningen:
 
-*Loggning:* frågesträngen loggas aldrig.
+1. Timeout ger 504.
+2. Ett fel i frågans form, t.ex. för många delfrågor (`too_many_clauses` eller `too_many_nested_clauses`) eller 400
+   från OpenSearch, ger 400 med en fast text och aldrig OpenSearchs meddelande. OpenSearch svarar 500 på för många
+   delfrågor, så feltypen prövas före statusen. Med taken händer det i praktiken bara när indexet har fler namespaces
+   än taket på delfrågor räcker till, eller för en fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken
+   ([§13.3]). `simple_query_string` ger inga parsfel.
+3. En OpenSearch som inte svarar, eller som svarar med 5xx, 429 eller ett `cluster_block`, ger 503, som för relayn.
+4. Andra fel ger 500.
+
+De tre första loggas på WARN och det sista på ERROR, alla utan frågan.
+
+*Loggning:* frågesträngen loggas aldrig. Felen loggas som för relayn, med undantagens typer, HSEARCH-koder, HTTP-status
+och OpenSearchs feltyper. En HSEARCH-kod läses bara i början av ett meddelande, eftersom frågan citeras längre in.
+Kroppens `toString` utelämnar frågan.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.1]: 05-synlighet-och-kunddata.md#51-synlighet-per-namespace
@@ -509,4 +525,5 @@ fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3])
 [beslut 103]: 00-beslutslogg.md#beslut-103-engagemang-och-arbetsställen-har-kundens-skyddsnivå
 [beslut 115]: 00-beslutslogg.md#beslut-115-relayn-avbryter-körningen-vid-första-misslyckade-publicering
 [beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
+[beslut 120]: 00-beslutslogg.md#beslut-120-sökningen-hämtar-kundernas-id-och-läser-träffarna-själv
 

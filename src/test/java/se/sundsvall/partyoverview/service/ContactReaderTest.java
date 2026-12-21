@@ -15,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import se.sundsvall.partyoverview.api.model.ContactChannel;
 import se.sundsvall.partyoverview.api.model.ContactPerson;
 import se.sundsvall.partyoverview.integration.db.ContactRepository;
+import se.sundsvall.partyoverview.integration.db.ContactRepository.ContactPersonProtection;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository.CustomerLevel;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
@@ -217,6 +218,62 @@ class ContactReaderTest {
 		verify(customerRepositoryMock).findLevelsByMunicipalityIdAndPartyIdIn(MUNICIPALITY_ID, Set.of(PARTY_ID, REGISTRY_PARTY_ID));
 		verify(registryPersonRepositoryMock).findByPartyIdIn(Set.of(PARTY_ID, REGISTRY_PARTY_ID));
 		verifyNoMoreInteractions(customerRepositoryMock, registryPersonRepositoryMock);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("protectionRows")
+	void findCustomersWithProtectedContactsWorksOutEachRowsLevel(final String description, final ContactPersonProtection row, final boolean counts) {
+		when(contactRepositoryMock.findContactPersonProtection(MUNICIPALITY_ID, List.of(CUSTOMER_ID), Set.of(UNKNOWN, SECRECY_MARKING, PROTECTED_REGISTRATION)))
+			.thenReturn(List.of(row));
+
+		final var result = contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, List.of(CUSTOMER_ID), List.of());
+
+		assertThat(result).as(description).isEqualTo(counts ? Set.of(CUSTOMER_ID) : Set.of());
+		verifyNoInteractions(customerRepositoryMock, registryPersonRepositoryMock);
+	}
+
+	private static Stream<Arguments> protectionRows() {
+		return Stream.of(
+			arguments("the source's level", new Protection(UNKNOWN, null, null, null, null, null), true),
+			arguments("the source's UNVERIFIED", new Protection(UNVERIFIED, null, null, null, null, null), false),
+			arguments("a customer's level", new Protection(null, SECRECY_MARKING, null, null, null, null), true),
+			arguments("a person in registry_person", new Protection(null, null, REGISTRY_PARTY_ID, REGISTRY_PARTY_ID, PROTECTED_REGISTRATION, null), true),
+			arguments("a person without a row in registry_person", new Protection(null, null, REGISTRY_PARTY_ID, null, null, null), true),
+			arguments("the fixed level when nothing else is known", new Protection(null, null, null, null, null, PROTECTED_REGISTRATION), true),
+			arguments("the fixed level beside a person without protection", new Protection(null, null, REGISTRY_PARTY_ID, REGISTRY_PARTY_ID, NONE, PROTECTED_REGISTRATION), false),
+			arguments("the fixed level beside a customer without protection", new Protection(null, NONE, null, null, null, SECRECY_MARKING), false),
+			arguments("the highest of the levels", new Protection(NONE, NONE, REGISTRY_PARTY_ID, REGISTRY_PARTY_ID, SECRECY_MARKING, null), true),
+			arguments("nothing known", new Protection(null, null, null, null, null, null), false));
+	}
+
+	@Test
+	void findCustomersWithProtectedContactsInNamespaces() {
+		final var other = new Protection("other-id", null, SECRECY_MARKING, null, null, null, null);
+		when(contactRepositoryMock.findContactPersonProtectionInNamespaces(eq(MUNICIPALITY_ID), eq(List.of(CUSTOMER_ID, "other-id")), eq(List.of("BYGGR")), anyCollection()))
+			.thenReturn(List.of(new Protection(UNKNOWN, null, null, null, null, null), other, other));
+
+		final var result = contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, List.of(CUSTOMER_ID, "other-id"), List.of("BYGGR"));
+
+		assertThat(result).containsExactlyInAnyOrder(CUSTOMER_ID, "other-id");
+		verifyNoMoreInteractions(contactRepositoryMock);
+	}
+
+	@Test
+	void findCustomersWithProtectedContactsOfNoCustomers() {
+		assertThat(contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, List.of(), List.of("BYGGR"))).isEmpty();
+
+		verifyNoInteractions(contactRepositoryMock, customerRepositoryMock, registryPersonRepositoryMock);
+	}
+
+	private record Protection(String getCustomerId, ProtectionLevel getPartyProtection, ProtectionLevel getCustomerLevel, String getRegistryPartyId, String getPersonPartyId,
+		ProtectionLevel getPersonLevel, ProtectionLevel getFallbackProtection)
+		implements
+		ContactPersonProtection {
+
+		Protection(final ProtectionLevel partyProtection, final ProtectionLevel customerLevel, final String registryPartyId, final String personPartyId, final ProtectionLevel personLevel,
+			final ProtectionLevel fallbackProtection) {
+			this(CUSTOMER_ID, partyProtection, customerLevel, registryPartyId, personPartyId, personLevel, fallbackProtection);
+		}
 	}
 
 	private static CustomerEntity customer() {

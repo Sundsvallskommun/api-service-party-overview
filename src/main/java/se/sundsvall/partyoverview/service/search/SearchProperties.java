@@ -9,14 +9,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * The relay and the reindexing of the search index, bound from {@code search} (§12).
+ * The customer search, the relay and the reindexing of the search index, bound from {@code search} (§12).
  *
+ * @param timeout how long OpenSearch may take to answer a search before it is given up with 504
  * @param relay   the relay
  * @param reindex the reindexing
  */
 @Validated
 @ConfigurationProperties("search")
-public record SearchProperties(@NotNull @Valid Relay relay, @NotNull @Valid Reindex reindex) {
+public record SearchProperties(@NotNull @DurationMin(millis = 1) Duration timeout, @NotNull @Valid Relay relay, @NotNull @Valid Reindex reindex) {
 
 	/**
 	 * @param batchSize        the most rows of the queue that the relay writes in one batch

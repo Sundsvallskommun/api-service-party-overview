@@ -1,0 +1,26 @@
+{
+	"content": [
+		{
+			"partyId": "9a130000-0000-4000-8000-000000000006",
+			"partyType": "PRIVATE",
+			"protectionLevel": "SECRECY_MARKING",
+			"classified": "J",
+			"name": "Petra Skyddad",
+			"addresses": [
+				{
+					"type": "POSTAL_ADDRESS",
+					"street": "Hemliga gatan 7",
+					"postalCode": "85240",
+					"city": "Sundsvall"
+				}
+			],
+			"hasProtectedContacts": false
+		}
+	],
+	"page": {
+		"size": 20,
+		"number": 0,
+		"totalElements": 1,
+		"totalPages": 1
+	}
+}

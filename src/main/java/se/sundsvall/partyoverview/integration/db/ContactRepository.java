@@ -13,6 +13,7 @@ import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.Missin
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.PersonReference;
 import se.sundsvall.partyoverview.integration.db.model.ContactEntity;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
+import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
@@ -167,6 +168,73 @@ public interface ContactRepository extends JpaRepository<ContactEntity, String> 
 	 */
 	@EntityGraph(attributePaths = "channels")
 	List<ContactEntity> findByEngagementIdIn(Collection<String> engagementIds, Sort sort);
+
+	/**
+	 * Reads, with one query and without loading any entity, the values that the protection levels of customers' contact
+	 * persons are worked out from: the contact persons of the customers themselves and of their engagements. Only the rows
+	 * where one of the values is among the levels, or whose person has no row in {@code registry_person}, are read. A
+	 * parenthesised OR across left joins cannot be derived.
+	 *
+	 * @param  municipalityId the customers' municipality, in which a contact person can be a customer too
+	 * @param  customerIds    the customers' ids, never empty
+	 * @param  levels         the levels, never empty
+	 * @return                the values of each row read
+	 */
+	@Query("""
+		select c.customer.id as customerId, c.partyProtection as partyProtection, cu.protectionLevel as customerLevel, c.registryPartyId as registryPartyId,
+		p.partyId as personPartyId, p.protection as personLevel, c.fallbackProtection as fallbackProtection
+		from ContactEntity c
+		left join CustomerEntity cu on cu.municipalityId = :municipalityId and cu.partyId = c.partyId
+		left join RegistryPersonEntity p on p.partyId = c.registryPartyId
+		where c.customer.id in :customerIds and c.contactType = se.sundsvall.partyoverview.integration.db.model.ContactType.CONTACT_PERSON
+		and (c.partyProtection in :levels or cu.protectionLevel in :levels or c.fallbackProtection in :levels
+		or (c.registryPartyId is not null and (p.id is null or p.protection in :levels)))""")
+	List<ContactPersonProtection> findContactPersonProtection(String municipalityId, Collection<String> customerIds, Collection<ProtectionLevel> levels);
+
+	/**
+	 * Reads the values as {@link #findContactPersonProtection(String, Collection, Collection)} does, but only of the rows
+	 * in some namespaces and without a namespace. A contact row of an engagement has the engagement's namespace.
+	 *
+	 * @param  municipalityId the customers' municipality, in which a contact person can be a customer too
+	 * @param  customerIds    the customers' ids, never empty
+	 * @param  namespaces     the namespaces, never empty
+	 * @param  levels         the levels, never empty
+	 * @return                the values of each row read
+	 */
+	@Query("""
+		select c.customer.id as customerId, c.partyProtection as partyProtection, cu.protectionLevel as customerLevel, c.registryPartyId as registryPartyId,
+		p.partyId as personPartyId, p.protection as personLevel, c.fallbackProtection as fallbackProtection
+		from ContactEntity c
+		left join CustomerEntity cu on cu.municipalityId = :municipalityId and cu.partyId = c.partyId
+		left join RegistryPersonEntity p on p.partyId = c.registryPartyId
+		where c.customer.id in :customerIds and c.contactType = se.sundsvall.partyoverview.integration.db.model.ContactType.CONTACT_PERSON
+		and (c.namespace in :namespaces or c.namespace is null)
+		and (c.partyProtection in :levels or cu.protectionLevel in :levels or c.fallbackProtection in :levels
+		or (c.registryPartyId is not null and (p.id is null or p.protection in :levels)))""")
+	List<ContactPersonProtection> findContactPersonProtectionInNamespaces(String municipalityId, Collection<String> customerIds, Collection<String> namespaces,
+		Collection<ProtectionLevel> levels);
+
+	/**
+	 * The values that a contact person's protection level is worked out from.
+	 */
+	interface ContactPersonProtection {
+
+		String getCustomerId();
+
+		ProtectionLevel getPartyProtection();
+
+		/** The level of the customer with the contact person's partyId in the municipality, or null when there is none. */
+		ProtectionLevel getCustomerLevel();
+
+		String getRegistryPartyId();
+
+		/** The partyId of the person's row in {@code registry_person}, or null when the row is missing. */
+		String getPersonPartyId();
+
+		ProtectionLevel getPersonLevel();
+
+		ProtectionLevel getFallbackProtection();
+	}
 
 	/**
 	 * A contact row, with the customer it belongs to.

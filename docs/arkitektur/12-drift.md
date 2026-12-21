@@ -47,7 +47,7 @@ protection:
   profile-refresh-interval: P30D # hela dagar. Varje profil hämtas om en gång per intervall utan ändringskö (beslut 59)
   unhealthy-after: PT30H         # larm när en person inte har kontrollerats på så länge (§12.3)
 search:
-  timeout: PT5S
+  timeout: PT5S                # under backend.read_timeout, så att en sökning utan svar ger 504 och inte 503 (§6.2)
   relay:
     batch-size: 500
     maximum-run-time: PT4M       # under relayns shedlock-lock-at-most-for (§6.2)

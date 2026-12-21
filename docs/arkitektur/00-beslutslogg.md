@@ -360,7 +360,8 @@ en manuell undantagsåtgärd.
 Sökfrågan är `simple_query_string` med AND och bara flaggorna `AND`, `OR`, `PHRASE`, `PRECEDENCE`, `WHITESPACE` och
 `ESCAPE`. Klienten kan alltså varken använda full Lucene-syntax, negation, prefix eller fuzzy. Frågan har högst 10 ord,
 filtret högst 10 namespaces, och OpenSearchs `indices.query.bool.max_clause_count` är 4096 ([§6.2]). Telefonfälten
-söks bara när frågan ser ut som ett telefonnummer, och referensfälten bara när frågan saknar blanksteg.
+söks bara när frågan ser ut som ett telefonnummer, och referensfälten bara när frågan saknar blanksteg. En fråga som
+bara är `*` skickas som `\*`, eftersom Lucene läser en ensam `*` som alla dokument oavsett flaggor.
 Kontaktuppgifter, engagemang, noteringar och etiketter indexeras i ett fält per namespace, t.ex.
 `contacts_ns_<namespace>`, och i ett globalt fält, inte som `nested`.
 
@@ -2096,6 +2097,18 @@ vid ett `cluster_block_exception` när disken är full eller 429 på varje omgå
 `attempts ≥ 5`. En reindexering som har misslyckats efter att kön tömdes har lämnat ett ofullständigt index, och inget i
 kön visar det. Priset är detsamma som i [beslut 96]: medan sökindexet är `RESTRICTED` larmar inte en oklassad partsroll
 eller ett misslyckat schemalagt jobb för sig.
+
+## Beslut 120: Sökningen hämtar kundernas id och läser träffarna själv
+
+Sökningen hämtar bara kundernas `id` ur OpenSearch, med en `EntityManager` utan transaktion. Träffarna läses sedan ur
+databasen i en egen read-only-transaktion, med en fråga per tabell och i OpenSearchs ordning ([§6.2]).
+
+**Valdes bort:** Att Hibernate Search laddar träffarna som entiteter i samma transaktion som sökningen.
+
+**Skäl:** En transaktion håller en databasanslutning från början. Den skulle då vara upptagen medan OpenSearch svarar,
+upp till `search.timeout`, och när OpenSearch är långsamt skulle sökningarna kunna ta poolens anslutningar från
+lyssnarna, de schemalagda jobben och resten av REST ([§12]). Träffen behöver också mer än kundens rad: personen i
+`registry_person`, adresserna och kontaktpersonernas nivåer, som ändå läses med egna frågor för hela sidan.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter

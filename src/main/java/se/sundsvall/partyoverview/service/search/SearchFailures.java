@@ -10,35 +10,39 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.hibernate.TransactionException;
 import org.hibernate.exception.JDBCConnectionException;
 import org.hibernate.exception.LockAcquisitionException;
+import org.hibernate.search.util.common.SearchTimeoutException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.transaction.CannotCreateTransactionException;
 
 /**
  * Tells a failure to write to the search index that is an outage, after which the same write may succeed, from one
- * that is the document's own (§6.2).
+ * that is the document's own, and a failure to search the index that is a timeout or a refused query from an outage
+ * (§6.2).
  * <p>
  * An outage is an OpenSearch that cannot be reached, a timeout, a 5xx, a 429, a {@code cluster_block_exception} or an
  * {@code index_not_found_exception}, also for a single document in a bulk request, and a database that cannot be
  * reached or fails transiently, also when a transaction cannot be ended. Anything else, such as a mapping error or an
  * exception while the document is built, is the document's own.
  * <p>
- * Hibernate Search writes OpenSearch's answer in its messages, and the answer to a rejected document can quote a value
- * of the document. Only the status codes, the error types and Hibernate Search's message codes are therefore read from
- * the messages, and {@link #describe} gives nothing else.
+ * Hibernate Search writes the request and OpenSearch's answer in its messages. The request holds the document or the
+ * query, and the answer can quote a value of either. Only the status codes, the error types and Hibernate Search's
+ * message codes are therefore read from the answer, and {@link #describe} gives nothing else.
  */
 final class SearchFailures {
 
 	private static final Pattern RESPONSE_STATUS = Pattern.compile("^(\\d{3}) '");
 	private static final Pattern ITEM_STATUS = Pattern.compile("\"status\"\\s*+:\\s*+(\\d{3})");
 	private static final Pattern ERROR_TYPE = Pattern.compile("\"type\"\\s*+:\\s*+\"(\\w++)\"");
-	private static final Pattern MESSAGE_CODE = Pattern.compile("HSEARCH\\d{6}");
+	private static final Pattern MESSAGE_CODE = Pattern.compile("^HSEARCH\\d{6}");
 	private static final String RESPONSE = "Response: ";
 	private static final Set<String> OUTAGE_ERROR_TYPES = Set.of(
 		"cluster_block_exception", // e.g. a full disk, which makes OpenSearch refuse writes
@@ -46,6 +50,8 @@ final class SearchFailures {
 	private static final Set<String> TIMEOUT_CODES = Set.of(
 		"HSEARCH400590", // the request took longer than the request timeout
 		"HSEARCH400010"); // OpenSearch answered 408
+	private static final Set<String> TOO_MANY_CLAUSES = Set.of("too_many_clauses", "too_many_nested_clauses");
+	private static final int BAD_REQUEST = 400;
 	private static final int TOO_MANY_REQUESTS = 429;
 	private static final int REQUEST_TIMEOUT = 408;
 	private static final int SERVER_ERROR = 500;
@@ -73,7 +79,7 @@ final class SearchFailures {
 				return true;
 			}
 			final var message = throwable.getMessage();
-			if (message != null && (TIMEOUT_CODES.stream().anyMatch(message::contains) || errorTypes(message).anyMatch(OUTAGE_ERROR_TYPES::contains)
+			if (message != null && (isTimeoutCode(message) || errorTypes(message).anyMatch(OUTAGE_ERROR_TYPES::contains)
 				|| statuses(message).stream().anyMatch(SearchFailures::isOutageStatus))) {
 				return true;
 			}
@@ -82,9 +88,31 @@ final class SearchFailures {
 	}
 
 	/**
-	 * @param  failure a failure to write to the search index
+	 * @param  failure a failure to search the index
+	 * @return         true if the search was given up because OpenSearch had not answered in time, or OpenSearch answered
+	 *                 that it timed out
+	 */
+	static boolean isTimeout(final Throwable failure) {
+		return chain(failure).stream().anyMatch(throwable -> throwable instanceof SearchTimeoutException
+			|| throwable.getMessage() != null && isTimeoutCode(throwable.getMessage()));
+	}
+
+	/**
+	 * @param  failure a failure to search the index
+	 * @return         true if OpenSearch refused the query for its form: it answered 400, or it had too many clauses,
+	 *                 which OpenSearch can answer with 500
+	 */
+	static boolean isRefusedQuery(final Throwable failure) {
+		return chain(failure).stream()
+			.map(Throwable::getMessage)
+			.filter(Objects::nonNull)
+			.anyMatch(message -> errorTypes(message).anyMatch(TOO_MANY_CLAUSES::contains) || statuses(message).contains(BAD_REQUEST));
+	}
+
+	/**
+	 * @param  failure a failure to write to or search the index
 	 * @return         the exception types, Hibernate Search's message codes, OpenSearch's status codes and error types of
-	 *                 the failure and its causes, without any value from the document
+	 *                 the failure and its causes, without any value from the document or the query
 	 */
 	static String describe(final Throwable failure) {
 		final var parts = new LinkedHashSet<String>();
@@ -92,12 +120,27 @@ final class SearchFailures {
 			parts.add(throwable.getClass().getSimpleName());
 			final var message = throwable.getMessage();
 			if (message != null) {
-				MESSAGE_CODE.matcher(message).results().forEach(code -> parts.add(code.group()));
+				code(message).ifPresent(parts::add);
 				statuses(message).forEach(status -> parts.add("status " + status));
 				errorTypes(message).forEach(parts::add);
 			}
 		}
 		return String.join(", ", parts);
+	}
+
+	/**
+	 * Hibernate Search's code of the message, which starts it, such as {@code HSEARCH400590}. A code further on can be
+	 * part of the request, with the document or the query.
+	 *
+	 * @return the code, or empty when the message does not start with one
+	 */
+	private static Optional<String> code(final String message) {
+		final var code = MESSAGE_CODE.matcher(message);
+		return code.find() ? Optional.of(code.group()) : Optional.empty();
+	}
+
+	private static boolean isTimeoutCode(final String message) {
+		return code(message).filter(TIMEOUT_CODES::contains).isPresent();
 	}
 
 	private static boolean isOutageStatus(final int status) {

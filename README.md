@@ -247,6 +247,7 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.jpa.properties.hibernate.search.backend.read_timeout`            | `10000` milliseconds                                                                                                                      |
 | `spring.jpa.properties.hibernate.search.indexing.listeners.enabled`      | `false`. Only the relay and the reindexing write to the index                                                                             |
 | `spring.jpa.properties.hibernate.search.schema_management.strategy`      | `none`. The service updates an existing index after the start, and a reindexing creates it                                                |
+| `search.timeout`                                                         | `PT5S`. A search that OpenSearch has not answered in this time gives 504. Must be shorter than `backend.read_timeout`                     |
 | `search.relay.batch-size`                                                | `500`. Rows of the search index queue per batch                                                                                           |
 | `search.relay.maximum-run-time`                                          | `PT4M`. A run of the relay ends after this long. Must be shorter than `scheduler.search-index-relay.shedlock-lock-at-most-for`            |
 | `search.relay.pause-after-outage`                                        | `PT10S`. After a run that stopped because OpenSearch or the database could not be used, only the scheduled run tries again this long      |
@@ -332,6 +333,8 @@ database is tested in JUnit tests, as above.
 - `GET /{municipalityId}/customers/{partyId}/engagements` returns the engagements, each with its own contact details
   and contact persons. One engagement and its history are read under `/engagements/{engagementId}`.
 - `GET /{municipalityId}/customers/{partyId}/workplaces` returns a company's workplaces, with the main workplace first.
+- `POST /{municipalityId}/customers/search` searches the municipality's customers. See
+  [Searching customers](#searching-customers).
 
 `namespace` is an optional query parameter that may be repeated. With it, only the details in those namespaces and the
 global ones are returned. Lists are pages of at most 100 items, with the items in `content` and `size`, `number`,
@@ -637,6 +640,25 @@ To turn the search on in an environment:
    missing. Until a reindexing has created it, `openSearch` is `RESTRICTED` with the detail `index`, and the relay
    leaves the queue as it is.
 3. Start a reindexing, as described below, to create the index and fill it from the database.
+
+### Searching customers
+
+`POST /{municipalityId}/customers/search` takes `query` and an optional `partyType` in the body. It returns a page of
+the customers where every word of the query is found in the name, the addresses, the contact details and contact
+persons, the engagements, the notes, or a company's business and workplaces. `namespace` limits the namespaces as for
+the lists. The query is in the body so that it never reaches a URL or a log row.
+
+- `400` for a query that is empty, longer than 255 characters or has more than 10 words, for more than 10 namespaces,
+  for a page beyond the first 10 000 hits, and for a query that OpenSearch refuses, for example with too many clauses.
+  A refused query gets a fixed text, never OpenSearch's message, and the log has a WARN without the query. With the
+  ceilings it happens only when the index has more namespaces than `max_clause_count` allows, about 90 for the largest
+  query without a filter.
+- `503` when the search is off, or when OpenSearch cannot be reached or answers with 5xx, 429 or
+  `cluster_block_exception`. The log has a WARN with the error's type.
+- `504` when OpenSearch has not answered within `search.timeout`, five seconds by default.
+
+A hit has the database's values when the search is made. A customer deleted directly in the database is not a hit,
+but it is counted in `totalElements` until a reindexing.
 
 ### A document that OpenSearch rejects
 
