@@ -31,7 +31,8 @@ import static se.sundsvall.partyoverview.integration.db.SearchIndexQueueReposito
  * {@value SearchIndexQueueRepository#MAX_ATTEMPTS} attempts is left alone until the customer is marked again.
  * <p>
  * A run that stops because OpenSearch or the database cannot be used pauses the runs after commit in this pod for
- * {@code search.relay.pause-after-outage}, so that only the scheduled run tries again until then.
+ * {@code search.relay.pause-after-outage}, so that only the scheduled run tries again until then. The log gets one row
+ * when such an outage starts and one when it is over.
  */
 @Component
 public class SearchIndexRelay {
@@ -48,6 +49,7 @@ public class SearchIndexRelay {
 	private final SearchProperties searchProperties;
 	private final Clock clock;
 	private volatile Instant pausedUntil = Instant.MIN;
+	private volatile boolean outage;
 
 	/**
 	 * @param  lockAtMostFor         how long the relay's lock lasts
@@ -84,10 +86,11 @@ public class SearchIndexRelay {
 		}
 		try {
 			relayBatches();
+			logEndOfOutage();
 			return Optional.empty();
 		} catch (final SearchIndexOutageException e) {
 			pause();
-			LOG.warn("The relay stopped, and the queue is left as it is: {}", e.getMessage());
+			logOutage(e.getMessage());
 			return Optional.of(e.getMessage());
 		} catch (final RuntimeException e) {
 			pause();
@@ -116,6 +119,27 @@ public class SearchIndexRelay {
 			LOG.info("The relay stopped when interrupted, and the queue may have rows left");
 		} else {
 			LOG.info("The relay stopped after {}, and the queue may have rows left", searchProperties.relay().maximumRunTime());
+		}
+	}
+
+	/**
+	 * Warns when an outage starts. The runs that stop during it are only logged on debug, since the relay tries again every
+	 * ten seconds.
+	 */
+	private void logOutage(final String reason) {
+		if (outage) {
+			LOG.debug("The relay stopped again, and the queue is left as it is: {}", reason);
+			return;
+		}
+		outage = true;
+		LOG.warn("The relay stopped, and the queue is left as it is until it can be written: {}", reason);
+	}
+
+	private void logEndOfOutage() {
+		// An interrupted run may have ended before it wrote anything, so it does not show that the outage is over
+		if (outage && !Thread.currentThread().isInterrupted()) {
+			outage = false;
+			LOG.info("The relay can write to the search index again");
 		}
 	}
 

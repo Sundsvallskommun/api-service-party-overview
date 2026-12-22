@@ -28,6 +28,7 @@ logbook:
 logging:
   level:
     root: 'INFO'
+    se.sundsvall.dept44.scheduling.Dept44SchedulerAspect: 'WARN' # Else a start and a done row every ten seconds from the search index relay
 protection:
   batch-size: 100 # Customers or persons per transaction in the nightly check
   legal-entity-not-found-backoff: P7D # How long LegalEntity is not called for a customer after it answered 404

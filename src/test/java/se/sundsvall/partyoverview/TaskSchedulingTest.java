@@ -9,13 +9,16 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
+import se.sundsvall.dept44.scheduling.Dept44SchedulerAspect;
 
 import static java.util.concurrent.TimeUnit.HOURS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Verifies that the scheduling pool size in application.yml lets one scheduled job run while another is in progress.
+ * Verifies that the scheduling pool size in application.yml lets one scheduled job run while another is in progress,
+ * and
+ * that dept44's rows for every run are left out of the log.
  * <p>
  * {@code TwoJobs} enables scheduling with {@code @EnableScheduling}, the same way {@link Application} does.
  * {@code ApplicationIT} checks that the real application has the pool.
@@ -37,6 +40,11 @@ class TaskSchedulingTest {
 			assertThat(jobs.firstDone.await(5, SECONDS)).isTrue();
 			assertThat(jobs.ranTogether).isTrue();
 		});
+	}
+
+	@Test
+	void leavesOutTheRowsThatEveryRunLogs() {
+		runner.run(context -> assertThat(context.getEnvironment().getProperty("logging.level." + Dept44SchedulerAspect.class.getName())).isEqualTo("WARN"));
 	}
 
 	@EnableScheduling

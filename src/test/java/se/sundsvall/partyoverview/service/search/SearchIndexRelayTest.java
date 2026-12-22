@@ -14,6 +14,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Limit;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
@@ -31,16 +33,21 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({
+	MockitoExtension.class, OutputCaptureExtension.class
+})
 @MockitoSettings(strictness = Strictness.LENIENT)
 class SearchIndexRelayTest {
 
+	private static final String OUTAGE_STARTED = "The relay stopped, and the queue is left as it is until it can be written";
+	private static final String OUTAGE_OVER = "The relay can write to the search index again";
 	private static final int BATCH_SIZE = 3;
 	private static final Duration MAXIMUM_RUN_TIME = Duration.ofMinutes(4);
 	private static final Duration LOCK_AT_MOST_FOR = Duration.ofMinutes(5);
@@ -122,6 +129,51 @@ class SearchIndexRelayTest {
 		verify(repository, never()).deleteByCustomerIdAndVersion(anyString(), anyLong());
 		verify(repository, never()).incrementAttempts(anyString(), anyLong());
 		verifyNoInteractions(deadlockRetry);
+	}
+
+	@Test
+	void logsAnOutageWhenItStartsAndWhenItIsOver(final CapturedOutput output) {
+		when(repository.findByPrioritizedAndAttemptsLessThanOrderByCreated(true, 5, Limit.of(3))).thenReturn(List.of(row("a", 0)));
+		failWithAnOutage();
+
+		relay.run();
+		relay.run();
+		relay.run();
+
+		assertThat(output).containsOnlyOnce(OUTAGE_STARTED).doesNotContain(OUTAGE_OVER);
+
+		doNothing().when(writer).write(anyCollection());
+		relay.run();
+		relay.run();
+
+		assertThat(output).containsOnlyOnce(OUTAGE_OVER);
+
+		failWithAnOutage();
+		relay.run();
+
+		assertThat(output.getOut().split(OUTAGE_STARTED, -1)).hasSize(3);
+	}
+
+	@Test
+	void anInterruptedRunDoesNotEndAnOutage(final CapturedOutput output) {
+		when(repository.findByPrioritizedAndAttemptsLessThanOrderByCreated(true, 5, Limit.of(3))).thenReturn(List.of(row("a", 0)));
+		failWithAnOutage();
+		relay.run();
+
+		Thread.currentThread().interrupt();
+		try {
+			relay.run();
+		} finally {
+			assertThat(Thread.interrupted()).isTrue();
+		}
+
+		assertThat(output).doesNotContain(OUTAGE_OVER);
+	}
+
+	private void failWithAnOutage() {
+		doAnswer(_ -> {
+			throw new SearchIndexOutageException("IOException");
+		}).when(writer).write(anyCollection());
 	}
 
 	@Test

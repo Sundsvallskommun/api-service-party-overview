@@ -253,6 +253,7 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `search.relay.pause-after-outage`                                        | `PT10S`. After a run that stopped because OpenSearch or the database could not be used, only the scheduled run tries again this long      |
 | `search.relay.unhealthy-after`                                           | `PT1H`, at least `PT1M`. How long a customer may wait in the search index queue before `openSearch` in `/actuator/health` is `RESTRICTED` |
 | `search.reindex.lock-at-most-for`                                        | `PT5M`, at least `PT30S`. How long the reindexing's lock outlives a pod that dies                                                         |
+| `logging.level.se.sundsvall.dept44.scheduling.Dept44SchedulerAspect`     | `WARN`. Leaves out dept44's start and done rows of every scheduled job, which the relay would log every ten seconds                       |
 | `scheduler.search-index-relay.*`                                         | The relay's `cron` (`*/10 * * * * *`), `shedlock-lock-at-most-for` and `maximum-execution-time` (`PT5M`)                                  |
 
 `integration.sources` is the list of sources that party-overview applies. A source name has only upper case letters A to

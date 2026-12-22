@@ -203,6 +203,11 @@ resilience4j:
   ([beslut 122]). Meddelande-id är också ett UUID och maskeras i loggradernas
   meddelanden, men det finns omaskerat i den tekniska loggen. Request-id står i ett eget fält, som maskningen inte
   rör, och ett meddelandes loggrader hittas med det.
+- dept44 loggar på INFO när ett schemalagt jobb startar och är klart. Sökindexets relay körs var tionde sekund, så
+  `Dept44SchedulerAspect` loggar bara från WARN. Det gäller alla schemalagda jobb. Fel och för långa körningar loggas
+  fortfarande, och de nattliga jobben loggar själva vad de gjorde. När relayn stoppas av ett avbrott loggas en WARN när
+  avbrottet börjar och en INFO när det är över, inte en rad per försök. Från det tredje stoppet i rad står
+  orsaken i detaljerna för jobbets health-indikator ([§6.2]).
 - Noteringarnas bilagor är högst 50 MB och lagras i MariaDB ([beslut 79]):
   - `max_allowed_packet` i party-overviews databas är minst 128 MB i varje miljö. Förvalet är 16 MB. Drivrutinen kan
     skicka filen som text, och då kan den bli upp till dubbelt så stor ([§13.2]).
@@ -342,4 +347,5 @@ resilience4j:
 [§11.1]: 11-publicerare.md#111-gemensamt-för-alla-publicerare
 [beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
 [beslut 122]: 00-beslutslogg.md#beslut-122-den-nattliga-kontrollen-namnger-den-kund-eller-person-som-ger-ett-fel
+[§6.2]: 06-rest-api.md#62-kundsökning-opensearch
 
