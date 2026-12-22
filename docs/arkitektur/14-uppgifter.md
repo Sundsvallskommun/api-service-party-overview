@@ -879,7 +879,8 @@ att ta reda på står i [§13.1].
   någon rad har `attempts ≥ 5`, när en rad har väntat längre än `search.relay.unhealthy-after` sedan den senaste
   reindexeringen slutade och när den senaste reindexeringen har `FAILED` eller `INTERRUPTED`. Den blir `DOWN` när kön
   inte går att läsa, och ingår inte i `readiness`.
-- `SearchSchemaInitializer` uppdaterar mappningen för ett befintligt index och skapar inget index som saknas.
+- `SearchSchemaInitializer` uppdaterar mappningen för ett befintligt index och skapar inget index som saknas. När
+  uppdateringen misslyckas blir `OpenSearchHealthIndicator` `RESTRICTED` med detaljen `mapping`.
 - En markering från `CONTACT_REMOVED` eller `CUSTOMER_DELETED` sätter `prioritized`, och relayn tar de prioriterade
   raderna före äldre rader utan prioritet ([§6.2]). En senare markering utan prioritet tar inte bort den. `EXPLAIN` i
   ett repository-test visar att relayns två frågor läser `idx_search_index_queue_prioritized_created_attempts` utan

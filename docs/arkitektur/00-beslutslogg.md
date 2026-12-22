@@ -2073,6 +2073,7 @@ profil inom `protection.profile-refresh-interval` ([beslut 59]). rabbitmq-topolo
 - när en rad i kön har väntat längre än `search.relay.unhealthy-after`, räknat från slutet av en reindexering som höll
   relayns lås under tiden
 - när den senaste reindexeringen har `FAILED` eller `INTERRUPTED`
+- när podden inte kunde uppdatera indexets mappning efter starten, tills en senare reindexering är klar
 
 Indikatorn är `DOWN` bara när kön eller jobben inte går att läsa ur databasen.
 

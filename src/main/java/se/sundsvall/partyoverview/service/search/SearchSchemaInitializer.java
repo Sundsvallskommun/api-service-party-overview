@@ -11,6 +11,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import se.sundsvall.partyoverview.integration.db.search.OpenSearchClient;
+import se.sundsvall.partyoverview.integration.db.search.SearchMappingState;
 import se.sundsvall.partyoverview.service.util.InterruptUtil;
 import se.sundsvall.partyoverview.service.util.SearchFailureUtil;
 
@@ -34,18 +35,21 @@ public class SearchSchemaInitializer {
 	private final EntityManagerFactory entityManagerFactory;
 	private final OpenSearchClient openSearchClient;
 	private final SearchAvailability searchAvailability;
+	private final SearchMappingState searchMappingState;
 	private final Duration pauseBetweenAttempts;
 
 	@Autowired
-	public SearchSchemaInitializer(final EntityManagerFactory entityManagerFactory, final OpenSearchClient openSearchClient, final SearchAvailability searchAvailability) {
-		this(entityManagerFactory, openSearchClient, searchAvailability, PAUSE_BETWEEN_ATTEMPTS);
+	public SearchSchemaInitializer(final EntityManagerFactory entityManagerFactory, final OpenSearchClient openSearchClient, final SearchAvailability searchAvailability,
+		final SearchMappingState searchMappingState) {
+		this(entityManagerFactory, openSearchClient, searchAvailability, searchMappingState, PAUSE_BETWEEN_ATTEMPTS);
 	}
 
 	SearchSchemaInitializer(final EntityManagerFactory entityManagerFactory, final OpenSearchClient openSearchClient, final SearchAvailability searchAvailability,
-		final Duration pauseBetweenAttempts) {
+		final SearchMappingState searchMappingState, final Duration pauseBetweenAttempts) {
 		this.entityManagerFactory = entityManagerFactory;
 		this.openSearchClient = openSearchClient;
 		this.searchAvailability = searchAvailability;
+		this.searchMappingState = searchMappingState;
 		this.pauseBetweenAttempts = pauseBetweenAttempts;
 	}
 
@@ -58,7 +62,8 @@ public class SearchSchemaInitializer {
 
 	/**
 	 * Brings the mapping of the index up to date if the index exists, with up to {@value #ATTEMPTS} attempts while
-	 * OpenSearch cannot be used, as {@link SearchFailureUtil#isOutage} tells it.
+	 * OpenSearch cannot be used, as {@link SearchFailureUtil#isOutage} tells it. An update that fails is recorded in
+	 * {@link SearchMappingState}, which the health of the search shows.
 	 *
 	 * @return true if the index exists and its mapping is up to date
 	 */
@@ -75,10 +80,12 @@ public class SearchSchemaInitializer {
 			} catch (final IOException | RuntimeException e) {
 				final var description = SearchFailureUtil.describe(e);
 				if (!SearchFailureUtil.isOutage(e)) {
+					searchMappingState.updateFailed();
 					LOG.error("The mapping of the search index could not be updated ({}). A reindexing creates the index anew", description);
 					return false;
 				}
 				if (attempt == ATTEMPTS) {
+					searchMappingState.updateFailed();
 					LOG.error("The mapping of the search index could not be updated in {} attempts ({}). A reindexing creates the index anew", ATTEMPTS, description);
 					return false;
 				}

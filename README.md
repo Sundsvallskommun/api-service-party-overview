@@ -660,6 +660,8 @@ curl -s 'localhost:9200/_cluster/settings?include_defaults=true&filter_path=**.m
     OpenSearch answers 429 to every batch, the batches are too large for it, and a smaller `search.relay.batch-size`
     helps.
   - the latest reindexing ended with `FAILED` or `INTERRUPTED` (detail `reindexing`), until a reindexing completes
+  - the index's mapping could not be updated when the pod started (detail `mapping`), until a reindexing started later
+    completes. When OpenSearch could not be reached, a restart of the pod also tries the update again.
 
   It is `DOWN` when the queue or the reindexing jobs cannot be read from the database. The details give the type of an
   error, never OpenSearch's message. It is not in the `readiness` group, so the service keeps taking traffic.

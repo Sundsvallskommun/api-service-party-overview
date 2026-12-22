@@ -338,6 +338,8 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
      därför från reindexeringens slut, och under en reindexering prövas villkoret inte alls.
    - när den senaste reindexeringen har `FAILED` eller `INTERRUPTED` (detaljen `reindexing`), eftersom indexet då kan
      vara ofullständigt, tills en reindexering får `COMPLETED`
+   - när podden inte kunde uppdatera mappningen efter starten (detaljen `mapping`), tills en reindexering som har startats
+     senare får `COMPLETED` eller podden startas om och uppdateringen lyckas
 
    Den blir `DOWN` när kön eller jobben inte går att läsa ur databasen. Detaljerna anger felets typ, aldrig OpenSearchs
    meddelande. Spring Boot Admin larmar som i [§12.1]. Indikatorn ingår inte i `readiness`.
@@ -392,7 +394,8 @@ bygger indexet med MassIndexer, i den ordningen. Svaret är 202 med jobbet i kro
 - `SearchSchemaInitializer` uppdaterar mappningen för ett befintligt index efter starten i en egen tråd, med upp till
   sex försök tio sekunder isär medan OpenSearch inte går att nå eller använda. Starten väntar inte på OpenSearch. Ett
   annat fel, t.ex. att OpenSearch avvisar mappningen efter en ändring som inte går att göra i ett befintligt index,
-  loggas som ERROR utan nya försök, och en reindexering bygger indexet med den nya mappningen. Ett index som saknas
+  loggas som ERROR utan nya försök, och en reindexering bygger indexet med den nya mappningen. När uppdateringen
+  misslyckas blir `OpenSearchHealthIndicator` `RESTRICTED` med detaljen `mapping`. Ett index som saknas
   skapas inte, utan lämnas åt en reindexering med en WARN. Ett tomt index skulle ge `UP` medan alla dokument saknas,
   medan ett index som saknas ger `RESTRICTED` med detaljen `index`.
 

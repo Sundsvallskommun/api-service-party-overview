@@ -86,9 +86,10 @@ se.sundsvall.partyoverview
 │  │  ├─ util/                  EnterpriseSniCodeUtil (räknar fram företagets SNI-koder ur arbetsställenas)
 │  │  └─ search/                CustomerDocument (dokumentets fält som en ren funktion av raderna), CustomerRows,
 │  │                            CustomerDocumentReader (läser raderna med projektioner), CustomerDocumentBinder,
-│  │                            SearchAnalysisConfigurer, OpenSearchHealthIndicator, OpenSearchClient (Hibernate
-│  │                            Searchs REST-klient och indexets skrivnamn), CustomerSearchIndex (frågan mot
-│  │                            OpenSearch, som ger kundernas id, beslut 120), CustomerQuery (frågans värden)
+│  │                            SearchAnalysisConfigurer, OpenSearchHealthIndicator, SearchMappingState (om
+│  │                            mappningen inte gick att uppdatera), OpenSearchClient (Hibernate Searchs REST-klient
+│  │                            och indexets skrivnamn), CustomerSearchIndex (frågan mot OpenSearch, som ger
+│  │                            kundernas id, beslut 120), CustomerQuery (frågans värden)
 │  ├─ rabbitmq/                 MessageListener, MessageBodyReader (den strikta läsningen av kroppen),
 │  │  │                         RegistryChangeListener, DeadLetterHealthIndicator
 │  │  └─ configuration/         SourceProperties (kön, källorna och dead letter-suffixet),
