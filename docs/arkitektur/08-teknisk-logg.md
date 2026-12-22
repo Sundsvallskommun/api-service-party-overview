@@ -12,7 +12,7 @@ Ett meddelande kan ge flera rader per kund, t.ex. `ENGAGEMENT_REMOVED` följt av
 | `CUSTOMER_UPDATED`        | Ett `CUSTOMER UPDATE` tillämpades                                                                                                                                                                                                                                                        |
 | `CUSTOMER_DELETED`        | Kunden raderades ([§3.6])                                                                                                                                                                                                                                                                |
 | `ENGAGEMENT_CREATED`      | Kunden fick ett nytt engagemang                                                                                                                                                                                                                                                          |
-| `ENGAGEMENT_UPDATED`      | Ett befintligt engagemang uppdaterades. Det gäller även en rättning med samma version.                                                                                                                                                                                                   |
+| `ENGAGEMENT_UPDATED`      | Ett befintligt engagemang uppdaterades. Det gäller även en rättning med samma version, och varje engagemang i ett objekt som ett maskerat meddelande gäller, också hos kunder som inte finns i meddelandet ([§3.5]).                                                                     |
 | `ENGAGEMENT_REMOVED`      | Objektet raderades, eller kunden är inte längre part i det                                                                                                                                                                                                                               |
 | `STALE_MESSAGE_IGNORED`   | Meddelandet var äldre än det lagrade och ändrade ingenting                                                                                                                                                                                                                               |
 | `PROTECTION_CHANGED`      | Kundens effektiva skyddsnivå ändrades ([§5.4]). Den nya nivån står i raden.                                                                                                                                                                                                              |
@@ -55,6 +55,11 @@ kommun genom API:et för den tekniska loggen ([beslut 90]).
 `CONTACT_REMOVED` gäller också en annan kund än den som meddelandet eller anropet gäller. Raden har kanalen,
 `message_id` eller `request_id` och kontaktradens källa, men inte objekttyp, objekt-id, operation, version och
 `performed_by`, av samma skäl.
+
+Alla rader från ett meddelande med `object.restricted = true` får `restricted = true`, också `STALE_MESSAGE_IGNORED`.
+API:t lämnar inte ut `sourceVersion` för dem, eftersom versionen ökar vid varje ändring av objektet och skulle visa hur
+ofta någon arbetar med det ([beslut 124]). Värdet sparas ändå i `source_version` för felsökning i databasen, och det
+lämnas inte ut när begränsningen har hävts.
 
 Vid `UPDATE` skrivs `STALE_MESSAGE_IGNORED` för meddelandets kundparter. En `DELETE` för `ERRAND`, `ASSET`,
 `CONTRACT` och `INVOICE` saknar parter, så där skrivs det för de kunder som har engagemang i objektet. Ett
@@ -126,4 +131,6 @@ Inget annat gallras efter en lagringstid, utom tombstones för `CUSTOMER`:
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 99]: 00-beslutslogg.md#beslut-99-api-designen-följer-rest-på-nivå-2
 [beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
+[§3.5]: 03-meddelanden.md#35-tillämpning
+[beslut 124]: 00-beslutslogg.md#beslut-124-begränsade-ärenden-i-sm-publiceras-maskerade
 

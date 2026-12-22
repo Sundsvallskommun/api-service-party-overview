@@ -5,11 +5,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
+import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.framework.Advised;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -40,6 +43,9 @@ import static se.sundsvall.partyoverview.service.message.MessageTestData.update;
  */
 @ExtendWith(OutputCaptureExtension.class)
 class ProtectionRefreshCustomerFlowTest extends AbstractProtectionRefreshFlowTest {
+
+	private static final String WAITS_FOR_A_PERSON = "%from registry_person %for update%";
+	private static final String CUSTOMERS_CLEANED = "customers that had nothing left";
 
 	/**
 	 * P1 has nothing left. At P2, P1 is a contact person in a source's object, an officer and a contact person from REST.
@@ -176,7 +182,9 @@ class ProtectionRefreshCustomerFlowTest extends AbstractProtectionRefreshFlowTes
 		}
 
 		assertThat(engagement(P1, SOURCE, OBJECT_ID)).isNotNull();
-		assertThat(output).doesNotContain("The transaction failed", "foreign key", "batch in the nightly check");
+		assertThat(output).contains(CUSTOMERS_CLEANED).doesNotContain("foreign key", "batch in the nightly check");
+		// The later pass over the persons runs beside the message, and the two may deadlock there and be run again
+		assertThat(output.getOut().split(CUSTOMERS_CLEANED, 2)[0]).doesNotContain("The transaction failed");
 		if ("cleanup".equals(first)) {
 			assertThat(customerId(P1)).isNotEqualTo(p1);
 			assertThat(outcomes(P1)).containsExactlyInAnyOrder("CUSTOMER_DELETED", "CUSTOMER_CREATED", "ENGAGEMENT_CREATED");
@@ -184,6 +192,36 @@ class ProtectionRefreshCustomerFlowTest extends AbstractProtectionRefreshFlowTes
 			assertThat(customerId(P1)).isEqualTo(p1);
 			assertThat(outcomes(P1)).containsExactly("ENGAGEMENT_CREATED");
 		}
+	}
+
+	/**
+	 * The cleanup has locked the row of a person that nothing points at when a message writes a customer that points at it.
+	 * The two then wait for each other, and the transaction that the database rolls back is run again.
+	 */
+	@Test
+	void aMessageThatPointsAtAPersonWhileItsRowIsDeletedIsAppliedAndThePersonHasARow(final CapturedOutput output) {
+		insertRegistryPerson(P1, NONE);
+		citizenLevels.put(P1, NONE);
+		final var message = new AtomicReference<CompletableFuture<Void>>();
+		final MethodInterceptor writeTheCustomerBeforeTheDeletion = invocation -> {
+			if ("deleteUnreferencedByIdIn".equals(invocation.getMethod().getName()) && message.get() == null) {
+				message.set(CompletableFuture.runAsync(() -> handle(update(1, privateParty(P1, "APPLICANT")))));
+				awaitWaiting(WAITS_FOR_A_PERSON, 1);
+			}
+			return invocation.proceed();
+		};
+		final var advised = (Advised) registryPersonRepository;
+		advised.addAdvice(0, writeTheCustomerBeforeTheDeletion);
+		try {
+			run();
+		} finally {
+			advised.removeAdvice(writeTheCustomerBeforeTheDeletion);
+		}
+		assertThat(message.get()).succeedsWithin(30, SECONDS);
+
+		assertThat(output).contains("The transaction failed in attempt 1 of 3").doesNotContain("batch in the nightly check");
+		assertThat(engagement(P1, SOURCE, OBJECT_ID)).isNotNull();
+		assertThat(registryPerson(P1)).isNotNull();
 	}
 
 	@Test

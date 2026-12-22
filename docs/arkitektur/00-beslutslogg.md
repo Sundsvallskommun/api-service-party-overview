@@ -2163,6 +2163,38 @@ databasen i en egen read-only-transaktion, med en fråga per tabell och i OpenSe
 upp till `search.timeout`, och när OpenSearch är långsamt skulle sökningarna kunna ta poolens anslutningar från
 lyssnarna, de schemalagda jobben och resten av REST ([§12]). Träffen behöver också mer än kundens rad: personen i
 `registry_person`, adresserna och kontaktpersonernas nivåer, som ändå läses med egna frågor för hela sidan.
+
+## Beslut 124: Begränsade ärenden i SM publiceras maskerade
+
+Ett ärende i SupportManagement med begränsad åtkomst publiceras som ett maskerat `UPDATE` med
+`object.restricted = true`. Begränsningen ger aldrig i sig ett `DELETE`, men ett ärende som inte ska synas av ett annat
+skäl publiceras som `DELETE` också när det är begränsat ([§11.2]). party-overview maskerar hela objektet ([§3.5]):
+
+- Varje engagemang i objektet finns kvar med referens, status och titeln `Begränsad åtkomst`, också hos parter som inte
+  är ärendeägare. De har ingen kategori, inga datum från källan och inga kontaktrader.
+- Historiken döljs för alla, också den som sparades före begränsningen. Den raderas inte och visas igen när
+  begränsningen hävs.
+- Kundens namn och adresser ändras inte, skyddet från källan står kvar och inga engagemang tas bort.
+- Den tekniska loggen lämnar inte ut versionen för ett maskerat meddelande, och meddelandet ändrar inte
+  `sourceModified` på ett engagemang som finns.
+
+Markeringen för känsligt ärende publiceras som `object.sensitive` och visas på engagemangen, men aldrig för ett
+begränsat ärende. Namespaces med åtkomstkontroll publiceras fortfarande inte alls ([beslut 51]).
+
+**Valdes bort:**
+
+- Att publicera `DELETE`, som för sekretessärenden i Casedata ([beslut 34]).
+- Att ta bort engagemangen för parter som inte är ärendeägare.
+- Att låta historiken från före begränsningen synas.
+- En egen version och en egen tidpunkt för de maskerade meddelandena.
+
+**Skäl:** Verksamheten kräver att ett begränsat ärende syns i kundvyn, men maskerat, och att kopplingarna till
+parterna syns för alla. Ett `DELETE` tar bort ärendet ur kundvyn. Raderas ett engagemang raderas dess historik för gott,
+eftersom källan inte skickar gamla aktiviteter igen. Den gamla historiken beskriver ärendet och skulle visa det som
+begränsningen döljer. Versionen ökar vid varje ändring av ärendet, så tillsammans med tidpunkten visar den hur ofta och
+när någon arbetar med det. En egen version och tidpunkt måste SupportManagement lagra och hålla i ordning mot den
+vanliga versionen. party-overview behöver bara låta bli att visa dem.
+
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet

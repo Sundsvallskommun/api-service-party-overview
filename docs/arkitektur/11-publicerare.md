@@ -155,6 +155,30 @@ avviker från punkt 2–6 enligt [beslut 107], [beslut 108] och [beslut 110], se
   partyId skickas med, eftersom de kan vara kontaktpersoner. `parameters` skickas aldrig.
 - **Utkast:** Ärenden med `lifecycle = DRAFT` ger ingen outbox-rad. Når grundladdningen ett utkast publicerar relayn
   `DELETE` ([beslut 26]). När ett utkast skickas in publiceras det som `UPDATE`.
+- **Begränsad åtkomst ([beslut 124]):** Ett ärende är begränsat när dess lista med behöriga användare inte är tom. Det
+  publiceras som ett maskerat `UPDATE`, och begränsningen ger aldrig i sig ett `DELETE`:
+  - Reglerna för `DELETE` i [§11.1] prövas först. Är ärendet raderat, ett utkast, i ett namespace utan opt-in eller i
+    ett med åtkomstkontroll publiceras `DELETE`, också när det är begränsat. Annars publiceras det maskerat.
+  - `object` har `restricted = true`, `reference`, `status` och titeln `Begränsad åtkomst`, och meddelandet har
+    `namespace`. `category`, `sourceCreated`, `sensitive` och allt annat om ärendet utelämnas.
+  - Parterna är ärendeägarna: stakeholders vars `role` innehåller `PRIMARY`, oavsett skiftläge. De skickas bara med id,
+    partytyp och roll, enligt reglerna under **Parter**. Namn, adresser och kanaler skickas inte. Meddelandet är en egen
+    projektion, smalare än SM:s maskerade vy, som visar ägarnas namn. Har ärendet ingen ägare är `parties` en tom lista.
+  - Outbox-raden skrivs bara när det som meddelandet visar ändras: begränsningen, statusen eller ägarna. En radering,
+    en restore och ett utkast som skickas in ger alltid en rad. Aktiviteterna är bara begränsningen och statusändringar,
+    utan `performedBy`.
+  - Relayn avgör efter ärendets aktuella tillstånd om meddelandet är maskerat. Är det maskerat tar den bort andra
+    aktiviteter, och `performedBy` på dem som är kvar, också ur rader som skrevs innan ärendet begränsades.
+  - `version` och `sourceModified` är som för andra ärenden. party-overview döljer det de skulle visa ([§3.5], [§8.1]).
+  - Att begränsa ett ärende och att häva begränsningen är publiceringspunkter. När begränsningen hävs publiceras hela
+    ärendet med högre version, `restricted = false` och en aktivitet för hävningen.
+  - Soft delete publiceras som `DELETE` också för ett begränsat ärende. Restore och grundladdningen publicerar det
+    maskerat.
+  - party-overview med C22 måste vara driftsatt i miljön innan SM publicerar där ([§13.2]). En version som inte känner
+    till `restricted` ignorerar fältet och visar historiken.
+- **Känsligt ärende:** `object.sensitive` är `true` när ärendet är markerat som känsligt, i varje meddelande om ett
+  ärende utan begränsad åtkomst. En ändring av markeringen är en publiceringspunkt. Ett maskerat meddelande
+  har aldrig fältet ([beslut 124]).
 - **Skyddad identitet:** SM har i dag ingen uppgift om skyddade personuppgifter på stakeholders och skickar därför inte
   `protection`. Skyddet för SM:s kunder kommer från folkbokföringen ([§5.4]).
 - **Grundladdning:** En ny `JobType` som går igenom ett namespace med keyset, med `ErrandsRepository.findIdsAfter`, som
@@ -565,4 +589,6 @@ faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar d
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 [beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
 [beslut 120]: 00-beslutslogg.md#beslut-120-outboxens-klasser-och-inställningar-heter-lika-hos-alla-publicerare
+[§8.1]: 08-teknisk-logg.md#81-utfall-i-den-tekniska-loggen
+[beslut 124]: 00-beslutslogg.md#beslut-124-begränsade-ärenden-i-sm-publiceras-maskerade
 
