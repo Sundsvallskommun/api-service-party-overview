@@ -7,7 +7,9 @@ Varje uppgift går att slå ihop för sig. Acceptanskriterierna kan klistras in 
 **CS**, **BY** och **IC** är publicerarna. **BY** är ByggR, som byggr-integrator publicerar, och **IC** är
 invoice-cache, som publicerar Raindances fakturor. Formatet (**F1**) ägs av beställaren, definieras i ett
 AsyncAPI-dokument i party-overview ([§3.1]) och byggs som uppgiften F1. Ändringskön för företag och personer (**F2**)
-ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. Det som återstår
+ägs av sin förvaltare, och SNI-kodernas sökväg i LegalEntity (**F3**) ägs av LegalEntitys förvaltare. **SMR1**, **SMR2**
+och **SMR5** ägs av SupportManagement och byggs utanför den här planen: de behöriga användarna på ärendet (SMR1), den
+maskerade vyn med regeln för vem som är ärendeägare (SMR2) och markeringen för känsligt ärende (SMR5). Det som återstår
 att ta reda på står i [§13.1].
 
 **Gäller alla uppgifter (Definition of Done):**
@@ -22,55 +24,56 @@ att ta reda på står i [§13.1].
 - Varje endpoint i party-overview som ändrar något deklarerar `X-Sent-By` som obligatorisk header, så att den står i
   `openapi.yaml` ([§6]).
 
-| Steg | Id  |                        Uppgift                        |         Beror på         |
-|------|-----|-------------------------------------------------------|--------------------------|
-| 1    | C1  | Projektgrund                                          | —                        |
-| 1    | T4  | Behörighet och klienter för Citizen och LegalEntity   | —                        |
-| 1    | F1  | Meddelandeformatet och AsyncAPI-dokumentet            | —                        |
-| 2    | C2  | Datamodell, Flyway och schemaverifiering              | C1                       |
-| 3    | C3  | Integrationer mot Citizen och LegalEntity             | C1, C2, T4               |
-| 4    | C4  | Partsroller via REST                                  | C2                       |
-| 5    | C5  | Meddelandekärnan                                      | C2, C3, C4, F1           |
-| 6    | C6  | Kundmeddelanden (`CUSTOMER`)                          | C5                       |
-| 7    | C7  | Läs-API för kund, kontakter, engagemang och historik  | C2, C3, C4               |
-| 8    | C8  | Noteringar                                            | C3, C5                   |
-| 9    | C9  | Kundradering via REST och API för teknisk logg        | C5, C6                   |
-| 10   | C10 | Skyddad identitet: nattlig kontroll                   | C3, C5, C7, C9           |
-| 11   | T2  | Egen OpenSearch-container per miljö                   | —                        |
-| 12   | C12 | Sökindex: Hibernate Search, kö och relay              | C2, C3, C5, T2           |
-| 13   | C13 | Sök-endpoint                                          | C5, C7, C12              |
-| 14   | T1  | Exchangen och kön i rabbitmq-topology                 | —                        |
-| 15   | C11 | RabbitMQ-lyssnare och `MessageIT`                     | C5, C6, C7, T1           |
-| 16   | SM1 | SupportManagement: outbox, relay och publicering      | T1, F1                   |
-| 17   | SM2 | SupportManagement: grundladdning                      | SM1                      |
-| 18   | CD1 | Casedata: outbox, relay och publicering               | T1, F1                   |
-| 19   | CD2 | Casedata: grundladdning                               | CD1                      |
-| 20   | PA1 | party-assets: outbox, relay och publicering           | T1, F1                   |
-| 21   | PA2 | party-assets: grundladdning via outbox                | PA1                      |
-| 22   | CT1 | contract: tidsstämplar                                | —                        |
-| 23   | CT2 | contract: outbox, relay och publicering               | CT1, T1, F1              |
-| 24   | CT3 | contract: grundladdning                               | CT2                      |
-| 25   | T3  | Ändringskön i rabbitmq-topology                       | F2, T1                   |
-| 26   | C14 | Företagsprofilen från ändringskön                     | C3, C5, C7, C11, T3, F2  |
-| 27   | C15 | Skyddskontroll från ändringskön                       | C7, C10, C14, F2         |
-| 28   | C16 | Kontaktpersoner via REST                              | C6, C7, C8, C9, C10, C13 |
-| 29   | CS1 | ContactSettings: outbox, relay och publicering        | T1, F1                   |
-| 30   | CS2 | ContactSettings: grundladdning                        | CS1                      |
-| 31   | C17 | Kontaktinställningar från ContactSettings             | C5, C6, C7, C9, C11, C12 |
-| 32   | C18 | SNI-kodernas sökväg                                   | C2, C3, C5, C7, F3       |
-| 33   | C19 | Etiketter                                             | C2, C5, C7, C9, C12, C13 |
-| 34   | T5  | Klassning av partsrollerna                            | —                        |
-| 35   | C20 | Bilagor på noteringar                                 | C2, C8                   |
-| 36   | BY1 | ByggR: verifiering i testmiljön                       | —                        |
-| 37   | T6  | Behörighet och klient för Party i byggr-integrator    | —                        |
-| 38   | BY2 | ByggR: hämtning, mappning och kopia                   | BY1, C3, T6              |
-| 39   | BY3 | ByggR: outbox, relay och publicering                  | BY2, T1, F1              |
-| 40   | BY4 | ByggR: grundladdning och vitlistor                    | BY2, BY3, T5             |
-| 41   | IC1 | invoice-cache: jämförelse, spärr och historik         | —                        |
-| 42   | T7  | invoice-cache som publicerare i rabbitmq-topology     | T1                       |
-| 43   | C21 | Fakturor i meddelandeformatet och party-overview      | C5, C11, F1              |
-| 44   | IC2 | invoice-cache: partyId, outbox, relay och publicering | IC1, T7, C21             |
-| 45   | IC3 | invoice-cache: grundladdning                          | IC1, IC2, C11, C21       |
+| Steg | Id  |                                        Uppgift                                        |           Beror på            |
+|------|-----|---------------------------------------------------------------------------------------|-------------------------------|
+| 1    | C1  | Projektgrund                                                                          | —                             |
+| 1    | T4  | Behörighet och klienter för Citizen och LegalEntity                                   | —                             |
+| 1    | F1  | Meddelandeformatet och AsyncAPI-dokumentet                                            | —                             |
+| 2    | C2  | Datamodell, Flyway och schemaverifiering                                              | C1                            |
+| 3    | C3  | Integrationer mot Citizen och LegalEntity                                             | C1, C2, T4                    |
+| 4    | C4  | Partsroller via REST                                                                  | C2                            |
+| 5    | C5  | Meddelandekärnan                                                                      | C2, C3, C4, F1                |
+| 6    | C6  | Kundmeddelanden (`CUSTOMER`)                                                          | C5                            |
+| 7    | C7  | Läs-API för kund, kontakter, engagemang och historik                                  | C2, C3, C4                    |
+| 8    | C8  | Noteringar                                                                            | C3, C5                        |
+| 9    | C9  | Kundradering via REST och API för teknisk logg                                        | C5, C6                        |
+| 10   | C10 | Skyddad identitet: nattlig kontroll                                                   | C3, C5, C7, C9                |
+| 11   | T2  | Egen OpenSearch-container per miljö                                                   | —                             |
+| 12   | C12 | Sökindex: Hibernate Search, kö och relay                                              | C2, C3, C5, T2                |
+| 13   | C13 | Sök-endpoint                                                                          | C5, C7, C12                   |
+| 14   | T1  | Exchangen och kön i rabbitmq-topology                                                 | —                             |
+| 15   | C11 | RabbitMQ-lyssnare och `MessageIT`                                                     | C5, C6, C7, T1                |
+| 16   | C22 | Begränsade ärenden och känslighetsmarkeringen i meddelandeformatet och party-overview | C5, C7, C11, C12, C13, F1     |
+| 17   | SM1 | SupportManagement: outbox, relay och publicering                                      | T1, F1, C22, SMR1, SMR2, SMR5 |
+| 18   | SM2 | SupportManagement: grundladdning                                                      | SM1, C22, SMR1, SMR2, SMR5    |
+| 19   | CD1 | Casedata: outbox, relay och publicering                                               | T1, F1                        |
+| 20   | CD2 | Casedata: grundladdning                                                               | CD1                           |
+| 21   | PA1 | party-assets: outbox, relay och publicering                                           | T1, F1                        |
+| 22   | PA2 | party-assets: grundladdning via outbox                                                | PA1                           |
+| 23   | CT1 | contract: tidsstämplar                                                                | —                             |
+| 24   | CT2 | contract: outbox, relay och publicering                                               | CT1, T1, F1                   |
+| 25   | CT3 | contract: grundladdning                                                               | CT2                           |
+| 26   | T3  | Ändringskön i rabbitmq-topology                                                       | F2, T1                        |
+| 27   | C14 | Företagsprofilen från ändringskön                                                     | C3, C5, C7, C11, T3, F2       |
+| 28   | C15 | Skyddskontroll från ändringskön                                                       | C7, C10, C14, F2              |
+| 29   | C16 | Kontaktpersoner via REST                                                              | C6, C7, C8, C9, C10, C13      |
+| 30   | CS1 | ContactSettings: outbox, relay och publicering                                        | T1, F1                        |
+| 31   | CS2 | ContactSettings: grundladdning                                                        | CS1                           |
+| 32   | C17 | Kontaktinställningar från ContactSettings                                             | C5, C6, C7, C9, C11, C12      |
+| 33   | C18 | SNI-kodernas sökväg                                                                   | C2, C3, C5, C7, F3            |
+| 34   | C19 | Etiketter                                                                             | C2, C5, C7, C9, C12, C13      |
+| 35   | T5  | Klassning av partsrollerna                                                            | —                             |
+| 36   | C20 | Bilagor på noteringar                                                                 | C2, C8                        |
+| 37   | BY1 | ByggR: verifiering i testmiljön                                                       | —                             |
+| 38   | T6  | Behörighet och klient för Party i byggr-integrator                                    | —                             |
+| 39   | BY2 | ByggR: hämtning, mappning och kopia                                                   | BY1, C3, T6                   |
+| 40   | BY3 | ByggR: outbox, relay och publicering                                                  | BY2, T1, F1                   |
+| 41   | BY4 | ByggR: grundladdning och vitlistor                                                    | BY2, BY3, T5                  |
+| 42   | IC1 | invoice-cache: jämförelse, spärr och historik                                         | —                             |
+| 43   | T7  | invoice-cache som publicerare i rabbitmq-topology                                     | T1                            |
+| 44   | C21 | Fakturor i meddelandeformatet och party-overview                                      | C5, C11, F1                   |
+| 45   | IC2 | invoice-cache: partyId, outbox, relay och publicering                                 | IC1, T7, C21                  |
+| 46   | IC3 | invoice-cache: grundladdning                                                          | IC1, IC2, C11, C21            |
 
 ## C1 — Projektgrund
 
@@ -1084,7 +1087,12 @@ att ta reda på står i [§13.1].
 
 ## SM1 — SupportManagement: outbox, relay och publicering
 
-**Bygg:** enligt [§11.1] och [§11.2].
+**Bygg:** enligt [§11.1] och [§11.2]. I [§11.2] ingår:
+
+- Den maskerade projektionen för ett ärende med begränsad åtkomst, med ägarregeln från SMR2, och relayns val av den
+  efter ärendets aktuella tillstånd ([beslut 124]).
+- `object.sensitive` från markeringen i SMR5.
+- Publiceringspunkterna för begränsningen, hävningen och markeringen för känsligt ärende.
 
 **Acceptans:**
 
@@ -1128,6 +1136,21 @@ att ta reda på står i [§13.1].
   körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
 - Med `integration.party-overview.outbox-publisher.enabled: false` publicerar relayn inget, och outbox-raderna skrivs
   ändå. När egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
+- Ett ärende med begränsad åtkomst publiceras som `UPDATE` med `restricted = true`, `reference`, `status`, `namespace`
+  och titeln `Begränsad åtkomst`, och aldrig som `DELETE`. Meddelandet har inte `category`, `sourceCreated` eller
+  `sensitive` ([§11.2], [beslut 124]).
+- Det maskerade meddelandets parter är bara stakeholders vars `role` innehåller `PRIMARY`, oavsett skiftläge, med id,
+  partytyp och roll. Namn, adresser och kanaler finns inte. Ett ärende utan ägare publiceras med en tom lista.
+- Medan ärendet är begränsat ger en ändring av begränsningen, statusen eller ägarna en outbox-rad, och ingen annan
+  ändring gör det, utom en radering eller restore. Meddelandets aktiviteter är bara begränsningen och statusändringar,
+  utan `performedBy`.
+- Begränsas ärendet medan en äldre outbox-rad väntar blir meddelandet maskerat, utan den radens övriga aktiviteter och
+  utan `performedBy`.
+- När begränsningen hävs publiceras hela ärendet med högre version, `restricted = false` och en aktivitet för
+  hävningen.
+- Soft delete av ett begränsat ärende publiceras som `DELETE`, och restore som ett maskerat `UPDATE`.
+- Ett ärende som är markerat som känsligt publiceras med `sensitive = true` i varje meddelande så länge det inte är
+  begränsat. Både att sätta och att ta bort markeringen ger en outbox-rad.
 
 ## SM2 — SupportManagement: grundladdning
 
@@ -1143,6 +1166,8 @@ att ta reda på står i [§13.1].
   jobbet är aktivt ger 409.
 - Når jobbet ett utkast publiceras det som `DELETE` ([beslut 26]).
 - Pågående ändringar publiceras i rätt ordning per ärende.
+- Ärenden med begränsad åtkomst publiceras maskerade, som `UPDATE` med `restricted = true`, och känsliga ärenden utan
+  begränsning med `sensitive = true` ([§11.2], [beslut 124]).
 
 ## CD1 — Casedata: outbox, relay och publicering
 
@@ -2096,6 +2121,49 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 - En grundladdning är gjord i testmiljön. Antalet rader för `INVOICE` i `source_object` som inte är raderade stämmer
   med antalet fakturor i cachen, och tiden den tog står i uppgiften ([§13.3]).
 
+## C22 — Begränsade ärenden och känslighetsmarkeringen i meddelandeformatet och party-overview
+
+**Bygg:** enligt [beslut 124].
+
+- `restricted` och `sensitive`, valfria booleska fält i `object`, i AsyncAPI-dokumentet, med regenererade
+  meddelandeklasser ([§3.1]).
+- `restricted` och `sensitive` på `source_object` och `restricted` på `technical_log`, i Flyway och i entiteterna
+  ([§4.3], [§4.4]).
+- Tillämpningen av ett maskerat meddelande enligt [§3.5]: hela objektet maskeras, kontaktraderna töms ([§5.3]), namn och
+  adresser ändras inte ([§5.2]), `source_modified` behålls och steg 5 och 7 görs inte.
+- Omindexering av alla objektets kunder när det begränsas, maskeras på nytt eller hävs ([§6.2]).
+- `Engagement.restricted` och `Engagement.sensitive`, och en tom historik för ett engagemang i ett begränsat objekt
+  ([§6], [§6.1]).
+- `TechnicalLogEntry.sourceVersion` utelämnas på rader från ett maskerat meddelande ([§8.1]).
+- Ett `UPDATE` med högre version utan begränsning återställer engagemangen, visar historiken igen och stämmer av
+  parterna ([§3.5]).
+
+**Acceptans:**
+
+- Ett begränsat ärende syns hos ägaren som ett engagemang med `restricted = true`, referensen, statusen, namespacet och
+  titeln `Begränsad åtkomst`, utan kategori, utan datum från källan, utan `sensitive` och utan historik.
+- Engagemanget för en medsökande som inte finns i det maskerade meddelandet finns kvar medan ärendet är begränsat, med
+  de maskerade uppgifterna och sina egna roller, utan kontaktkanaler, kontaktpersoner och historik.
+- Historik som sparades före begränsningen returneras inte medan ärendet är begränsat, och returneras igen när
+  begränsningen har hävts.
+- En sökning på ärendets gamla titel, eller på en av dess kontaktpersoners namn eller telefonnummer, hittar inte
+  ärendets kunder genom ärendet medan det är begränsat. När begränsningen har hävts gör den det (`CustomerSearchIT`).
+- Kundens namn och adresser från alla källor är oförändrade efter ett maskerat meddelande, också när meddelandet har ett
+  namn. Ett maskerat meddelande utan parter tar inte bort något engagemang.
+- Ett engagemang vars part har en roll utan klassning maskeras också ([§5.3]).
+- När begränsningen hävs får en part som lades till under tiden sitt engagemang, och en part som togs bort förlorar
+  sitt.
+- Ett `UPDATE` med `sensitive = true` ger `Engagement.sensitive = true` på varje engagemang i objektet. Ett senare
+  `UPDATE` utan fältet, eller med `false`, tar bort det.
+- Ett maskerat meddelande ändrar inte `sourceModified` på engagemangen som finns, och ett nytt engagemang får tidpunkten
+  då meddelandet tillämpades. När begränsningen har hävts följer `sourceModified` meddelandena igen.
+- Raderna i den tekniska loggen från ett maskerat meddelande har ingen `sourceVersion` i API:t, inte heller
+  `STALE_MESSAGE_IGNORED` och inte heller när begränsningen har hävts. Värdet finns i databasen.
+- Ett meddelande utan `restricted` och `sensitive` hanteras precis som förut.
+- AsyncAPI-dokumentet har de två fälten, och dess `info.version` är höjd.
+- `MessageIT` ([§10]) får fallen: begränsning, ett maskerat meddelande till, ett maskerat meddelande utan parter, en
+  medsökandes engagemang, hävning och känslighetsmarkeringen.
+
 [§3.1]: 03-meddelanden.md#31-krav-på-det-gemensamma-formatet
 [§3.2]: 03-meddelanden.md#32-topologi
 [§3.3]: 03-meddelanden.md#33-flödet-genom-tjänsten
@@ -2192,4 +2260,5 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events
 [beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
 [beslut 122]: 00-beslutslogg.md#beslut-122-den-nattliga-kontrollen-namnger-den-kund-eller-person-som-ger-ett-fel
+[beslut 124]: 00-beslutslogg.md#beslut-124-begränsade-ärenden-i-sm-publiceras-maskerade
 

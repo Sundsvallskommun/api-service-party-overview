@@ -69,7 +69,7 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
 | `GET /{municipalityId}/customers/{partyId}/engagements?namespace=&objectType=`           | Engagemang, vart och ett med kundens kontaktuppgifter och kontaktpersonerna i sitt objekt ([§5.3]). Filter `namespace` och `objectType`, där `?objectType=` utan värde räknas som inget filter. Sorteras förvalt på `sourceModified,desc`.                                                                                                                                                   | 200, 400, 404                                                                                                                                                                                                                                        |
 | `GET /{municipalityId}/customers/{partyId}/workplaces`                                   | Företagets arbetsställen, med huvudarbetsstället först och sedan efter namn ([§5.5]). En kund utan profil ger en tom sida.                                                                                                                                                                                                                                                                   | 200, 400, 404                                                                                                                                                                                                                                        |
 | `GET /{municipalityId}/customers/{partyId}/engagements/{engagementId}`                   | Ett engagemang, med kundens kontaktuppgifter och kontaktpersonerna i sitt objekt                                                                                                                                                                                                                                                                                                             | 200, 400, 404                                                                                                                                                                                                                                        |
-| `GET /{municipalityId}/customers/{partyId}/engagements/{engagementId}/history`           | Historik, förvalt `occurred,desc`                                                                                                                                                                                                                                                                                                                                                            | 200, 400, 404                                                                                                                                                                                                                                        |
+| `GET /{municipalityId}/customers/{partyId}/engagements/{engagementId}/history`           | Historik, förvalt `occurred,desc`. Ett engagemang med `restricted = true` ger en tom sida ([beslut 124]).                                                                                                                                                                                                                                                                                    | 200, 400, 404                                                                                                                                                                                                                                        |
 | `GET /{municipalityId}/customers/{partyId}/notes?namespace=`                             | Kundens noteringar enligt filtret, förvalt `created,desc`                                                                                                                                                                                                                                                                                                                                    | 200, 400, 404                                                                                                                                                                                                                                        |
 | `POST /{municipalityId}/customers/{partyId}/notes`                                       | Skapar en notering och vid behov kunden ([§7.2]). Kropp: `namespace` (valfritt, saknas det blir noteringen global), `subject` högst 255 tecken och `body` (krav) högst 10 000 ([beslut 78]). `createdBy` sätts från `X-Sent-By`.                                                                                                                                                             | 201 med Location, 400, 404 om parten är okänd, 502 om Citizen eller LegalEntity avvisar anropet, 503 om partytypen inte går att avgöra                                                                                                               |
 | `GET /{municipalityId}/customers/{partyId}/notes/{noteId}`                               | En notering, med versionen som `ETag`                                                                                                                                                                                                                                                                                                                                                        | 200, 400, 404                                                                                                                                                                                                                                        |
@@ -175,14 +175,19 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
     skapades. I kundens `labels[]` och under `/customers/{partyId}/labels` är de när och av vem den lades på kunden
     (`customer_label`).
   - `Engagement`: `id`, `namespace`, `objectType`, `source`, `objectId`, `reference`, `category`, `title`, `status`,
-    `roles[]`, `validFrom`, `validTo`, `sourceCreated`, `sourceModified`, `protectionLevel`, `contactChannels[]` med
-    kundens kontaktuppgifter i objektet och `contactPersons[]` med objektets kontaktpersoner, utan `id` och `version`
-    ([§5.3]). `namespace` saknas för ett globalt engagemang. `protectionLevel` är kundens nivå, som också gäller
-    kundens uppgifter i engagemanget ([§5.4], [beslut 103]).
+    `roles[]`, `validFrom`, `validTo`, `sourceCreated`, `sourceModified`, `restricted`, `sensitive`, `protectionLevel`,
+    `contactChannels[]` med kundens kontaktuppgifter i objektet och `contactPersons[]` med objektets
+    kontaktpersoner, utan `id` och `version` ([§5.3]). `namespace` saknas för ett globalt engagemang.
+    `protectionLevel` är kundens nivå, som också gäller kundens uppgifter i engagemanget ([§5.4], [beslut 103]).
+    `restricted` och `sensitive` gäller hela objektet ([§4.3]). Är `restricted` sant har engagemanget
+    `reference`, `status`, `namespace`, `roles[]` och titeln `Begränsad åtkomst`, men inte `category`, `validFrom`,
+    `validTo`, `sourceCreated` eller `sensitive`, och båda kontaktlistorna är tomma. `sourceModified`
+    är då inte tidpunkten när objektet senast ändrades i källan ([§3.5], [beslut 124]).
   - `HistoryEntry`: `type`, `description`, `performedBy` (`type` och `value`, som i meddelandet, [§3.1]) och
     `occurred`, för både engagemangets och noteringens historik
   - `TechnicalLogEntry`: `outcome`, `channel`, `source`, `objectType`, `objectId`, `operation`, `sourceVersion`,
-    `messageId`, `requestId`, `performedBy`, `protectionLevel` och `created` ([§8.1])
+    `messageId`, `requestId`, `performedBy`, `protectionLevel` och `created` ([§8.1]). `sourceVersion` saknas på rader
+    från ett meddelande med `object.restricted = true`.
   - `Address`: `type`, `careOf`, `street`, `postalCode`, `city` och `country` ([§5.2])
   - `ContactPerson`: `id`, `version`, `namespace`, `name`, `role`, `contactChannels[]`, `address`, `protectionLevel`,
     `classified` och `protectedNr` ([§5.3]). `namespace` saknas för en global kontaktperson. `id` och `version` finns
@@ -265,6 +270,10 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
   anger, eller i alla namespaces när filtret saknas. Sökningen följer samma filter som listorna ([§5.1]).
 - En skyddad kund indexeras som andra kunder ([beslut 39]). Skyddade kontaktpersoner indexeras också, och träffen
   visar dem med `hasProtectedContacts` (se *Svar* nedan).
+- Engagemangen i ett objekt med begränsad åtkomst indexeras med titeln `Begränsad åtkomst`, utan kategori och utan
+  kontaktrader. Referensen och `objectId` är sökbara som vanligt. Alla objektets kunder markeras när objektet
+  begränsas, maskeras på nytt eller hävs, eftersom varje sådant meddelande skriver en rad i den tekniska loggen för dem
+  ([§3.5], [beslut 124]).
 - Personnummer indexeras aldrig.
 
 **Indexering**
@@ -523,4 +532,6 @@ Kroppens `toString` utelämnar frågan.
 [beslut 115]: 00-beslutslogg.md#beslut-115-relayn-avbryter-körningen-vid-första-misslyckade-publicering
 [beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
 [beslut 123]: 00-beslutslogg.md#beslut-123-sökningen-hämtar-kundernas-id-och-läser-träffarna-själv
+[§3.5]: 03-meddelanden.md#35-tillämpning
+[beslut 124]: 00-beslutslogg.md#beslut-124-begränsade-ärenden-i-sm-publiceras-maskerade
 

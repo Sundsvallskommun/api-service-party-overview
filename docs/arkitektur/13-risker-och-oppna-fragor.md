@@ -34,6 +34,7 @@ Del av [arkitekturen för party-overview](README.md).
 | Partsrollen `DEBTOR` för `INVOICE_CACHE` är satt via REST innan invoice-caches publicering slås på ([§12], [beslut 33]).                                                                                                                                                                 | Fakturorna. Utan rollen blir ingen fakturamottagare kund.                                                                                                         |
 | Dataskyddsombudet har svarat om fakturor till privatpersoner och enskilda firmor ([§13.1], fråga 10).                                                                                                                                                                                    | Publiceringen av fakturor i produktion (IC2, IC3)                                                                                                                 |
 | PDF:erna för fakturor som bara finns i R2 ligger på Samba-sharen, med R2:s `KUNDID` i filnamnet ([beslut 111]).                                                                                                                                                                          | PDF:en för de fakturorna i invoice-caches API och i kundvyn                                                                                                       |
+| party-overview med C22 är driftsatt i miljön innan SM:s publicering slås på där för något namespace, och innan SM:s grundladdning körs ([§11.2], [beslut 124]).                                                                                                                          | Publiceringen av SM:s ärenden (SM1, SM2). En version utan C22 ignorerar `object.restricted` och visar historiken för ett begränsat ärende.                        |
 
 ## 13.3 Risker
 
@@ -676,4 +677,6 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
 [beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events
 [beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
+[§11.2]: 11-publicerare.md#112-supportmanagement-errand
+[beslut 124]: 00-beslutslogg.md#beslut-124-begränsade-ärenden-i-sm-publiceras-maskerade
 

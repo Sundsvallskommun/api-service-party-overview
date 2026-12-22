@@ -516,16 +516,18 @@ Index: `idx_customer_label_label_id`, som hittar kunderna när en etikett radera
 partyId. De raderna blir tombstones när kunden raderas med `CUSTOMER DELETE` eller via REST, och den nattliga
 kontrollen gallrar dem efter 30 dagar ([§3.6], [beslut 101]). Övriga rader innehåller inga kunduppgifter.
 
-|        Kolumn         |     Typ      |                                      Null                                      |
-|-----------------------|--------------|--------------------------------------------------------------------------------|
-| `id`                  | varchar(36)  | nej                                                                            |
-| `municipality_id`     | varchar(8)   | nej                                                                            |
-| `object_type`         | varchar(32)  | nej                                                                            |
-| `source`              | varchar(64)  | nej                                                                            |
-| `object_id`           | varchar(255) | nej. Objektets id i källsystemet, och för `CUSTOMER` kundens partyId ([§4.2]). |
-| `version`             | bigint       | nej                                                                            |
-| `deleted`             | bit          | nej                                                                            |
-| `created`, `modified` | datetime(6)  | nej/ja                                                                         |
+|        Kolumn         |     Typ      |                                               Null                                                |
+|-----------------------|--------------|---------------------------------------------------------------------------------------------------|
+| `id`                  | varchar(36)  | nej                                                                                               |
+| `municipality_id`     | varchar(8)   | nej                                                                                               |
+| `object_type`         | varchar(32)  | nej                                                                                               |
+| `source`              | varchar(64)  | nej                                                                                               |
+| `object_id`           | varchar(255) | nej. Objektets id i källsystemet, och för `CUSTOMER` kundens partyId ([§4.2]).                    |
+| `version`             | bigint       | nej                                                                                               |
+| `deleted`             | bit          | nej                                                                                               |
+| `restricted`          | bit          | nej. Sant när källan har begränsat åtkomsten till objektet ([§3.5], [beslut 124]).                |
+| `sensitive`           | bit          | nej. Sant när objektet är markerat som känsligt i källan. Alltid falskt när `restricted` är sant. |
+| `created`, `modified` | datetime(6)  | nej/ja                                                                                            |
 
 Index:
 
@@ -534,25 +536,29 @@ Index:
 - `idx_source_object_object_type_deleted (object_type, deleted)`: den nattliga kontrollen hittar tombstonerna för
   `CUSTOMER` som ska gallras utan att läsa hela tabellen ([§5.4]).
 
+`restricted` och `sensitive` gäller hela objektet och står därför här och inte på engagemangen. Varje `UPDATE` som
+tillämpas sätter dem. De läses med engagemangen via objektets unika nyckel, med en fråga per sida.
+
 **`technical_log`**: den tekniska loggen ([beslut 11], [§8]). Tabellen har ingen FK.
 
-|       Kolumn       |     Typ      | Null |                            Anmärkning                             |
-|--------------------|--------------|------|-------------------------------------------------------------------|
-| `id`               | varchar(36)  | nej  |                                                                   |
-| `municipality_id`  | varchar(8)   | nej  |                                                                   |
-| `party_id`         | varchar(36)  | nej  |                                                                   |
-| `channel`          | varchar(16)  | nej  | `MESSAGE`, `REST` eller `SCHEDULER`                               |
-| `message_id`       | varchar(36)  | ja   | Vid kanalen `MESSAGE` ([§4.2])                                    |
-| `request_id`       | varchar(255) | ja   | Kapas till 255 tecken, eftersom headern inte har någon längdgräns |
-| `source`           | varchar(64)  | ja   |                                                                   |
-| `object_type`      | varchar(32)  | ja   |                                                                   |
-| `object_id`        | varchar(255) | ja   |                                                                   |
-| `operation`        | varchar(16)  | ja   | `UPDATE` eller `DELETE`                                           |
-| `source_version`   | bigint       | ja   |                                                                   |
-| `outcome`          | varchar(32)  | nej  | [§8.1]                                                            |
-| `performed_by`     | varchar(255) | ja   | Vid REST                                                          |
-| `protection_level` | varchar(32)  | ja   | Den nya nivån vid `PROTECTION_CHANGED`                            |
-| `created`          | datetime(6)  | nej  |                                                                   |
+|       Kolumn       |     Typ      | Null |                                                           Anmärkning                                                           |
+|--------------------|--------------|------|--------------------------------------------------------------------------------------------------------------------------------|
+| `id`               | varchar(36)  | nej  |                                                                                                                                |
+| `municipality_id`  | varchar(8)   | nej  |                                                                                                                                |
+| `party_id`         | varchar(36)  | nej  |                                                                                                                                |
+| `channel`          | varchar(16)  | nej  | `MESSAGE`, `REST` eller `SCHEDULER`                                                                                            |
+| `message_id`       | varchar(36)  | ja   | Vid kanalen `MESSAGE` ([§4.2])                                                                                                 |
+| `request_id`       | varchar(255) | ja   | Kapas till 255 tecken, eftersom headern inte har någon längdgräns                                                              |
+| `source`           | varchar(64)  | ja   |                                                                                                                                |
+| `object_type`      | varchar(32)  | ja   |                                                                                                                                |
+| `object_id`        | varchar(255) | ja   |                                                                                                                                |
+| `operation`        | varchar(16)  | ja   | `UPDATE` eller `DELETE`                                                                                                        |
+| `source_version`   | bigint       | ja   |                                                                                                                                |
+| `restricted`       | bit          | nej  | Sant när raden kommer från ett meddelande med `object.restricted = true`. `source_version` lämnas då inte ut i API:t ([§8.1]). |
+| `outcome`          | varchar(32)  | nej  | [§8.1]                                                                                                                         |
+| `performed_by`     | varchar(255) | ja   | Vid REST                                                                                                                       |
+| `protection_level` | varchar(32)  | ja   | Den nya nivån vid `PROTECTION_CHANGED`                                                                                         |
+| `created`          | datetime(6)  | nej  |                                                                                                                                |
 
 Index ([§8.2]):
 
@@ -673,4 +679,5 @@ jobb.
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
+[beslut 124]: 00-beslutslogg.md#beslut-124-begränsade-ärenden-i-sm-publiceras-maskerade
 

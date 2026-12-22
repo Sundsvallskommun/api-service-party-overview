@@ -47,6 +47,9 @@ En kund kan ha flera adresser, var och en med en typ ([beslut 57]):
 - Namn och adresser sätts från kundparten i varje tillämpat meddelande som har namn eller adresser. Det gäller bara om
   `customer.name_address_source_modified` är null eller ≤ meddelandets `sourceModified`. Då sätts
   `name_address_source_modified` till `sourceModified`.
+- Ett meddelande med `object.restricted = true` ändrar aldrig namn, adresser eller `name_address_source_modified`, inte
+  ens när det har namn eller adresser ([§3.5], [beslut 124]). En kund som skapas av ett sådant meddelande saknar namn
+  och adresser tills ett annat meddelande eller den nattliga kontrollen fyller i dem.
 - Uppgifterna ersätts som helhet: kundens adresser från källorna raderas och meddelandets skrivs. Ett meddelande som
   har namn men saknar adresser tömmer dem. Ett meddelande raderar inte adressen från Citizen ([beslut 21]).
 - Adressfälten trimmas, och tomma fält blir null. Identiska adresser, med samma typ och samma fält, sparas en gång. En
@@ -97,7 +100,9 @@ befintligt engagemang. I `CUSTOMER`-meddelanden är parten alltid kunden, oavset
 `UNCLASSIFIED` räknas som att rollen saknas. Ett `PUT` av källans roller ersätter också de raderna, och en roll som
 fortfarande saknas sparas på nytt nästa gång den förekommer ([§6.1]). Medan rollen saknas står ett befintligt
 engagemang kvar oförändrat. Aktiviteterna i meddelandena under tiden skrivs aldrig, ett nytt skydd från källan gäller
-inte, och kontaktpersoner som har tagits bort i källan står kvar ([§13.3]).
+inte, och kontaktpersoner som har tagits bort i källan står kvar ([§13.3]). Undantaget är ett maskerat meddelande, som
+maskerar också det engagemanget ([§3.5]). Hävs begränsningen innan rollen har klassats behåller engagemanget de
+maskerade uppgifterna tills rollen har klassats och objektet kommer på nytt, men historiken visas.
 
 För varje kunds engagemangsrad ersätts kontaktuppgifterna (`contact` med `engagement_id` = raden) med:
 
@@ -106,6 +111,10 @@ För varje kunds engagemangsrad ersätts kontaktuppgifterna (`contact` med `enga
   kontaktkanaler, en adress och kontaktpersonens partyId när det är känt.
 
 Alla rader får engagemangets namespace.
+
+Engagemangen i ett objekt med begränsad åtkomst har inga kontaktrader. Ett meddelande med `object.restricted = true`
+tömmer dem på varje engagemang i objektet och skriver inga nya, och de kommer tillbaka med meddelandet som häver
+begränsningen ([§3.5], [beslut 124]).
 
 Kanalernas värden trimmas, ett tomt värde sparas inte, och sedan sparas en kanal med samma typ och värde en gång
 ([§4.2]). Det gäller alla kanaler, också de från `CUSTOMER`-meddelanden, från REST och från ContactSettings.
@@ -796,4 +805,5 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [beslut 21]: 00-beslutslogg.md#beslut-21-namn-och-adress-nyast-vinner
 [beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
+[beslut 124]: 00-beslutslogg.md#beslut-124-begränsade-ärenden-i-sm-publiceras-maskerade
 

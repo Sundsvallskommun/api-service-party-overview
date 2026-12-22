@@ -65,6 +65,8 @@ borttaget fält fungerar därför.
 | `object.status`                                                               | sträng                                                                            | valfri                                                                 | Källans statuskod. Frontend översätter den.                                                                                                                                                                                                                                                           |
 | `object.validFrom`, `object.validTo`                                          | datum                                                                             | valfri                                                                 | Första och sista dagen objektet gäller. `validTo` ingår.                                                                                                                                                                                                                                              |
 | `object.sourceCreated`                                                        | tidpunkt med zon                                                                  | valfri                                                                 |                                                                                                                                                                                                                                                                                                       |
+| `object.restricted`                                                           | boolean                                                                           | valfri                                                                 | Sant när åtkomsten till objektet är begränsad i källan. Meddelandet är då maskerat och tillämpas enligt [§3.5] ([beslut 124]). Saknas fältet räknas det som falskt.                                                                                                                                   |
+| `object.sensitive`                                                            | boolean                                                                           | valfri                                                                 | Sant när objektet är markerat som känsligt i källan. Det är bara en upplysning och döljer inget. Skickas aldrig i ett maskerat meddelande. Saknas fältet räknas det som falskt.                                                                                                                       |
 | `parties[]`                                                                   | lista                                                                             | **krav** vid `UPDATE` (kan vara tom), för `CUSTOMER` även vid `DELETE` | Objektets parter. För `CUSTOMER` exakt en, med partyId eller ett legalId som inte är blankt, och den pekar ut kunden. Saknar den båda ignoreras meddelandet ([§3.5]). För `CONTACT_SETTING UPDATE` exakt en, med partyId, och den pekar ut personen. En `CONTACT_SETTING DELETE` behöver inga parter. |
 | `parties[].partyId`                                                           | UUID                                                                              | valfri                                                                 | Bör alltid skickas när publiceraren har det. Ett värde som inte är ett UUID, även en tom sträng, dead-letteras ([§3.7]).                                                                                                                                                                              |
 | `parties[].legalId`                                                           | sträng                                                                            | valfri                                                                 | Personnummer eller organisationsnummer enligt reglerna under tabellen. Används bara när partyId saknas, och party-overview mappar det och kastar det sedan. Ett blankt legalId räknas som att det saknas.                                                                                             |
@@ -84,7 +86,14 @@ En part som saknar både partyId och legalId kan bara bli kontaktperson ([§5.3]
 
 En `UPDATE` utan `parties` är ett valideringsfel och dead-letteras. En tom lista betyder att objektet inte har några
 parter. Då tas varje engagemang i objektet bort, och kunder som inte har något annat kvar raderas automatiskt
-([§3.6]). Publiceraren skickar därför aldrig en tom lista som standardvärde ([§11.1]).
+([§3.6]). Publiceraren skickar därför aldrig en tom lista som standardvärde ([§11.1]). Undantaget är ett maskerat
+meddelande, som aldrig tar bort något engagemang, inte heller med en tom lista.
+
+Ett meddelande med `object.restricted = true` är **maskerat** ([beslut 124]). Det har `object.reference`,
+`object.status` och titeln `Begränsad åtkomst`, men inte `object.category`, `object.validFrom`, `object.validTo`,
+`object.sourceCreated` eller `object.sensitive`. Parterna har bara id, `partyType` och `roles`, och aktiviteterna saknar
+`performedBy`. `version` och `sourceModified` är desamma som för andra meddelanden. [§3.5] beskriver hur party-overview
+tillämpar det.
 
 legalId skrivs utan bindestreck, och formatet beror på partytypen ([beslut 54]):
 
@@ -353,12 +362,39 @@ MessageListener (källornas kö)                       ingen transaktion
 5. Radera engagemangsrader för kunder som inte längre är parter (`ENGAGEMENT_REMOVED`), och räkna om skyddsnivån för
    dem som har engagemang kvar. En kund som finns kvar i objektet med roller som saknas i `party_role` behåller sitt
    engagemang oförändrat ([§5.3]).
-6. Sätt `source_object.version = v` och `deleted = false`.
+6. Sätt `source_object.version = v` och `deleted = false`, och `restricted` och `sensitive` från meddelandet. Ett fält
+   som saknas ger falskt.
 7. Radera de kunder från steg 5 som ska raderas automatiskt ([§3.6]).
 
 En kund som förekommer flera gånger i `parties` blir en enda rad, och rollerna slås ihop. Rollerna trimmas och jämförs
 skiftlägeskänsligt, som `engagement_role.role` gör ([§4.2]), så `Applicant` och `APPLICANT` blir två rader. En part
 utan roller och en blank roll har den tomma rollen `""` ([§5.3]). Den klassas men sparas inte i `engagement_role`.
+
+**Maskerat UPDATE** (`object.restricted = true`, [beslut 124])
+
+Det tillämpas som ett annat `UPDATE`, efter samma versionsmatris ([§3.4]), men med de här skillnaderna:
+
+- **Hela objektet maskeras.** Meddelandets namespace, referens och status skrivs på varje engagemang i objektet, också
+  hos kunder som inte finns i meddelandet. Titeln blir `Begränsad åtkomst`, och `category`, `source_created`,
+  `valid_from` och `valid_to` blir null, oavsett vad meddelandet har i de fälten.
+- **Kontaktraderna töms** på varje engagemang i objektet: kundens egna kanaler och objektets kontaktpersoner ([§5.3]).
+  Meddelandet ger inga nya.
+- **Roller och `party_protection`** skrivs bara för kunderna i meddelandet. Övriga kunders engagemang behåller sina.
+- **Namn och adresser** ändras aldrig ([§5.2]), så steg 3 räknar bara om skyddsnivån.
+- **`source_modified`** ändras inte på ett engagemang som finns. Ett nytt engagemang får tidpunkten då meddelandet
+  tillämpades. Kundvyn visar därför inte när någon senast arbetade med objektet, och objektet flyttas inte i listan.
+- **Steg 5 och 7 görs inte.** Inget engagemang tas bort och ingen kund raderas, inte heller när meddelandet saknar
+  parter.
+- **Aktiviteterna** skrivs som i steg 4, på engagemangen för kunderna i meddelandet. Historiken för alla engagemang i
+  objektet är dold så länge `source_object.restricted` är sant, också den som sparades tidigare ([§6.1]). Den raderas
+  inte.
+- **`ENGAGEMENT_UPDATED`** loggas för varje kund vars engagemang fanns, också dem som inte finns i meddelandet. Därmed
+  indexeras alla objektets kunder om ([§6.2]). Raderna i den tekniska loggen får `restricted = true` ([§8.1]).
+- **`sensitive`** blir falskt, oavsett vad meddelandet har.
+
+Begränsningen hävs av ett `UPDATE` med högre version utan `restricted`, eller med `false`. Det tillämpas som vanligt:
+engagemangen får tillbaka sina uppgifter ur meddelandet, historiken visas igen och parterna stäms av enligt steg 5. En
+part som lades till under begränsningen får då sitt engagemang, och en part som togs bort förlorar sitt.
 
 **DELETE för `ERRAND`, `ASSET`, `CONTRACT` och `INVOICE`**
 
@@ -541,4 +577,6 @@ konsument i en egen virtuell tråd ([§9], [§12]), så ändringskön står inte
 [beslut 114]: 00-beslutslogg.md#beslut-114-crm-object-behåller-alternate-exchange
 [beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
 [beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events
+[§6.2]: 06-rest-api.md#62-kundsökning-opensearch
+[beslut 124]: 00-beslutslogg.md#beslut-124-begränsade-ärenden-i-sm-publiceras-maskerade
 
