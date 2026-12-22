@@ -1,23 +1,5 @@
 {
 	"namespace": "BYGGR",
 	"subject": "Nytt samtal",
-	"body": "Anna ringde igen.",
-	"participants": [
-		{
-			"type": "partyId",
-			"value": "9A6F1A3E-2C4B-4D5E-8F70-1A2B3C4D5E67"
-		},
-		{
-			"type": "custom",
-			"value": " Bo Berg "
-		},
-		{
-			"type": "adAccount",
-			"value": "joe01doe"
-		},
-		{
-			"type": "partyId",
-			"value": "9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e67"
-		}
-	]
+	"body": "Anna ringde igen."
 }

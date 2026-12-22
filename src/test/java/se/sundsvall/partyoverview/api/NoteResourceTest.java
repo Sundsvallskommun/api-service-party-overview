@@ -15,10 +15,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.HistoryEntry;
 import se.sundsvall.partyoverview.api.model.Note;
-import se.sundsvall.partyoverview.api.model.Participant;
 import se.sundsvall.partyoverview.api.model.PerformedBy;
-import se.sundsvall.partyoverview.service.NoteService;
 import se.sundsvall.partyoverview.service.model.IfMatch;
+import se.sundsvall.partyoverview.service.note.NoteService;
 import tools.jackson.databind.JsonNode;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
@@ -50,13 +49,12 @@ class NoteResourceTest {
 			"namespace": "CONTACTCENTER",
 			"subject": "Samtal",
 			"body": "Kunden ringde.",
-			"participants": [{"type": "partyId", "value": "%s"}],
 			"version": 3,
 			"created": "2026-11-02T10:15:30+01:00",
 			"createdBy": "joe01doe",
 			"modified": "2026-11-03T10:15:30+01:00",
 			"modifiedBy": "ann02doe"
-		}""".formatted(NOTE_ID, PARTY_ID);
+		}""".formatted(NOTE_ID);
 
 	@Autowired
 	private NoteService noteServiceMock;
@@ -118,7 +116,6 @@ class NoteResourceTest {
 					"namespace": "CONTACTCENTER",
 					"subject": "Samtal",
 					"body": "Kunden ringde.",
-					"participants": [{"type": "partyId", "value": " 81471222-5798-11E9-AE24-57FA13B361E1 "}],
 					"id": "ignored",
 					"version": 7
 				}""")
@@ -135,7 +132,6 @@ class NoteResourceTest {
 		final var caller = ArgumentCaptor.forClass(Identifier.class);
 		verify(noteServiceMock).createNote(eq(MUNICIPALITY_ID), eq(PARTY_ID), note.capture(), caller.capture());
 		assertThat(note.getValue().getNamespace()).isEqualTo("CONTACTCENTER");
-		assertThat(note.getValue().getParticipants()).containsExactly(Participant.create().withType("partyId").withValue(" 81471222-5798-11E9-AE24-57FA13B361E1 "));
 		assertThat(caller.getValue().getValue()).isEqualTo("joe01doe");
 		assertThat(caller.getValue().getType()).isEqualTo(Identifier.Type.AD_ACCOUNT);
 	}
@@ -149,7 +145,7 @@ class NoteResourceTest {
 			.header(Identifier.HEADER_NAME, SENT_BY)
 			.contentType(APPLICATION_JSON)
 			.bodyValue("""
-				{"body": "%s", "subject": "%s", "participants": %s}""".formatted("b".repeat(10_000), "s".repeat(255), participants(50)))
+				{"body": "%s", "subject": "%s"}""".formatted("b".repeat(10_000), "s".repeat(255)))
 			.exchange()
 			.expectStatus().isCreated();
 
@@ -175,7 +171,7 @@ class NoteResourceTest {
 
 	@Test
 	void getGlobalNoteWithoutNamespace() {
-		when(noteServiceMock.getNote(MUNICIPALITY_ID, PARTY_ID, NOTE_ID)).thenReturn(Note.create().withId(NOTE_ID).withBody("b").withParticipants(List.of()).withVersion(0L));
+		when(noteServiceMock.getNote(MUNICIPALITY_ID, PARTY_ID, NOTE_ID)).thenReturn(Note.create().withId(NOTE_ID).withBody("b").withVersion(0L));
 
 		final var response = webTestClient.get()
 			.uri("/{municipalityId}/customers/{partyId}/notes/{noteId}", MUNICIPALITY_ID, PARTY_ID, NOTE_ID)
@@ -187,7 +183,7 @@ class NoteResourceTest {
 			.getResponseBody();
 
 		assertThatJson(response).isEqualTo("""
-			{"id": "%s", "body": "b", "participants": [], "version": 0}""".formatted(NOTE_ID));
+			{"id": "%s", "body": "b", "version": 0}""".formatted(NOTE_ID));
 		verify(noteServiceMock).getNote(MUNICIPALITY_ID, PARTY_ID, NOTE_ID);
 	}
 
@@ -201,7 +197,7 @@ class NoteResourceTest {
 			.header(IF_MATCH, "W/\"3\", \"x\", \"5\"")
 			.header("Content-Type", MERGE_PATCH_JSON)
 			.bodyValue("""
-				{"subject": null, "participants": []}""")
+				{"subject": null, "body": "Ny text"}""")
 			.exchange()
 			.expectStatus().isOk()
 			.expectHeader().valueEquals(ETAG, "\"4\"");
@@ -211,7 +207,7 @@ class NoteResourceTest {
 		final var caller = ArgumentCaptor.forClass(Identifier.class);
 		verify(noteServiceMock).updateNote(eq(MUNICIPALITY_ID), eq(PARTY_ID), eq(NOTE_ID), patch.capture(), ifMatch.capture(), caller.capture());
 		assertThatJson(patch.getValue().toString()).isEqualTo("""
-			{"subject": null, "participants": []}""");
+			{"subject": null, "body": "Ny text"}""");
 		assertThat(ifMatch.getValue().tags()).isEqualTo(Set.of("3", "x", "5"));
 		assertThat(caller.getValue().getValue()).isEqualTo("joe01doe");
 	}
@@ -268,22 +264,12 @@ class NoteResourceTest {
 		verify(noteServiceMock).getHistory(MUNICIPALITY_ID, PARTY_ID, NOTE_ID, pageable);
 	}
 
-	static String participants(final int count) {
-		final var values = new StringBuilder("[");
-		for (var i = 0; i < count; i++) {
-			values.append(i == 0 ? "" : ",").append("""
-				{"type": "custom", "value": "p%d"}""".formatted(i));
-		}
-		return values.append(']').toString();
-	}
-
 	private static Note note() {
 		return Note.create()
 			.withId(NOTE_ID)
 			.withNamespace("CONTACTCENTER")
 			.withSubject("Samtal")
 			.withBody("Kunden ringde.")
-			.withParticipants(List.of(Participant.create().withType("partyId").withValue(PARTY_ID)))
 			.withVersion(3L)
 			.withCreated(CREATED)
 			.withCreatedBy("joe01doe")

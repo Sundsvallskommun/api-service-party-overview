@@ -29,6 +29,7 @@ import org.springframework.core.annotation.MergedAnnotations.SearchStrategy;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import se.sundsvall.dept44.util.ResourceUtils;
+import se.sundsvall.partyoverview.integration.rabbitmq.configuration.SourceProperties;
 import se.sundsvall.partyoverview.service.message.MessageService;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;

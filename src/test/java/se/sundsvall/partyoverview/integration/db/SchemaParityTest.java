@@ -19,7 +19,7 @@ import static se.sundsvall.partyoverview.integration.db.SchemaDatabases.Source.S
 class SchemaParityTest {
 
 	private static final String FLYWAY_ONLY_TABLES = "('flyway_schema_history', 'shedlock')";
-	private static final Set<String> TABLES_WITHOUT_CREATED = Set.of("contact_channel", "contact_setting_channel", "note_participant");
+	private static final Set<String> TABLES_WITHOUT_CREATED = Set.of("contact_channel", "contact_setting_channel");
 	private static final Set<String> TABLES_WITH_MODIFIED = Set.of("customer", "customer_asserted_protection", "enterprise_profile", "sni_classification", "engagement",
 		"contact", "registry_person", "contact_setting", "note", "source_object", "search_reindex_job");
 
@@ -64,7 +64,7 @@ class SchemaParityTest {
 
 	@Test
 	void tablesAreTheSame() {
-		assertThat(rows(flyway, TABLES)).hasSize(29).containsExactlyInAnyOrderElementsOf(rows(generated, TABLES));
+		assertThat(rows(flyway, TABLES)).hasSize(28).containsExactlyInAnyOrderElementsOf(rows(generated, TABLES));
 	}
 
 	@Test
@@ -89,7 +89,7 @@ class SchemaParityTest {
 			from information_schema.referential_constraints
 			where constraint_schema = database()""", String.class);
 
-		assertThat(rules).hasSize(22).allSatisfy(rule -> assertThat(rule).endsWith(rule.startsWith("fk_sni_classification_parent_code") ? " RESTRICT" : " CASCADE"));
+		assertThat(rules).hasSize(21).allSatisfy(rule -> assertThat(rule).endsWith(rule.startsWith("fk_sni_classification_parent_code") ? " RESTRICT" : " CASCADE"));
 	}
 
 	@Test
@@ -113,7 +113,6 @@ class SchemaParityTest {
 	void columnsWithSpecialTypesAndCollations() {
 		assertThat(column("contact_channel", "value")).containsExactly("varchar(255) NO utf8mb4_bin");
 		assertThat(column("contact_setting_channel", "value")).containsExactly("varchar(255) NO utf8mb4_bin");
-		assertThat(column("note_participant", "value")).containsExactly("varchar(255) NO utf8mb4_bin");
 		assertThat(column("engagement_role", "role")).containsExactly("varchar(64) NO utf8mb4_bin");
 		assertThat(column("note_attachment_data", "data")).containsExactly("longblob NO -");
 		assertThat(column("enterprise_profile", "business_description")).first().asString().startsWith("text YES");

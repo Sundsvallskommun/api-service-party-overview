@@ -14,6 +14,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListenerConfigurer;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerEndpoint;
 import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistrar;
 import org.springframework.stereotype.Component;
+import se.sundsvall.partyoverview.integration.rabbitmq.configuration.SourceProperties;
 import se.sundsvall.partyoverview.service.message.MessageService;
 
 import static se.sundsvall.dept44.util.LogUtils.sanitizeForLogging;

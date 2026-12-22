@@ -29,8 +29,10 @@ import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.Customer;
 import se.sundsvall.partyoverview.api.model.CustomerLookup;
-import se.sundsvall.partyoverview.service.CustomerLookupService;
-import se.sundsvall.partyoverview.service.CustomerService;
+import se.sundsvall.partyoverview.api.util.NamespaceFilterUtil;
+import se.sundsvall.partyoverview.api.util.SentByUtil;
+import se.sundsvall.partyoverview.service.customer.CustomerLookupService;
+import se.sundsvall.partyoverview.service.customer.CustomerService;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON_VALUE;
@@ -75,7 +77,7 @@ class CustomerResource {
 		@Parameter(name = "partyId", description = "The customer's partyId", example = "81471222-5798-11e9-ae24-57fa13b361e1") @ValidUuid @PathVariable final String partyId,
 		@Parameter(name = "namespace", description = NAMESPACE_FILTER, example = "CONTACTCENTER") @RequestParam(name = "namespace", required = false) @Size(max = 10) final List<@ValidNamespace String> namespaces) {
 
-		return ok(customerService.getCustomer(municipalityId, partyId, NamespaceFilter.of(namespaces)));
+		return ok(customerService.getCustomer(municipalityId, partyId, NamespaceFilterUtil.of(namespaces)));
 	}
 
 	@PostMapping(path = "/lookup", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
@@ -105,7 +107,7 @@ class CustomerResource {
 		@Parameter(name = "namespace", description = NAMESPACE_FILTER, example = "CONTACTCENTER") @RequestParam(name = "namespace", required = false) @Size(max = 10) final List<@ValidNamespace String> namespaces,
 		@RequestBody @NotNull @Valid final CustomerLookup lookup) {
 
-		return ok(customerLookupService.lookup(municipalityId, lookup, NamespaceFilter.of(namespaces)));
+		return ok(customerLookupService.lookup(municipalityId, lookup, NamespaceFilterUtil.of(namespaces)));
 	}
 
 	@DeleteMapping(path = "/{partyId}")
@@ -125,7 +127,7 @@ class CustomerResource {
 		@Parameter(name = "municipalityId", description = "Municipality id", example = "2281") @ValidMunicipalityId @PathVariable final String municipalityId,
 		@Parameter(name = "partyId", description = "The customer's partyId", example = "81471222-5798-11e9-ae24-57fa13b361e1") @ValidUuid @PathVariable final String partyId) {
 
-		final var caller = SentBy.get();
+		final var caller = SentByUtil.getCaller();
 		customerService.deleteCustomer(municipalityId, partyId, caller);
 		return noContent().build();
 	}

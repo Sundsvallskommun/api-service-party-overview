@@ -48,7 +48,7 @@ class CustomerSearchIndexTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"*", " * "
+		"*", " * ", "*\u0001"
 	})
 	void aLoneAsteriskIsEscapedSinceTheParserWouldMatchEveryDocument(final String text) {
 		final var json = CustomerSearchIndex.everyNamespaceJson(query(text, false, true));

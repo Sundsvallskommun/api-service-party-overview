@@ -4,7 +4,6 @@ import jakarta.annotation.PreDestroy;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -23,38 +22,33 @@ import org.springframework.stereotype.Service;
 import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.partyoverview.api.model.ReindexJob;
-import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
-import se.sundsvall.partyoverview.integration.db.SearchReindexJobRepository;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus;
-import se.sundsvall.partyoverview.integration.db.model.SearchReindexJobEntity;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
+import se.sundsvall.partyoverview.service.configuration.SearchProperties;
+import se.sundsvall.partyoverview.service.util.InterruptUtil;
+import se.sundsvall.partyoverview.service.util.SearchFailureUtil;
 
-import static java.time.temporal.ChronoUnit.MILLIS;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.COMPLETED;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.FAILED;
-import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.RUNNING;
 
 /**
- * Rebuilds the search index from the database with MassIndexer, as jobs that are saved in {@code search_reindex_job}
- * (§6.2).
+ * Rebuilds the search index from the database with MassIndexer, as jobs that {@link ReindexJobStore} saves (§6.2).
  * <p>
  * A job takes the relay's ShedLock lock, so that the relay pauses while the index is rebuilt. The lock is extended by
  * {@link KeepAliveLockProvider} while the job runs, and released {@code search.reindex.lock-at-most-for} after its pod
- * has died. A running job writes its heartbeat {@value #HEARTBEATS_PER_LOCK_PERIOD} times in that time, and a running
- * job whose heartbeat is older than that time is shown as {@code INTERRUPTED}.
+ * has died. A running job writes its heartbeat {@value #HEARTBEATS_PER_LOCK_PERIOD} times in that time.
  */
 @Service
 public class SearchReindexService {
 
-	private static final int KEPT_JOBS = 10;
 	private static final int HEARTBEATS_PER_LOCK_PERIOD = 5;
 	static final int LOCK_ATTEMPTS = 50;
 	private static final Duration PAUSE_BETWEEN_LOCK_ATTEMPTS = Duration.ofMillis(100);
 	static final int QUEUE_DELETE_BATCH_SIZE = 1_000;
 	static final int THREADS_TO_LOAD_OBJECTS = 4;
-	static final String JOB_NOT_FOUND = "The reindexing job was not found";
 	static final String JOB_RUNNING = "A reindexing is already running";
 	static final String RELAY_RUNNING = "The relay is writing to the search index. Try again in a while";
 
@@ -62,7 +56,7 @@ public class SearchReindexService {
 
 	private final EntityManagerFactory entityManagerFactory;
 	private final SearchAvailability searchAvailability;
-	private final SearchReindexJobRepository searchReindexJobRepository;
+	private final ReindexJobStore reindexJobStore;
 	private final SearchIndexQueueRepository searchIndexQueueRepository;
 	private final DeadlockRetry deadlockRetry;
 	private final Duration lockAtMostFor;
@@ -74,21 +68,21 @@ public class SearchReindexService {
 
 	@Autowired
 	public SearchReindexService(final EntityManagerFactory entityManagerFactory, final LockProvider lockProvider, final SearchAvailability searchAvailability,
-		final SearchReindexJobRepository searchReindexJobRepository, final SearchIndexQueueRepository searchIndexQueueRepository, final DeadlockRetry deadlockRetry,
+		final ReindexJobStore reindexJobStore, final SearchIndexQueueRepository searchIndexQueueRepository, final DeadlockRetry deadlockRetry,
 		final SearchProperties searchProperties, final Clock clock) {
-		this(entityManagerFactory, lockProvider, searchAvailability, searchReindexJobRepository, searchIndexQueueRepository, deadlockRetry, searchProperties, clock,
+		this(entityManagerFactory, lockProvider, searchAvailability, reindexJobStore, searchIndexQueueRepository, deadlockRetry, searchProperties, clock,
 			PAUSE_BETWEEN_LOCK_ATTEMPTS);
 	}
 
 	SearchReindexService(final EntityManagerFactory entityManagerFactory, final LockProvider lockProvider, final SearchAvailability searchAvailability,
-		final SearchReindexJobRepository searchReindexJobRepository, final SearchIndexQueueRepository searchIndexQueueRepository, final DeadlockRetry deadlockRetry,
+		final ReindexJobStore reindexJobStore, final SearchIndexQueueRepository searchIndexQueueRepository, final DeadlockRetry deadlockRetry,
 		final SearchProperties searchProperties, final Clock clock, final Duration pauseBetweenLockAttempts) {
 		if (!(lockProvider instanceof final ExtensibleLockProvider extensibleLockProvider)) {
 			throw new IllegalStateException("The reindexing needs a lock provider that can extend its locks");
 		}
 		this.entityManagerFactory = entityManagerFactory;
 		this.searchAvailability = searchAvailability;
-		this.searchReindexJobRepository = searchReindexJobRepository;
+		this.reindexJobStore = reindexJobStore;
 		this.searchIndexQueueRepository = searchIndexQueueRepository;
 		this.deadlockRetry = deadlockRetry;
 		this.lockAtMostFor = searchProperties.reindex().lockAtMostFor();
@@ -100,9 +94,8 @@ public class SearchReindexService {
 	}
 
 	/**
-	 * Starts a job that rebuilds the search index, after the lock has been taken and the job has been saved as running.
-	 * Before the job is saved, the running jobs are saved as interrupted, since the lock shows that they are not running,
-	 * and the ended jobs except the {@value #KEPT_JOBS} latest are deleted.
+	 * Starts a job that rebuilds the search index, after the lock has been taken and the job has been saved as running, as
+	 * {@link ReindexJobStore#create} describes.
 	 *
 	 * @param  createdBy        the caller, from X-Sent-By
 	 * @return                  the job, which is running
@@ -113,10 +106,10 @@ public class SearchReindexService {
 		searchAvailability.verifyEnabled();
 		final var lock = lock();
 		try {
-			final var job = deadlockRetry.execute(() -> createJob(createdBy));
+			final var job = reindexJobStore.create(createdBy);
 			LOG.info("Reindexing job {} started", job.getId());
 			Thread.ofVirtual().name("search-reindex").start(() -> run(job.getId(), lock));
-			return toReindexJob(job);
+			return job;
 		} catch (final RuntimeException e) {
 			lock.unlock();
 			throw e;
@@ -127,9 +120,7 @@ public class SearchReindexService {
 	 * @return all jobs, the latest first
 	 */
 	public List<ReindexJob> getJobs() {
-		return searchReindexJobRepository.findAllByOrderByCreatedDescIdDesc().stream()
-			.map(this::toReindexJob)
-			.toList();
+		return reindexJobStore.getJobs();
 	}
 
 	/**
@@ -138,13 +129,11 @@ public class SearchReindexService {
 	 * @throws ThrowableProblem 404 if there is no such job
 	 */
 	public ReindexJob getJob(final String jobId) {
-		return searchReindexJobRepository.findById(jobId)
-			.map(this::toReindexJob)
-			.orElseThrow(() -> Problem.notFound(JOB_NOT_FOUND));
+		return reindexJobStore.getJob(jobId);
 	}
 
 	private SimpleLock lock() {
-		if (searchReindexJobRepository.existsByStatusAndHeartbeatAfter(RUNNING, now().minus(lockAtMostFor))) {
+		if (reindexJobStore.isRunning()) {
 			throw Problem.valueOf(CONFLICT, JOB_RUNNING);
 		}
 		for (var attempt = 1;; attempt++) {
@@ -152,85 +141,74 @@ public class SearchReindexService {
 			if (lock.isPresent()) {
 				return lock.get();
 			}
-			if (attempt == LOCK_ATTEMPTS || !pause()) {
+			if (attempt == LOCK_ATTEMPTS || !InterruptUtil.pause(pauseBetweenLockAttempts)) {
 				throw Problem.valueOf(CONFLICT, RELAY_RUNNING);
 			}
 		}
 	}
 
-	private boolean pause() {
+	/**
+	 * Rebuilds the index, ends the job and releases the lock. The relay then takes the rows that were added to the queue
+	 * while the job ran. The failure handler stops MassIndexer by interrupting this thread.
+	 */
+	void run(final String jobId, final SimpleLock lock) {
+		final var failureHandler = new ReindexFailureHandler(this::markFailed, Thread.currentThread()::interrupt);
+		var status = FAILED;
 		try {
-			Thread.sleep(pauseBetweenLockAttempts);
-			return true;
-		} catch (final InterruptedException _) {
-			Thread.currentThread().interrupt();
-			return false;
+			status = rebuildWithHeartbeat(jobId, failureHandler);
+		} finally {
+			failureHandler.close();
+			// MassIndexer can return with the interrupt set
+			final var endStatus = status;
+			InterruptUtil.runWithoutInterrupt(() -> {
+				reindexJobStore.finish(jobId, endStatus, failureHandler.failedCustomers());
+				unlock(lock);
+			});
 		}
-	}
-
-	private SearchReindexJobEntity createJob(final String createdBy) {
-		final var now = now();
-		searchReindexJobRepository.interruptRunning(now);
-		final var ended = searchReindexJobRepository.findIdsByStatusNotOrderByCreatedDesc(RUNNING);
-		if (ended.size() > KEPT_JOBS) {
-			searchReindexJobRepository.deleteAllByIdInBatch(ended.subList(KEPT_JOBS, ended.size()));
-		}
-		return searchReindexJobRepository.saveAndFlush(SearchReindexJobEntity.create()
-			.withStatus(RUNNING)
-			.withHeartbeat(now)
-			.withCreatedBy(createdBy));
 	}
 
 	/**
-	 * Drops and creates the index, deletes the queue, rebuilds the index and ends the job. The index is dropped first, so
-	 * that the queue is kept when OpenSearch cannot be used, and the queue is deleted before MassIndexer reads any
-	 * customer. The relay takes the rows that were added after the queue was deleted when the lock is released. The
-	 * failure handler stops MassIndexer by interrupting this thread.
+	 * @return {@code COMPLETED}, also when some customers could not be indexed, or {@code FAILED}
 	 */
-	void run(final String jobId, final SimpleLock lock) {
-		final var jobThread = Thread.currentThread();
-		final var failureHandler = new ReindexFailureHandler(this::markFailed, jobThread::interrupt);
+	private ReindexJobStatus rebuildWithHeartbeat(final String jobId, final ReindexFailureHandler failureHandler) {
 		ScheduledFuture<?> heartbeat = null;
-		var status = FAILED;
 		try {
-			heartbeat = scheduler.scheduleAtFixedRate(() -> beat(jobId), heartbeatInterval.toMillis(), heartbeatInterval.toMillis(), TimeUnit.MILLISECONDS);
-			final var scope = Search.mapping(entityManagerFactory).scope(CustomerEntity.class);
-			scope.schemaManager().dropAndCreate();
-			deleteQueue();
-			scope.massIndexer()
-				.threadsToLoadObjects(THREADS_TO_LOAD_OBJECTS)
-				.failureHandler(failureHandler)
-				.startAndWait();
-			status = failureHandler.failed() ? FAILED : COMPLETED;
+			heartbeat = scheduler.scheduleAtFixedRate(() -> reindexJobStore.beat(jobId), heartbeatInterval.toMillis(), heartbeatInterval.toMillis(), TimeUnit.MILLISECONDS);
+			rebuild(failureHandler);
+			return failureHandler.failed() ? FAILED : COMPLETED;
 		} catch (final InterruptedException _) {
 			Thread.currentThread().interrupt();
 			if (!failureHandler.failed()) {
 				LOG.warn("Reindexing job {} was interrupted", jobId);
 			}
+			return FAILED;
 		} catch (final RuntimeException e) {
 			// MassIndexer ends with an exception when customers could not be indexed, which the failure handler has put in the
 			// queue
-			status = !failureHandler.failed() && failureHandler.failedCustomers() > 0 ? COMPLETED : FAILED;
-			if (status == FAILED) {
-				LOG.error("Reindexing job {} failed ({})", jobId, SearchFailures.describe(e));
+			if (!failureHandler.failed() && failureHandler.failedCustomers() > 0) {
+				return COMPLETED;
 			}
+			LOG.error("Reindexing job {} failed ({})", jobId, SearchFailureUtil.describe(e));
+			return FAILED;
 		} finally {
 			if (heartbeat != null) {
 				heartbeat.cancel(false);
 			}
-			failureHandler.close();
-			// MassIndexer can return with the interrupt set. It is cleared while the job is saved and the lock released, since
-			// a virtual thread that is interrupted gets its database socket closed
-			final var interrupted = Thread.interrupted();
-			try {
-				finish(jobId, status, failureHandler.failedCustomers());
-				unlock(lock);
-			} finally {
-				if (interrupted) {
-					jobThread.interrupt();
-				}
-			}
 		}
+	}
+
+	/**
+	 * Drops and creates the index, deletes the queue and indexes every customer. The index is dropped first, so that the
+	 * queue is kept when OpenSearch cannot be used, and the queue is deleted before MassIndexer reads any customer.
+	 */
+	private void rebuild(final ReindexFailureHandler failureHandler) throws InterruptedException {
+		final var scope = Search.mapping(entityManagerFactory).scope(CustomerEntity.class);
+		scope.schemaManager().dropAndCreate();
+		deleteQueue();
+		scope.massIndexer()
+			.threadsToLoadObjects(THREADS_TO_LOAD_OBJECTS)
+			.failureHandler(failureHandler)
+			.startAndWait();
 	}
 
 	private void deleteQueue() {
@@ -250,47 +228,12 @@ public class SearchReindexService {
 		});
 	}
 
-	void beat(final String jobId) {
-		try {
-			deadlockRetry.execute(() -> searchReindexJobRepository.beat(jobId, now()));
-		} catch (final RuntimeException e) {
-			// Caught, since an exception would stop the heartbeats for good
-			LOG.warn("The heartbeat of reindexing job {} could not be written ({})", jobId, e.getClass().getSimpleName());
-		}
-	}
-
-	private void finish(final String jobId, final ReindexJobStatus status, final long failedCustomers) {
-		try {
-			if (deadlockRetry.execute(() -> searchReindexJobRepository.finish(jobId, status, now())) == 0) {
-				LOG.warn("Reindexing job {} ended with {}, but had already been saved as interrupted", jobId, status);
-			} else {
-				LOG.info("Reindexing job {} ended with {}, and {} customers could not be indexed", jobId, status, failedCustomers);
-			}
-		} catch (final RuntimeException e) {
-			LOG.error("Reindexing job {} ended with {}, but it could not be saved ({})", jobId, status, e.getClass().getSimpleName());
-		}
-	}
-
 	private static void unlock(final SimpleLock lock) {
 		try {
 			lock.unlock();
 		} catch (final RuntimeException e) {
 			LOG.warn("The lock of the reindexing could not be released, and expires by itself ({})", e.getClass().getSimpleName());
 		}
-	}
-
-	private ReindexJob toReindexJob(final SearchReindexJobEntity entity) {
-		final var heartbeatLimit = now().minus(lockAtMostFor);
-		return ReindexJob.create()
-			.withId(entity.getId())
-			.withStatus(entity.statusAt(heartbeatLimit).name())
-			.withCreated(entity.getCreated())
-			.withCreatedBy(entity.getCreatedBy())
-			.withFinished(entity.endedAt(heartbeatLimit));
-	}
-
-	private OffsetDateTime now() {
-		return OffsetDateTime.now(clock).truncatedTo(MILLIS);
 	}
 
 	@PreDestroy

@@ -31,8 +31,10 @@ import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.partyoverview.api.model.Engagement;
 import se.sundsvall.partyoverview.api.model.HistoryEntry;
+import se.sundsvall.partyoverview.api.util.NamespaceFilterUtil;
+import se.sundsvall.partyoverview.api.util.PagingUtil;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
-import se.sundsvall.partyoverview.service.EngagementService;
+import se.sundsvall.partyoverview.service.engagement.EngagementService;
 
 import static org.springframework.data.domain.Sort.Direction.DESC;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
@@ -88,8 +90,8 @@ class EngagementResource {
 		}, nullable = true) final String objectType,
 		@ParameterObject @PageableDefault(size = 20, sort = "sourceModified", direction = DESC) final Pageable pageable) {
 
-		return ok(engagementService.getEngagements(municipalityId, partyId, NamespaceFilter.of(namespaces), objectType == null ? null : ObjectType.valueOf(objectType),
-			Paging.sortedBy(pageable, ENGAGEMENT_SORT)));
+		return ok(engagementService.getEngagements(municipalityId, partyId, NamespaceFilterUtil.of(namespaces), objectType == null ? null : ObjectType.valueOf(objectType),
+			PagingUtil.sortedBy(pageable, ENGAGEMENT_SORT)));
 	}
 
 	@GetMapping(path = "/{engagementId}", produces = APPLICATION_JSON_VALUE)
@@ -116,6 +118,6 @@ class EngagementResource {
 		@Parameter(name = "engagementId", description = "The engagement's id", example = "0d64beb2-3aa9-4a7c-8d5f-a5e1d1b3a6f1") @ValidUuid @PathVariable final String engagementId,
 		@ParameterObject @PageableDefault(size = 20, sort = "occurred", direction = DESC) final Pageable pageable) {
 
-		return ok(engagementService.getHistory(municipalityId, partyId, engagementId, Paging.sortedBy(pageable, HISTORY_SORT)));
+		return ok(engagementService.getHistory(municipalityId, partyId, engagementId, PagingUtil.sortedBy(pageable, HISTORY_SORT)));
 	}
 }

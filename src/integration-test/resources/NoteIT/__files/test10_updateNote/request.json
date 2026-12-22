@@ -1,11 +1,5 @@
 {
 	"subject": null,
-	"participants": [
-		{
-			"type": "custom",
-			"value": "Cecilia Ek"
-		}
-	],
 	"namespace": "BYGGR",
 	"version": 99
 }

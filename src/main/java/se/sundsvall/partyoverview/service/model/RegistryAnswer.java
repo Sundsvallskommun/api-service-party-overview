@@ -25,19 +25,14 @@ public record RegistryAnswer(ProtectionLevel protection, String classified, Stri
 	}
 
 	/**
-	 * @param  citizen the person from Citizen
+	 * @param  citizen the person from Citizen, or null when Citizen has no record for the person
 	 * @param  checked when the call started
-	 * @return         the answer with the person's level and flags
+	 * @return         the answer with the person's level and flags, or an unknown status without flags when there is no
+	 *                 record
 	 */
 	public static RegistryAnswer of(final Citizen citizen, final OffsetDateTime checked) {
-		return new RegistryAnswer(citizen.protectionLevel(), citizen.classified(), citizen.protectedNr(), checked);
-	}
-
-	/**
-	 * @param  checked when the call started
-	 * @return         the answer when Citizen has no record for the person: an unknown status, without flags
-	 */
-	public static RegistryAnswer noRecord(final OffsetDateTime checked) {
-		return new RegistryAnswer(UNKNOWN, null, null, checked);
+		return citizen == null
+			? new RegistryAnswer(UNKNOWN, null, null, checked)
+			: new RegistryAnswer(citizen.protectionLevel(), citizen.classified(), citizen.protectedNr(), checked);
 	}
 }

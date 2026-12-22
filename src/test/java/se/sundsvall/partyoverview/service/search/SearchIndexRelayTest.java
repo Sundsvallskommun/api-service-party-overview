@@ -16,9 +16,12 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Limit;
-import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.QueuedCustomer;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
+import se.sundsvall.partyoverview.service.configuration.SearchProperties;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexOutageException;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexRejectedException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;

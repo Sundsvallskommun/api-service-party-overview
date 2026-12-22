@@ -189,10 +189,11 @@ public class CustomerSearchIndex {
 
 	/**
 	 * The text for {@code simple_query_string}, where a lone {@code *} is escaped, since Lucene's parser matches every
-	 * document for it whatever the flags are. Escaped, it is a character that the analyzer drops, so it matches nothing.
+	 * document for it whatever the flags are. The parser trims the text with {@link String#trim}, which also removes
+	 * control characters. Escaped, it is a character that the analyzer drops, so it matches nothing.
 	 */
 	private static String simpleQuery(final String text) {
-		return MATCH_ALL.equals(text.strip()) ? "\\" + MATCH_ALL : text;
+		return MATCH_ALL.equals(text.trim()) ? "\\" + MATCH_ALL : text;
 	}
 
 	private static JsonObject wrap(final String name, final JsonObject value) {

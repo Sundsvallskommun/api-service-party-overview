@@ -6,12 +6,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
-import java.util.stream.IntStream;
 import net.javacrumbs.shedlock.core.ExtensibleLockProvider;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
@@ -35,12 +33,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import se.sundsvall.dept44.problem.ThrowableProblem;
-import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
 import se.sundsvall.partyoverview.integration.db.SearchReindexJobRepository;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
-import se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus;
 import se.sundsvall.partyoverview.integration.db.model.SearchReindexJobEntity;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
+import se.sundsvall.partyoverview.service.configuration.SearchProperties;
 
 import static java.time.ZoneOffset.UTC;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -48,7 +46,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -67,7 +64,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.CONFLICT;
-import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.COMPLETED;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.FAILED;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.RUNNING;
@@ -106,11 +102,15 @@ class SearchReindexServiceTest {
 	@Mock
 	private DeadlockRetry deadlockRetry;
 
+	private ReindexJobStore jobStore;
+
 	private SearchReindexService service;
 
 	@BeforeEach
 	void setup() {
-		service = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
+		jobStore = new ReindexJobStore(jobRepository, deadlockRetry, new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR)),
+			Clock.fixed(NOW, UTC));
+		service = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobStore, queueRepository, deadlockRetry,
 			new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ZERO);
 		when(deadlockRetry.execute(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
 	}
@@ -126,15 +126,13 @@ class SearchReindexServiceTest {
 		final var properties = new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR));
 		final var clock = Clock.systemUTC();
 
-		assertThatIllegalStateException().isThrownBy(() -> new SearchReindexService(entityManagerFactory, plainLockProvider, availability, jobRepository, queueRepository,
+		assertThatIllegalStateException().isThrownBy(() -> new SearchReindexService(entityManagerFactory, plainLockProvider, availability, jobStore, queueRepository,
 			deadlockRetry, properties, clock));
 	}
 
 	@Test
 	void startSavesTheJobAfterTheLockIsTakenAndRunsIt() {
 		when(lockProvider.lock(any())).thenReturn(Optional.of(lock));
-		final var ended = IntStream.range(0, 12).mapToObj(i -> "job-" + i).toList();
-		when(jobRepository.findIdsByStatusNotOrderByCreatedDesc(RUNNING)).thenReturn(ended);
 		when(jobRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.<SearchReindexJobEntity>getArgument(0).withId(JOB_ID).withCreated(NOW_UTC));
 		when(jobRepository.finish(any(), any(), any())).thenReturn(1);
 
@@ -146,8 +144,6 @@ class SearchReindexServiceTest {
 		assertThat(job.getCreated()).isEqualTo(NOW_UTC);
 		assertThat(job.getFinished()).isNull();
 		verify(availability).verifyEnabled();
-		verify(jobRepository).interruptRunning(NOW_UTC);
-		verify(jobRepository).deleteAllByIdInBatch(List.of("job-10", "job-11"));
 		final var configuration = ArgumentCaptor.forClass(LockConfiguration.class);
 		verify(lockProvider).lock(configuration.capture());
 		assertThat(configuration.getValue().getName()).isEqualTo(SearchIndexRelay.LOCK_NAME);
@@ -155,18 +151,6 @@ class SearchReindexServiceTest {
 		// Hibernate Search is not started here, so the job fails on its own thread, and releases the lock
 		await().atMost(5, SECONDS).untilAsserted(() -> verify(lock).unlock());
 		verify(jobRepository).finish(JOB_ID, FAILED, NOW_UTC);
-	}
-
-	@Test
-	void startKeepsTheTenLatestEndedJobs() {
-		when(lockProvider.lock(any())).thenReturn(Optional.of(lock));
-		when(jobRepository.findIdsByStatusNotOrderByCreatedDesc(RUNNING)).thenReturn(IntStream.range(0, 10).mapToObj(i -> "job-" + i).toList());
-		when(jobRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.<SearchReindexJobEntity>getArgument(0).withId(JOB_ID));
-
-		service.start("joe01doe");
-
-		verify(jobRepository, never()).deleteAllByIdInBatch(any());
-		await().atMost(5, SECONDS).untilAsserted(() -> verify(lock).unlock());
 	}
 
 	@Test
@@ -198,7 +182,7 @@ class SearchReindexServiceTest {
 			assertThat(context.arguments().getFirst()).isSameAs(lockProvider);
 			when(provider.lock(any())).thenReturn(Optional.empty());
 		})) {
-			final var keptAlive = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry, properties,
+			final var keptAlive = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobStore, queueRepository, deadlockRetry, properties,
 				Clock.fixed(NOW, UTC), Duration.ZERO);
 			try {
 				assertThatThrownBy(() -> keptAlive.start("joe01doe")).isInstanceOf(ThrowableProblem.class);
@@ -228,7 +212,7 @@ class SearchReindexServiceTest {
 	@Test
 	void startGives409WhenInterruptedWhileWaitingForTheLock() {
 		when(lockProvider.lock(any())).thenReturn(Optional.empty());
-		final var waiting = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
+		final var waiting = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobStore, queueRepository, deadlockRetry,
 			new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(LOCK_AT_MOST_FOR)), Clock.fixed(NOW, UTC), Duration.ofSeconds(10));
 		Thread.currentThread().interrupt();
 		try {
@@ -400,7 +384,7 @@ class SearchReindexServiceTest {
 
 	@Test
 	void runWritesTheHeartbeatFiveTimesPerLockPeriod() throws InterruptedException {
-		final var shortLock = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobRepository, queueRepository, deadlockRetry,
+		final var shortLock = new SearchReindexService(entityManagerFactory, lockProvider, availability, jobStore, queueRepository, deadlockRetry,
 			new SearchProperties(Duration.ofSeconds(5), RELAY, new SearchProperties.Reindex(Duration.ofMillis(100))), Clock.fixed(NOW, UTC), Duration.ZERO);
 		final var beats = new AtomicInteger();
 		when(jobRepository.beat(JOB_ID, NOW_UTC)).thenAnswer(_ -> beats.incrementAndGet());
@@ -418,46 +402,6 @@ class SearchReindexServiceTest {
 		}
 
 		verify(jobRepository, atLeast(5)).beat(JOB_ID, NOW_UTC);
-	}
-
-	@Test
-	void beatWritesTheHeartbeatAndSurvivesAFailure() {
-		service.beat(JOB_ID);
-		verify(jobRepository).beat(JOB_ID, NOW_UTC);
-
-		when(jobRepository.beat(any(), any())).thenThrow(new IllegalStateException("database"));
-		assertThatNoException().isThrownBy(() -> service.beat(JOB_ID));
-	}
-
-	@Test
-	void getJobsShowsARunningJobWithAnOldHeartbeatAsInterrupted() {
-		when(jobRepository.findAllByOrderByCreatedDescIdDesc()).thenReturn(List.of(
-			job("1", RUNNING, NOW_UTC.minusMinutes(1), null),
-			job("2", RUNNING, NOW_UTC.minus(LOCK_AT_MOST_FOR).minusSeconds(1), null),
-			job("3", COMPLETED, NOW_UTC.minusDays(1), NOW_UTC.minusDays(1))));
-
-		final var jobs = service.getJobs();
-
-		assertThat(jobs).extracting("id", "status", "finished").containsExactly(
-			tuple("1", "RUNNING", null),
-			tuple("2", "INTERRUPTED", NOW_UTC.minus(LOCK_AT_MOST_FOR).minusSeconds(1)),
-			tuple("3", "COMPLETED", NOW_UTC.minusDays(1)));
-	}
-
-	@Test
-	void getJob() {
-		when(jobRepository.findById(JOB_ID)).thenReturn(Optional.of(job(JOB_ID, COMPLETED, NOW_UTC, NOW_UTC)));
-
-		assertThat(service.getJob(JOB_ID).getStatus()).isEqualTo("COMPLETED");
-	}
-
-	@Test
-	void getJobThatIsMissing() {
-		assertThatThrownBy(() -> service.getJob(JOB_ID))
-			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> {
-				assertThat(problem.getStatus()).isEqualTo(NOT_FOUND);
-				assertThat(problem.getDetail()).isEqualTo(SearchReindexService.JOB_NOT_FOUND);
-			});
 	}
 
 	@SuppressWarnings("unchecked")
@@ -491,10 +435,5 @@ class SearchReindexServiceTest {
 			return null;
 		}).when(lock).unlock();
 		return interrupted;
-	}
-
-	private static SearchReindexJobEntity job(final String id, final ReindexJobStatus status, final OffsetDateTime heartbeat,
-		final OffsetDateTime finished) {
-		return SearchReindexJobEntity.create().withId(id).withStatus(status).withHeartbeat(heartbeat).withFinished(finished).withCreatedBy("joe01doe").withCreated(heartbeat);
 	}
 }

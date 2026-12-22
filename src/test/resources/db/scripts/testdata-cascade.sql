@@ -69,9 +69,6 @@ values ('note-a', 'customer-a', 'Anteckning om A', now(6), 'joe01doe', 0),
 insert into note_history (id, note_id, type, performed_by_type, performed_by, occurred, created)
 values ('note-history-a', 'note-a', 'CREATED', 'AD_ACCOUNT', 'joe01doe', now(6), now(6));
 
-insert into note_participant (note_id, type, value)
-values ('note-a', 'AD_ACCOUNT', 'joe01doe');
-
 insert into note_attachment (id, note_id, file_name, mime_type, file_size, created, created_by)
 values ('attachment-a', 'note-a', 'a.pdf', 'application/pdf', 3, now(6), 'joe01doe');
 

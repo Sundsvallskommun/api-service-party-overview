@@ -2,6 +2,7 @@ package se.sundsvall.partyoverview.service.model;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 import se.sundsvall.partyoverview.integration.legalentity.model.EnterpriseProfile;
 
 import static java.time.temporal.ChronoUnit.MICROS;
@@ -20,5 +21,15 @@ public record FetchedProfile(EnterpriseProfile profile, List<OfficerContact> off
 	public FetchedProfile {
 		officers = List.copyOf(officers);
 		fetched = fetched.truncatedTo(MICROS);
+	}
+
+	/**
+	 * @return the partyIds of the persons in the population register that the officers point at, once per officer
+	 */
+	public List<String> officerRegistryPartyIds() {
+		return officers.stream()
+			.map(officer -> officer.protection().registryPartyId())
+			.filter(Objects::nonNull)
+			.toList();
 	}
 }

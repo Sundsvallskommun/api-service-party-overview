@@ -7,68 +7,91 @@ se.sundsvall.partyoverview
 ├─ api/                         CustomerResource, CustomerSearchResource, EngagementResource,
 │  │                            NoteResource, NoteAttachmentResource, ContactPersonResource, TechnicalLogResource,
 │  │                            PartyRoleResource, SearchIndexResource, WorkplaceResource, LabelResource,
-│  │                            CustomerLabelResource, AsyncApiResource, SentBy (anroparen ur X-Sent-By, §6),
-│  │                            Paging (de tillåtna sorteringsfälten och id sist, §6), NamespaceFilter
-│  │                            (namespace-filtret i anropet, §6), ETags (ETag och If-Match, beslut 61)
-│  ├─ validation/               MessageValidationConfiguration, ValidObjectMessage: reglerna som de genererade
-│  │                            meddelandeklasserna saknar (§3.1), ValidLegalId (numret i uppslaget, §3.1),
-│  │                            ValidParticipant (en noterings deltagare, beslut 78)
-│  └─ model/                    Customer, CustomerLookup, CustomerSearch, CustomerSearchHit,
-│                               ContactPerson, EnterpriseProfile, Workplace, Engagement,
-│                               HistoryEntry, Note, NoteAttachment, Participant, Label, …
-├─ service/                     CustomerService, CustomerLookupService (ingen tx, mappar numret till partyId och
-│  │                            läser kunden), EngagementService, ContactReader (kontaktraderna och kontaktpersonernas
-│  │                            nivå, §5.3), NoteService, NoteAttachmentService (med minnesbudgeten för filer),
-│  │                            ContactPersonService, TechnicalLogService, PartyRoleService, LabelService (katalogen
-│  │                            och kundens etiketter), PartyResolver (avgör partytypen för ett partyId med Citizen
+│  │                            CustomerLabelResource, AsyncApiResource
+│  ├─ model/                    Customer, CustomerLookup, CustomerSearch, CustomerSearchHit,
+│  │                            ContactPerson, EnterpriseProfile, Workplace, Engagement,
+│  │                            HistoryEntry, Note, NoteAttachment, Label, …
+│  ├─ util/                     SentByUtil (anroparen ur X-Sent-By, §6), PagingUtil (de tillåtna sorteringsfälten och id
+│  │                            sist, §6), NamespaceFilterUtil (namespace-filtret i anropet, §6), ETagUtil (ETag och
+│  │                            If-Match, beslut 61)
+│  └─ validation/               MessageValidationConfiguration, ValidObjectMessage: reglerna som de genererade
+│                               meddelandeklasserna saknar (§3.1), ValidLegalId (numret i uppslaget, §3.1)
+├─ service/
+│  ├─ customer/                 CustomerService, CustomerLookupService (ingen tx, mappar numret till partyId och
+│  │                            läser kunden), ContactPersonService, ContactReader (kontaktraderna och
+│  │                            kontaktpersonernas nivå, §5.3), ProtectionService (räknar om kundens skyddsnivå och
+│  │                            skriver personer i registry_person), CustomerLocker (låser flera kunder i LockKeys
+│  │                            ordning, §3.3), CustomerCreator (skapar kundens rad), RestCustomerPreparer
+│  │                            (uppslagen innan ett anrop skapar kunden, ingen tx, §7.2), RestCustomerWriter (låser
+│  │                            eller skapar kunden i anropets tx), RegistryNameAddressWriter (namn och adresser från
+│  │                            Citizen och LegalEntity, §5.2), CustomerDeletion (vad som håller kvar en kund och
+│  │                            raderingen av den, §3.6)
+│  ├─ engagement/               EngagementService
+│  ├─ note/                     NoteService, NotePatcher (en noterings JSON Merge Patch, §6.1), NoteAttachmentService
+│  │                            (med minnesbudgeten för filer)
+│  ├─ label/                    LabelService (katalogen och kundens etiketter)
+│  ├─ party/                    PartyRoleService, PartyResolver (avgör partytypen för ett partyId med Citizen
 │  │                            och LegalEntity, §7.2), PartyLookup (Citizens och LegalEntitys svar för en ny kund,
-│  │                            i meddelandeflödet, via REST och i den nattliga kontrollen), RestCustomerWriter
-│  │                            (låser eller skapar kunden när ett anrop skapar den, och raderar den när den inte har
-│  │                            något kvar, §7.2), CustomerDeletion (vad som håller kvar en kund och raderingen av den,
-│  │                            §3.6), TechnicalLogProperties (lagringstiden och batchstorleken i technical-log, §8.2)
-│  ├─ message/                  MessageService (ingen tx), MessageWriter (tx via DeadlockRetry), PartyClassifier och
+│  │                            i meddelandeflödet, via REST och i den nattliga kontrollen)
+│  ├─ technicallog/             TechnicalLogService (läser och raderar loggen, §8), TechnicalLogWriter (skriver den
+│  │                            och markerar kunden för indexering)
+│  ├─ message/                  MessageService (ingen tx), LegalIdMapper (legalId till partyId), MessagePartyLookup
+│  │                            (uppslagen för nya kunder och kontaktpersoner), MessageWriter (tx via DeadlockRetry),
+│  │                            ObjectMessageWriter och CustomerMessageWriter (ett objekts och en kunds meddelande),
+│  │                            EngagementWriter (engagemangen med roller, historik och kontaktrader),
+│  │                            MessageCustomers (kunderna som meddelandet berör), SourceObjects (raderna i
+│  │                            source_object), WriteState (vad skrivningen har låst och skapat), PartyClassifier och
 │  │                            RoleClassifications (klassar parterna, §5.3), PreparedMessage (meddelandet med svaren
 │  │                            från Citizen och LegalEntity), VersionDecision (versionsmatrisen, §3.4)
-│  ├─ protection/               ProtectionService (räknar om kundens skyddsnivå och skriver personer i registry_person),
-│  │                            ProtectionRefreshService (den nattliga kontrollens pass, ingen tx, §5.4),
-│  │                            ProtectionRefreshWriter (batcharnas transaktioner, med kunderna låsta först),
-│  │                            CompanyAnswer och PersonAnswer (LegalEntitys och Citizens svar i en batch),
-│  │                            ProtectionProperties (protection.* i §12)
+│  ├─ protection/               ProtectionRefreshService (den nattliga kontrollens pass, ingen tx, §5.4), RefreshRun
+│  │                            (körningens batchar och fel), RefreshLookup (uppslagen i Citizen och LegalEntity),
+│  │                            UnansweredLookups (räknar uteblivna svar), ProtectionRefreshWriter (batcharnas
+│  │                            transaktioner, med kunderna låsta först), CompanyAnswer och PersonAnswer
+│  │                            (LegalEntitys och Citizens svar i en batch)
 │  ├─ enterprise/               EnterpriseProfileService (skriver profilen), EnterpriseProfileReader (läser profilen
-│  │                            och arbetsställena), EnterpriseSniCodes (räknar fram företagets SNI-koder ur
-│  │                            arbetsställenas), SniClassificationService (skriver och läser SNI-trädet)
-│  ├─ search/                   CustomerSearchService (frågans gränser, felen och träffarna ur databasen, §6.2),
-│  │                            SearchIndexMarker, SearchIndexRelay, SearchIndexRelayTrigger
-│  │                            (relayn efter commit), SearchIndexWriter (skriver en omgång kunder med writeSync),
-│  │                            SearchFailures (avgör avbrott, timeout, avvisat dokument eller avvisad fråga och
-│  │                            beskriver felet utan meddelanden), SearchIndexOutageException,
-│  │                            SearchIndexRejectedException, SearchReindexService, ReindexFailureHandler
-│  │                            (MassIndexers fel per kund), SearchAvailability, SearchSchemaInitializer,
-│  │                            SearchProperties (search.* i §12)
+│  │                            och arbetsställena), SniClassificationService (skriver och läser SNI-trädet)
+│  ├─ search/                   CustomerSearchService (frågans gränser och felen, §6.2), CustomerSearchHitReader
+│  │  │                         (träffarna ur databasen), SearchIndexMarker, SearchIndexRelay,
+│  │  │                         SearchIndexRelayTrigger (relayn efter commit), SearchIndexWriter (skriver en omgång
+│  │  │                         kunder med writeSync), SearchReindexService, ReindexJobStore (jobbets rad),
+│  │  │                         ReindexFailureHandler (MassIndexers fel per kund), SearchAvailability,
+│  │  │                         SearchSchemaInitializer
+│  │  └─ exception/             SearchIndexOutageException, SearchIndexRejectedException
+│  ├─ configuration/            ProtectionProperties, SearchProperties och TechnicalLogProperties (protection.*,
+│  │                            search.* och technical-log.* i §12)
 │  ├─ mapper/
 │  ├─ model/                    ObjectChange, PartyChange, Activity, ResolvedParty, LogContext, ContactProtection,
 │  │                            FetchedProfile, OfficerContact, RegistryAnswer, ContactLevel, Contacts, NewCustomer,
 │  │                            PreparedCustomer (kunden med svaren från Citizen och LegalEntity), IfMatch,
 │  │                            LockKey (en kund att låsa, i den ordning som alla skrivningar låser kunder)
 │  └─ util/                     ColumnValueUtil (anpassar värden från Citizen och LegalEntity till kolumnerna, §5.5),
-│                               PhoneNumberUtil (normaliserar telefonnummer som i §6.2), MergePatchUtil
-│                               (JSON Merge Patch enligt RFC 7396, beslut 100), EmployeeSizeUtil (storleksklassen
-│                               för ett arbetsställes anställda som tal, §5.5)
-├─ integration/                 IntegrationOutageException (avbrott utan URL, §7.1)
+│                               CustomerUtil (kunden i sökvägen, eller 404), RegistryPersonUtil (personer per partyId),
+│                               EmbeddableCopyUtil (kopior av adresser och kanaler), MergePatchUtil (JSON Merge Patch
+│                               enligt RFC 7396, beslut 100), LogValueUtil (värden ur meddelanden utan radbrytningar i
+│                               loggen), SearchFailureUtil (avgör avbrott, timeout, avvisat dokument eller avvisad
+│                               fråga och beskriver felet utan meddelanden), InterruptUtil (väntan och arbete när
+│                               tråden avbryts)
+├─ integration/
+│  ├─ exception/                IntegrationOutageException (avbrott utan URL, §7.1), AccessRefusedProblem (nekad)
 │  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), UuidUtil (ett UUID med 36 tecken, §3.1),
 │  │                            IntegrationFailureUtil (Citizens och LegalEntitys fel utan svarets detail),
-│  │                            IntegrationUrlUtil (URL:er som Logbook skriver dem, beslut 94)
-│  ├─ db/                       repositories, DeadlockRetry (§3.6), UnclassifiedRoleHealthIndicator (§12.2),
-│  │  │                         ProtectionRefreshHealthIndicator (§12.3)
+│  │                            IntegrationUrlUtil (URL:er som Logbook skriver dem, beslut 94), PhoneNumberUtil
+│  │                            (normaliserar telefonnummer som i §6.2), EmployeeSizeUtil (storleksklassen för ett
+│  │                            arbetsställes anställda som tal, §5.5)
+│  ├─ db/                       repositories
 │  │  ├─ model/                 entiteter, AbstractHistoryEntity, AbstractAssignedIdEntity, inbäddade typer, enums
-│  │  └─ search/                CustomerDocument (dokumentets fält som en ren funktion av raderna),
+│  │  ├─ health/                UnclassifiedRoleHealthIndicator (§12.2), ProtectionRefreshHealthIndicator (§12.3)
+│  │  ├─ transaction/           DeadlockRetry (§3.6)
+│  │  ├─ util/                  EnterpriseSniCodeUtil (räknar fram företagets SNI-koder ur arbetsställenas)
+│  │  └─ search/                CustomerDocument (dokumentets fält som en ren funktion av raderna), CustomerRows,
 │  │                            CustomerDocumentReader (läser raderna med projektioner), CustomerDocumentBinder,
 │  │                            SearchAnalysisConfigurer, OpenSearchHealthIndicator, OpenSearchClient (Hibernate
 │  │                            Searchs REST-klient och indexets skrivnamn), CustomerSearchIndex (frågan mot
 │  │                            OpenSearch, som ger kundernas id, beslut 120), CustomerQuery (frågans värden)
 │  ├─ rabbitmq/                 MessageListener, MessageBodyReader (den strikta läsningen av kroppen),
-│  │                            RegistryChangeListener, SourceProperties (kön, källorna och dead letter-suffixet),
-│  │                            DeadLetterHealthIndicator, TransientFailuresConfiguration
+│  │  │                         RegistryChangeListener, DeadLetterHealthIndicator
+│  │  └─ configuration/         SourceProperties (kön, källorna och dead letter-suffixet),
+│  │                            TransientFailuresConfiguration
 │  ├─ citizen/                  CitizenClient, CitizenIntegration, CitizenMapper, model/, configuration/
 │  └─ legalentity/              LegalEntityClient, LegalEntityIntegration, LegalEntityMapper, model/, configuration/
 │                               Mapparna ger egna modeller, med adresserna som AddressEmbeddable, så att de
@@ -77,6 +100,8 @@ se.sundsvall.partyoverview
                                 TechnicalLogRetentionScheduler
 ```
 
+- **Paket:** ett områdes klasser ligger i ett eget paket under `service`. Statiska hjälpmetoder ligger i `util` i sitt
+  lager, `@ConfigurationProperties` i `configuration` och undantag i `exception`. `api` har bara resurser.
 - **Beroenden:** `dept44-starter-jpa`, `dept44-starter-feign`, `dept44-starter-rabbitmq`, `dept44-starter-scheduler`,
   `dept44-common-validators`, `hibernate-search-mapper-orm` och `hibernate-search-backend-elasticsearch`. För test:
   `dept44-starter-test`, `dept44-starter-jpa-test`, Testcontainers RabbitMQ och `opensearch-testcontainers`.

@@ -33,7 +33,6 @@ class CascadeTest {
 		new Rows("contact_channel", "contact_id", "contact-a"),
 		new Rows("note", "customer_id", "customer-a"),
 		new Rows("note_history", "note_id", "note-a"),
-		new Rows("note_participant", "note_id", "note-a"),
 		new Rows("note_attachment", "note_id", "note-a"),
 		new Rows("note_attachment_data", "note_attachment_id", "attachment-a"),
 		new Rows("customer_asserted_protection", "customer_id", "customer-a"),

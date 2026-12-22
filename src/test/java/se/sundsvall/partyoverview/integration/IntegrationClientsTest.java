@@ -26,6 +26,7 @@ import se.sundsvall.dept44.exception.ServerProblem;
 import se.sundsvall.dept44.rabbitmq.TransientFailures;
 import se.sundsvall.partyoverview.Application;
 import se.sundsvall.partyoverview.integration.citizen.CitizenIntegration;
+import se.sundsvall.partyoverview.integration.exception.IntegrationOutageException;
 import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;

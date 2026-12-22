@@ -14,22 +14,17 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.dept44.support.Identifier;
-import se.sundsvall.partyoverview.service.NoteService;
+import se.sundsvall.partyoverview.service.note.NoteService;
 
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpHeaders.IF_MATCH;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.PRECONDITION_REQUIRED;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON;
-import static se.sundsvall.partyoverview.api.NoteResourceTest.participants;
 
 @ResourceTest
 class NoteResourceFailureTest {
@@ -43,9 +38,6 @@ class NoteResourceFailureTest {
 	private static final String NOTE = "/{municipalityId}/customers/{partyId}/notes/{noteId}";
 	private static final String VALID_BODY = """
 		{"body": "Kunden ringde."}""";
-	private static final String INVALID_PARTICIPANT = "must have 1-255 characters when it is trimmed, and be a UUID for the type partyId";
-	private static final String INVALID_PARTICIPANT_TYPE = "must be one of: [adAccount, partyId, custom]";
-
 	@Autowired
 	private NoteService noteServiceMock;
 
@@ -313,43 +305,7 @@ class NoteResourceFailureTest {
 			arguments("""
 				{"body": "b", "subject": "%s"}""".formatted("s".repeat(256)), "subject", "size must be between 0 and 255"),
 			arguments("""
-				{"body": "b", "namespace": "A"}""", "namespace", "not a valid namespace. Must be 2-32 characters and can only contain A-Z, a-z, 0-9, - and _"),
-			arguments("""
-				{"body": "b", "participants": %s}""".formatted(participants(51)), "participants", "size must be between 0 and 50"),
-			arguments("""
-				{"body": "b", "participants": [null]}""", "participants[0]", "must not be null"),
-			arguments("""
-				{"body": "b", "participants": [{"type": "email", "value": "a@b.se"}]}""", "participants[0].type", INVALID_PARTICIPANT_TYPE),
-			arguments("""
-				{"body": "b", "participants": [{"type": "adaccount", "value": "joe01doe"}]}""", "participants[0].type", INVALID_PARTICIPANT_TYPE),
-			arguments("""
-				{"body": "b", "participants": [{"value": "joe01doe"}]}""", "participants[0].type", "must not be null"),
-			arguments("""
-				{"body": "b", "participants": [{"type": "custom"}]}""", "participants[0].value", "must not be null"),
-			arguments("""
-				{"body": "b", "participants": [{"type": "custom", "value": ""}]}""", "participants[0].value", INVALID_PARTICIPANT),
-			arguments("""
-				{"body": "b", "participants": [{"type": "custom", "value": "   "}]}""", "participants[0].value", INVALID_PARTICIPANT),
-			arguments("""
-				{"body": "b", "participants": [{"type": "custom", "value": "%s"}]}""".formatted("v".repeat(256)), "participants[0].value", INVALID_PARTICIPANT),
-			arguments("""
-				{"body": "b", "participants": [{"type": "partyId", "value": "joe01doe"}]}""", "participants[0].value", INVALID_PARTICIPANT));
-	}
-
-	@Test
-	void createNoteWithParticipantValueThatFitsWhenTrimmed() {
-		when(noteServiceMock.createNote(eq(MUNICIPALITY_ID), eq(PARTY_ID), any(), any())).thenThrow(Problem.notFound("Neither Citizen nor LegalEntity knows the party"));
-
-		webTestClient.post()
-			.uri(NOTES, MUNICIPALITY_ID, PARTY_ID)
-			.header(Identifier.HEADER_NAME, SENT_BY)
-			.contentType(APPLICATION_JSON)
-			.bodyValue("""
-				{"body": "b", "participants": [{"type": "custom", "value": " %s "}]}""".formatted("v".repeat(255)))
-			.exchange()
-			.expectStatus().isNotFound();
-
-		verify(noteServiceMock).createNote(eq(MUNICIPALITY_ID), eq(PARTY_ID), any(), any());
+				{"body": "b", "namespace": "A"}""", "namespace", "not a valid namespace. Must be 2-32 characters and can only contain A-Z, a-z, 0-9, - and _"));
 	}
 
 	@Test

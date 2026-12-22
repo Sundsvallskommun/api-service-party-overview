@@ -34,8 +34,8 @@ import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
  * </table>
  * For {@code CUSTOMER}, the object is the customer, keyed on its partyId, and each source has a row of its own. A
  * {@code DELETE} is stale only when {@code v < s}, also on a tombstone ({@link #isStaleCustomerDelete}). A
- * {@code DELETE}
- * that is not stale deletes the customer, also when its row is a tombstone, and makes every source's row for it a
+ * {@code DELETE} that is not stale deletes the customer, also when its row is a tombstone, and makes every source's row
+ * for it a
  * tombstone.
  */
 enum VersionDecision {

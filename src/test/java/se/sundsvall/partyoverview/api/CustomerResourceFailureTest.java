@@ -16,8 +16,8 @@ import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.CustomerLookup;
-import se.sundsvall.partyoverview.service.CustomerLookupService;
-import se.sundsvall.partyoverview.service.CustomerService;
+import se.sundsvall.partyoverview.service.customer.CustomerLookupService;
+import se.sundsvall.partyoverview.service.customer.CustomerService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;

@@ -6,11 +6,5 @@
 	"modified": "${json-unit.any-string}",
 	"modifiedBy": "the-chat-bot",
 	"namespace": "CONTACTCENTER",
-	"participants": [
-		{
-			"type": "custom",
-			"value": "Cecilia Ek"
-		}
-	],
 	"version": 4
 }

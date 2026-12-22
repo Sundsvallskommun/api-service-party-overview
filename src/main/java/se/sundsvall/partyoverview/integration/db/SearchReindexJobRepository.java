@@ -25,8 +25,7 @@ public interface SearchReindexJobRepository extends JpaRepository<SearchReindexJ
 	 * @param  status a status
 	 * @return        the ids of the jobs that do not have the status, the latest first
 	 */
-	@Query("select j.id from SearchReindexJobEntity j where j.status <> :status order by j.created desc, j.id desc")
-	List<String> findIdsByStatusNotOrderByCreatedDesc(ReindexJobStatus status);
+	List<JobId> findIdsByStatusNotOrderByCreatedDescIdDesc(ReindexJobStatus status);
 
 	/**
 	 * Sets {@code INTERRUPTED} on the running jobs, with the last heartbeat as {@code finished}. Called by a job that has
@@ -75,4 +74,13 @@ public interface SearchReindexJobRepository extends JpaRepository<SearchReindexJ
 		update SearchReindexJobEntity j set j.status = :status, j.finished = :now, j.modified = :now
 		 where j.id = :id and j.status = se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.RUNNING""")
 	int finish(String id, ReindexJobStatus status, OffsetDateTime now);
+
+	/**
+	 * The id of a job.
+	 */
+	@FunctionalInterface
+	interface JobId {
+
+		String getId();
+	}
 }

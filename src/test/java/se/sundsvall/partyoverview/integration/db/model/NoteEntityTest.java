@@ -2,13 +2,12 @@ package se.sundsvall.partyoverview.integration.db.model;
 
 import java.time.OffsetDateTime;
 import java.util.Random;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanConstructor;
-import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanEqualsExcluding;
-import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanHashCodeExcluding;
+import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanEquals;
+import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanHashCode;
 import static com.google.code.beanmatchers.BeanMatchers.hasValidBeanToStringExcluding;
 import static com.google.code.beanmatchers.BeanMatchers.hasValidGettersAndSetters;
 import static com.google.code.beanmatchers.BeanMatchers.registerValueGenerator;
@@ -34,9 +33,9 @@ class NoteEntityTest {
 		assertThat(NoteEntity.class, allOf(
 			hasValidBeanConstructor(),
 			hasValidGettersAndSetters(),
-			hasValidBeanHashCodeExcluding("participants"),
-			hasValidBeanEqualsExcluding("participants"),
-			hasValidBeanToStringExcluding("customer", "participants")));
+			hasValidBeanHashCode(),
+			hasValidBeanEquals(),
+			hasValidBeanToStringExcluding("customer")));
 	}
 
 	@Test
@@ -46,7 +45,6 @@ class NoteEntityTest {
 		final var namespace = "namespace";
 		final var subject = "subject";
 		final var body = "body";
-		final var participants = Set.of(ParticipantEmbeddable.create().withType(ParticipantType.AD_ACCOUNT).withValue("joe01doe"));
 		final var created = now().minusDays(7);
 		final var createdBy = "createdBy";
 		final var modified = now().minusDays(9);
@@ -59,7 +57,6 @@ class NoteEntityTest {
 			.withNamespace(namespace)
 			.withSubject(subject)
 			.withBody(body)
-			.withParticipants(participants)
 			.withCreated(created)
 			.withCreatedBy(createdBy)
 			.withModified(modified)
@@ -72,7 +69,6 @@ class NoteEntityTest {
 		assertThat(entity.getNamespace()).isEqualTo(namespace);
 		assertThat(entity.getSubject()).isEqualTo(subject);
 		assertThat(entity.getBody()).isEqualTo(body);
-		assertThat(entity.getParticipants()).isEqualTo(participants);
 		assertThat(entity.getCreated()).isEqualTo(created);
 		assertThat(entity.getCreatedBy()).isEqualTo(createdBy);
 		assertThat(entity.getModified()).isEqualTo(modified);
@@ -83,8 +79,7 @@ class NoteEntityTest {
 
 	@Test
 	void testNoDirtOnCreatedBean() {
-		assertThat(NoteEntity.create()).hasAllNullFieldsOrPropertiesExcept("participants", "version");
-		assertThat(NoteEntity.create().getParticipants()).isEmpty();
+		assertThat(NoteEntity.create()).hasAllNullFieldsOrPropertiesExcept("version");
 	}
 
 	@Test

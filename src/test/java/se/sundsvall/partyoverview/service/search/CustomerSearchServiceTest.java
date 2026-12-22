@@ -3,7 +3,6 @@ package se.sundsvall.partyoverview.service.search;
 import java.net.ConnectException;
 import java.time.Duration;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.hibernate.search.util.common.SearchException;
 import org.hibernate.search.util.common.SearchTimeoutException;
@@ -25,25 +24,15 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.data.domain.Sort.Order;
 import org.springframework.http.HttpStatus;
-import org.springframework.transaction.PlatformTransactionManager;
 import se.sundsvall.dept44.problem.ThrowableProblem;
-import se.sundsvall.partyoverview.api.model.Address;
 import se.sundsvall.partyoverview.api.model.CustomerSearch;
 import se.sundsvall.partyoverview.api.model.CustomerSearchHit;
-import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
-import se.sundsvall.partyoverview.integration.db.CustomerRepository;
-import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
-import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
-import se.sundsvall.partyoverview.integration.db.model.AddressType;
-import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
-import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.PartyType;
-import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
 import se.sundsvall.partyoverview.integration.db.search.CustomerQuery;
 import se.sundsvall.partyoverview.integration.db.search.CustomerQuery.SortKey;
 import se.sundsvall.partyoverview.integration.db.search.CustomerSearchIndex;
 import se.sundsvall.partyoverview.integration.db.search.CustomerSearchIndex.CustomerHits;
-import se.sundsvall.partyoverview.service.ContactReader;
+import se.sundsvall.partyoverview.service.configuration.SearchProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,16 +42,11 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.GATEWAY_TIMEOUT;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
-import static se.sundsvall.partyoverview.integration.db.model.AddressType.POSTAL_ADDRESS;
-import static se.sundsvall.partyoverview.integration.db.model.AddressType.VISITING_ADDRESS;
-import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
-import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
 
 @ExtendWith({
 	MockitoExtension.class, OutputCaptureExtension.class
@@ -79,19 +63,7 @@ class CustomerSearchServiceTest {
 	private CustomerSearchIndex customerSearchIndex;
 
 	@Mock
-	private CustomerRepository customerRepository;
-
-	@Mock
-	private CustomerAddressRepository customerAddressRepository;
-
-	@Mock
-	private RegistryPersonRepository registryPersonRepository;
-
-	@Mock
-	private ContactReader contactReader;
-
-	@Mock
-	private PlatformTransactionManager transactionManager;
+	private CustomerSearchHitReader customerSearchHitReader;
 
 	@Captor
 	private ArgumentCaptor<CustomerQuery> queryCaptor;
@@ -109,7 +81,7 @@ class CustomerSearchServiceTest {
 
 		assertThatThrownBy(() -> turnedOff.search(MUNICIPALITY_ID, search("Anna"), List.of(), FIRST_PAGE))
 			.isInstanceOfSatisfying(ThrowableProblem.class, problem -> assertThat(problem.getStatus()).isEqualTo(SERVICE_UNAVAILABLE));
-		verifyNoInteractions(customerSearchIndex, customerRepository);
+		verifyNoInteractions(customerSearchIndex, customerSearchHitReader);
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -195,7 +167,7 @@ class CustomerSearchServiceTest {
 		verify(customerSearchIndex).search(queryCaptor.getValue(), 50, 25);
 		assertThat(queryCaptor.getValue()).isEqualTo(new CustomerQuery(MUNICIPALITY_ID, PartyType.ENTERPRISE, "Anna", List.of("CONTACTCENTER", "BYGGR"), false, true,
 			List.of(new CustomerQuery.Order(SortKey.NAME, Direction.DESC), new CustomerQuery.Order(SortKey.ID, Direction.DESC)), TIMEOUT));
-		verifyNoInteractions(customerRepository, contactReader);
+		verifyNoInteractions(customerSearchHitReader);
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -235,7 +207,7 @@ class CustomerSearchServiceTest {
 				assertThat(problem.getCause()).isNull();
 			});
 		assertThat(output.getAll()).contains(logged).doesNotContain(SECRET);
-		verifyNoInteractions(customerRepository, contactReader);
+		verifyNoInteractions(customerSearchHitReader);
 	}
 
 	private static Stream<Arguments> failures() {
@@ -264,55 +236,16 @@ class CustomerSearchServiceTest {
 	}
 
 	@Test
-	void theHitsHaveTheDatabasesValuesInTheIndexsOrder() {
-		final var anna = customer("c1", "Anna Andersson").withProtectionLevel(SECRECY_MARKING).withRegistryPartyId("p1");
-		final var company = customer("c2", "Företaget AB").withPartyType(PartyType.ENTERPRISE);
+	void theHitsOfThePageAreReadFromTheDatabase() {
 		final var pageable = PageRequest.of(0, 3, Sort.by(Order.asc("id")));
-		// c3 has been deleted since it was indexed
+		final var hits = List.of(CustomerSearchHit.create().withPartyId("party-c2"), CustomerSearchHit.create().withPartyId("party-c1"));
 		when(customerSearchIndex.search(any(), anyInt(), anyInt())).thenReturn(new CustomerHits(List.of("c2", "c3", "c1"), 30));
-		when(customerRepository.findAllById(List.of("c2", "c3", "c1"))).thenReturn(List.of(anna, company));
-		when(registryPersonRepository.findByPartyIdIn(Set.of("p1"))).thenReturn(List.of(RegistryPersonEntity.create().withPartyId("p1").withClassified("J").withProtectedNr("N")));
-		when(customerAddressRepository.findByCustomerIdInOrderByAddressStreetAscIdAsc(List.of("c2", "c1"))).thenReturn(List.of(
-			address(anna, VISITING_ADDRESS, "Besöksgatan 2"),
-			address(anna, POSTAL_ADDRESS, "Postgatan 1")));
-		when(contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, List.of("c2", "c1"), List.of("BYGGR"))).thenReturn(Set.of("c2"));
+		when(customerSearchHitReader.readHits(MUNICIPALITY_ID, List.of("c2", "c3", "c1"), List.of("BYGGR"))).thenReturn(hits);
 
 		final var page = service.search(MUNICIPALITY_ID, search("Anna"), List.of("BYGGR"), pageable);
 
 		assertThat(page.getTotalElements()).isEqualTo(30);
-		assertThat(page.getContent()).containsExactly(
-			CustomerSearchHit.create()
-				.withPartyId("party-c2")
-				.withPartyType("ENTERPRISE")
-				.withProtectionLevel("NONE")
-				.withName("Företaget AB")
-				.withAddresses(List.of())
-				.withHasProtectedContacts(true),
-			CustomerSearchHit.create()
-				.withPartyId("party-c1")
-				.withPartyType("PRIVATE")
-				.withProtectionLevel("SECRECY_MARKING")
-				.withClassified("J")
-				.withProtectedNr("N")
-				.withName("Anna Andersson")
-				.withAddresses(List.of(Address.create().withType("POSTAL_ADDRESS").withStreet("Postgatan 1"),
-					Address.create().withType("VISITING_ADDRESS").withStreet("Besöksgatan 2")))
-				.withHasProtectedContacts(false));
-		verify(transactionManager).getTransaction(any());
-		verify(transactionManager).commit(any());
-	}
-
-	@Test
-	void customersWithoutAPersonReadNoPersons() {
-		final var company = customer("c2", "Företaget AB").withPartyType(PartyType.ENTERPRISE);
-		when(customerSearchIndex.search(any(), anyInt(), anyInt())).thenReturn(new CustomerHits(List.of("c2"), 1));
-		when(customerRepository.findAllById(List.of("c2"))).thenReturn(List.of(company));
-		when(contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, List.of("c2"), List.of())).thenReturn(Set.of());
-
-		final var page = service.search(MUNICIPALITY_ID, search("Företaget"), List.of(), FIRST_PAGE);
-
-		assertThat(page.getContent()).extracting(CustomerSearchHit::getPartyId).containsExactly("party-c2");
-		verifyNoInteractions(registryPersonRepository);
+		assertThat(page.getContent()).isEqualTo(hits);
 	}
 
 	@Test
@@ -323,44 +256,14 @@ class CustomerSearchServiceTest {
 
 		assertThat(page.getContent()).isEmpty();
 		assertThat(page.getTotalElements()).isZero();
-		verifyNoInteractions(customerRepository, customerAddressRepository, registryPersonRepository, contactReader, transactionManager);
-	}
-
-	@Test
-	void hitsThatAreAllDeletedReadNoMore() {
-		when(customerSearchIndex.search(any(), anyInt(), anyInt())).thenReturn(new CustomerHits(List.of("c9"), 1));
-		when(customerRepository.findAllById(List.of("c9"))).thenReturn(List.of());
-
-		final var page = service.search(MUNICIPALITY_ID, search("Anna"), List.of(), FIRST_PAGE);
-
-		assertThat(page.getContent()).isEmpty();
-		verify(customerRepository).findAllById(List.of("c9"));
-		verifyNoMoreInteractions(customerRepository);
-		verifyNoInteractions(customerAddressRepository, registryPersonRepository, contactReader);
+		verifyNoInteractions(customerSearchHitReader);
 	}
 
 	private CustomerSearchService service(final boolean enabled) {
-		return new CustomerSearchService(new SearchAvailability(enabled), new SearchProperties(TIMEOUT, null, null), customerSearchIndex, customerRepository,
-			customerAddressRepository, registryPersonRepository, contactReader, transactionManager);
+		return new CustomerSearchService(new SearchAvailability(enabled), new SearchProperties(TIMEOUT, null, null), customerSearchIndex, customerSearchHitReader);
 	}
 
 	private static CustomerSearch search(final String query) {
 		return CustomerSearch.create().withQuery(query);
-	}
-
-	private static CustomerEntity customer(final String id, final String name) {
-		return CustomerEntity.create()
-			.withId(id)
-			.withMunicipalityId(MUNICIPALITY_ID)
-			.withPartyId("party-" + id)
-			.withPartyType(PartyType.PRIVATE)
-			.withName(name)
-			.withProtectionLevel(NONE);
-	}
-
-	private static CustomerAddressEntity address(final CustomerEntity customer, final AddressType type, final String street) {
-		return CustomerAddressEntity.create()
-			.withCustomer(customer)
-			.withAddress(AddressEmbeddable.create().withAddressType(type).withStreet(street));
 	}
 }

@@ -29,6 +29,8 @@ import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.partyoverview.api.model.CustomerSearch;
 import se.sundsvall.partyoverview.api.model.CustomerSearchHit;
+import se.sundsvall.partyoverview.api.util.NamespaceFilterUtil;
+import se.sundsvall.partyoverview.api.util.PagingUtil;
 import se.sundsvall.partyoverview.service.search.CustomerSearchService;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
@@ -82,6 +84,6 @@ class CustomerSearchResource {
 		@ParameterObject @PageableDefault(size = 20) final Pageable pageable,
 		@RequestBody @NotNull @Valid final CustomerSearch search) {
 
-		return ok(customerSearchService.search(municipalityId, search, NamespaceFilter.of(namespaces), Paging.sortedBy(pageable, SORT)));
+		return ok(customerSearchService.search(municipalityId, search, NamespaceFilterUtil.of(namespaces), PagingUtil.sortedBy(pageable, SORT)));
 	}
 }

@@ -22,23 +22,23 @@ import org.mockito.quality.Strictness;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import se.sundsvall.dept44.exception.ClientProblem;
-import se.sundsvall.partyoverview.integration.IntegrationOutageException;
 import se.sundsvall.partyoverview.integration.citizen.CitizenIntegration;
 import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
-import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.PartyRoleRepository;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.PartyRoleEntity;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.db.model.RoleClassification;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
+import se.sundsvall.partyoverview.integration.exception.IntegrationOutageException;
 import se.sundsvall.partyoverview.integration.legalentity.LegalEntityIntegration;
 import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
-import se.sundsvall.partyoverview.service.PartyLookup;
 import se.sundsvall.partyoverview.service.model.ContactProtection;
 import se.sundsvall.partyoverview.service.model.NewCustomer;
 import se.sundsvall.partyoverview.service.model.OfficerContact;
+import se.sundsvall.partyoverview.service.party.PartyLookup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -111,8 +111,8 @@ class MessageServiceTest {
 
 	@BeforeEach
 	void setup() {
-		service = new MessageService(partyRoleRepository, customerRepository, citizenIntegration, legalEntityIntegration,
-			new PartyLookup(citizenIntegration, legalEntityIntegration, registryPersonRepository), deadlockRetry, messageWriter);
+		service = new MessageService(partyRoleRepository, new LegalIdMapper(citizenIntegration, legalEntityIntegration),
+			new MessagePartyLookup(customerRepository, new PartyLookup(citizenIntegration, legalEntityIntegration, registryPersonRepository)), deadlockRetry, messageWriter);
 		when(deadlockRetry.execute(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
 		when(partyRoleRepository.findByMunicipalityIdAndSource(MUNICIPALITY_ID, SOURCE)).thenReturn(List.of(
 			role("APPLICANT", RoleClassification.CUSTOMER),

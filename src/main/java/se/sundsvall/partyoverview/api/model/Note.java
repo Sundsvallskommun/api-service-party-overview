@@ -1,13 +1,9 @@
 package se.sundsvall.partyoverview.api.model;
 
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Objects;
 import se.sundsvall.dept44.common.validators.annotation.ValidNamespace;
 
@@ -32,11 +28,6 @@ public class Note {
 	@NotBlank
 	@Size(max = 10_000)
 	private String body;
-
-	@ArraySchema(arraySchema = @Schema(description = "The participants, sorted by type and then value. A participant that occurs more than once is saved once"),
-		maxItems = 50)
-	@Size(max = 50)
-	private List<@NotNull @Valid Participant> participants;
 
 	@Schema(description = "The note's version, which is also its ETag", examples = "3", accessMode = READ_ONLY)
 	private Long version;
@@ -106,19 +97,6 @@ public class Note {
 
 	public Note withBody(final String body) {
 		this.body = body;
-		return this;
-	}
-
-	public List<Participant> getParticipants() {
-		return participants;
-	}
-
-	public void setParticipants(final List<Participant> participants) {
-		this.participants = participants;
-	}
-
-	public Note withParticipants(final List<Participant> participants) {
-		this.participants = participants;
 		return this;
 	}
 
@@ -200,7 +178,6 @@ public class Note {
 			&& Objects.equals(namespace, that.namespace)
 			&& Objects.equals(subject, that.subject)
 			&& Objects.equals(body, that.body)
-			&& Objects.equals(participants, that.participants)
 			&& Objects.equals(version, that.version)
 			&& Objects.equals(created, that.created)
 			&& Objects.equals(createdBy, that.createdBy)
@@ -210,10 +187,10 @@ public class Note {
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(id, namespace, subject, body, participants, version, created, createdBy, modified, modifiedBy);
+		return Objects.hash(id, namespace, subject, body, version, created, createdBy, modified, modifiedBy);
 	}
 
-	// The subject, body, participants and callers are left out, since they are never logged
+	// The subject, body and callers are left out, since they are never logged
 	@Override
 	public String toString() {
 		return "Note{"

@@ -8,28 +8,18 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.ToIntFunction;
 import java.util.zip.CRC32;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
-import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.dept44.requestid.RequestId;
 import se.sundsvall.partyoverview.integration.db.ContactRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository.CustomerState;
 import se.sundsvall.partyoverview.integration.db.CustomerRepository.IdentifiedCustomer;
-import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.EnterpriseProfileRepository;
 import se.sundsvall.partyoverview.integration.db.EnterpriseProfileRepository.ProfileOwner;
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
@@ -39,11 +29,11 @@ import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.Person
 import se.sundsvall.partyoverview.integration.db.SourceObjectRepository;
 import se.sundsvall.partyoverview.integration.db.model.ContactSource;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
-import se.sundsvall.partyoverview.service.CustomerDeletion;
-import se.sundsvall.partyoverview.service.PartyLookup;
-import se.sundsvall.partyoverview.service.model.LockKey;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
+import se.sundsvall.partyoverview.integration.exception.AccessRefusedProblem;
+import se.sundsvall.partyoverview.service.configuration.ProtectionProperties;
+import se.sundsvall.partyoverview.service.customer.CustomerDeletion;
 import se.sundsvall.partyoverview.service.model.LogContext;
-import se.sundsvall.partyoverview.service.model.RegistryAnswer;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.ZoneId.systemDefault;
@@ -67,11 +57,13 @@ import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRI
  * with one call per municipality and batch.</li>
  * </ol>
  * Citizen and LegalEntity are called outside the transactions, which {@link DeadlockRetry} runs with READ COMMITTED.
- * When an integration does not answer, what it concerns is left as it is and is checked again the next night. A refusal
- * from an integration, such as Citizen's 401, ends its pass, since every later call would be refused too. A batch that
- * fails for another reason is logged and skipped, and the other batches still run. A batch that cannot be read ends its
- * pass. The later passes run in all three cases. Nothing that Citizen or LegalEntity answers, and no partyId, is
- * logged.
+ * When an integration does not answer, what it concerns is left as it is and is checked again the next night. An
+ * {@link AccessRefusedProblem}, such as for Citizen's 401, ends its pass, since every later call would be refused too.
+ * A
+ * company whose lookup fails for another reason, such as another 4xx, and a batch that fails, are logged and skipped,
+ * and
+ * the others still run. A batch that cannot be read ends its pass. The later passes run in every case. Nothing that
+ * Citizen or LegalEntity answers, and no partyId, is logged.
  */
 @Service
 public class ProtectionRefreshService {
@@ -86,7 +78,7 @@ public class ProtectionRefreshService {
 	private final EnterpriseProfileRepository enterpriseProfileRepository;
 	private final CustomerDeletion customerDeletion;
 	private final ProtectionRefreshWriter protectionRefreshWriter;
-	private final PartyLookup partyLookup;
+	private final RefreshLookup refreshLookup;
 	private final DeadlockRetry deadlockRetry;
 	private final ProtectionProperties properties;
 	private final Clock clock;
@@ -95,7 +87,7 @@ public class ProtectionRefreshService {
 	public ProtectionRefreshService(final CustomerRepository customerRepository, final ContactRepository contactRepository,
 		final RegistryPersonRepository registryPersonRepository, final SourceObjectRepository sourceObjectRepository,
 		final EnterpriseProfileRepository enterpriseProfileRepository, final CustomerDeletion customerDeletion, final ProtectionRefreshWriter protectionRefreshWriter,
-		final PartyLookup partyLookup, final DeadlockRetry deadlockRetry, final ProtectionProperties properties, final Clock clock,
+		final RefreshLookup refreshLookup, final DeadlockRetry deadlockRetry, final ProtectionProperties properties, final Clock clock,
 		@Value("${integration.registry-changes.queue:}") final String registryChangesQueue) {
 		this.customerRepository = customerRepository;
 		this.contactRepository = contactRepository;
@@ -104,7 +96,7 @@ public class ProtectionRefreshService {
 		this.enterpriseProfileRepository = enterpriseProfileRepository;
 		this.customerDeletion = customerDeletion;
 		this.protectionRefreshWriter = protectionRefreshWriter;
-		this.partyLookup = partyLookup;
+		this.refreshLookup = refreshLookup;
 		this.deadlockRetry = deadlockRetry;
 		this.properties = properties;
 		this.clock = clock;
@@ -120,16 +112,16 @@ public class ProtectionRefreshService {
 	public void refresh() {
 		final var started = OffsetDateTime.now(systemDefault()).truncatedTo(MICROS);
 		final var context = LogContext.scheduler(RequestId.get());
-		final var failures = new Failures();
+		final var run = new RefreshRun(properties.batchSize());
 
-		deleteUnusedCustomers(context, failures);
-		purgeTombstones(failures);
-		refreshCompanies(context, failures);
-		cleanRegistryPersons(context, failures);
-		refreshPersons(context, started, failures);
+		deleteUnusedCustomers(context, run);
+		purgeTombstones(run);
+		refreshCompanies(context, run);
+		cleanRegistryPersons(context, run);
+		refreshPersons(context, started, run);
 
-		if (failures.count() > 0) {
-			throw new IllegalStateException("Failures in the nightly check: " + failures.count() + ". What failed is tried again in the next run");
+		if (run.failures() > 0) {
+			throw new IllegalStateException("Failures in the nightly check: " + run.failures() + ". What failed is tried again in the next run");
 		}
 	}
 
@@ -144,7 +136,7 @@ public class ProtectionRefreshService {
 	 * @param  zone            the clock's zone
 	 * @return                 true if the night is before the date of the 404 plus the backoff
 	 */
-	public static boolean isInNotFoundBackoff(final OffsetDateTime notFoundChecked, final LocalDate night, final Period backoff, final ZoneId zone) {
+	static boolean isInNotFoundBackoff(final OffsetDateTime notFoundChecked, final LocalDate night, final Period backoff, final ZoneId zone) {
 		return notFoundChecked != null && night.isBefore(notFoundChecked.atZoneSameInstant(zone).toLocalDate().plus(backoff));
 	}
 
@@ -157,17 +149,17 @@ public class ProtectionRefreshService {
 	 * @param  days       the days in {@code protection.profile-refresh-interval}
 	 * @return            true if the CRC-32 of the id and the night's day number are equal modulo the days
 	 */
-	public static boolean isRefetchNight(final String customerId, final LocalDate night, final int days) {
+	static boolean isRefetchNight(final String customerId, final LocalDate night, final int days) {
 		final var crc = new CRC32();
 		crc.update(customerId.getBytes(UTF_8));
 		return crc.getValue() % days == Math.floorMod(night.toEpochDay(), days);
 	}
 
-	private void deleteUnusedCustomers(final LogContext context, final Failures failures) {
+	private void deleteUnusedCustomers(final LogContext context, final RefreshRun run) {
 		final var pass = "customers without content";
-		final var deleted = forEachBatch(pass, failures,
+		final var deleted = run.forEachBatch(pass,
 			(afterId, limit) -> customerRepository.findUnusedAfter(afterId, ContactSource.REST, ObjectType.CUSTOMER, limit), IdentifiedCustomer::getId,
-			customers -> deleteIfUnused(context, pass, failures, customers));
+			customers -> deleteIfUnused(context, pass, run, customers));
 		LOG.info("The nightly check deleted {} customers that had nothing left", deleted);
 	}
 
@@ -177,7 +169,7 @@ public class ProtectionRefreshService {
 	 *
 	 * @return the number of customers deleted
 	 */
-	private int deleteIfUnused(final LogContext context, final String pass, final Failures failures, final List<IdentifiedCustomer> customers) {
+	private int deleteIfUnused(final LogContext context, final String pass, final RefreshRun run, final List<IdentifiedCustomer> customers) {
 		var deleted = 0;
 		for (final var customer : customers) {
 			try {
@@ -185,29 +177,29 @@ public class ProtectionRefreshService {
 					deleted++;
 				}
 			} catch (final RuntimeException e) {
-				failures.failed(pass, "customer", e);
+				run.failed(pass, "customer", e);
 			}
 		}
 		return deleted;
 	}
 
-	private void purgeTombstones(final Failures failures) {
+	private void purgeTombstones(final RefreshRun run) {
 		final var before = ZonedDateTime.now(clock).minusDays(TOMBSTONE_DAYS).toOffsetDateTime();
-		final var purged = forEachBatch("tombstones", failures,
+		final var purged = run.forEachBatch("tombstones",
 			(afterId, limit) -> sourceObjectRepository.findTombstoneIdsAfter(ObjectType.CUSTOMER, before, afterId, limit), id -> id,
 			ids -> deadlockRetry.execute(() -> sourceObjectRepository.deleteTombstonesByIdIn(ids, before)));
 		LOG.info("The nightly check purged {} tombstones for CUSTOMER", purged);
 	}
 
-	private void refreshCompanies(final LogContext context, final Failures failures) {
+	private void refreshCompanies(final LogContext context, final RefreshRun run) {
 		final var night = LocalDate.now(clock);
-		final var noAnswers = new NoAnswers();
+		final var unanswered = new UnansweredLookups();
 		final var notFound = new AtomicInteger();
-		final var found = forEachBatch("companies", failures,
+		final var found = run.forEachBatch("companies",
 			(afterId, limit) -> customerRepository.findStatesByPartyTypeAndIdGreaterThanOrderByIdAsc(ENTERPRISE, afterId, limit), CustomerState::getId,
 			companies -> {
 				final var answers = select(companies, night).stream()
-					.map(company -> lookUp(company.state(), company.profile(), noAnswers))
+					.map(company -> lookUp(company, unanswered, run))
 					.flatMap(Optional::stream)
 					.toList();
 				if (answers.isEmpty()) {
@@ -217,8 +209,24 @@ public class ProtectionRefreshService {
 				notFound.addAndGet(written.notFound());
 				return written.found();
 			});
-		noAnswers.log("companies");
+		unanswered.log("companies");
 		LOG.info("The nightly check wrote LegalEntity's answers for {} company customers, and marked {} that LegalEntity does not know", found, notFound);
+	}
+
+	/**
+	 * Looks up a company. One that fails is counted and skipped, so that the others are still looked up.
+	 *
+	 * @return the answer, or empty when the lookup failed or LegalEntity did not answer
+	 */
+	private Optional<CompanyAnswer> lookUp(final SelectedCompany company, final UnansweredLookups unanswered, final RefreshRun run) {
+		try {
+			return refreshLookup.company(company.state(), company.profile(), unanswered);
+		} catch (final AccessRefusedProblem refusal) {
+			throw refusal;
+		} catch (final RuntimeException e) {
+			run.failed("companies", "company", e);
+			return Optional.empty();
+		}
 	}
 
 	/**
@@ -241,115 +249,29 @@ public class ProtectionRefreshService {
 		return selected;
 	}
 
-	/**
-	 * @return what LegalEntity, and Citizen for a sole trader's owner, answered, or empty when LegalEntity did not answer
-	 */
-	private Optional<CompanyAnswer> lookUp(final CustomerState state, final boolean profile, final NoAnswers noAnswers) {
-		final var key = new LockKey(state.getMunicipalityId(), state.getPartyId());
-		final var called = OffsetDateTime.now(systemDefault()).truncatedTo(MICROS);
-		final var noAnswer = new AtomicBoolean();
-		final Consumer<String> onNoAnswer = noAnswers::add;
-		final var legalEntity = partyLookup.legalEntity(key.municipalityId(), key.partyId(), onNoAnswer.andThen(_ -> noAnswer.set(true)));
-		if (noAnswer.get()) {
-			return Optional.empty();
-		}
-		if (legalEntity.isEmpty()) {
-			return Optional.of(CompanyAnswer.notFound(key, called));
-		}
-		if (state.isRegistryPartyUnknown()) {
-			final var ownership = partyLookup.newEnterprise(key.municipalityId(), null, legalEntity, called, onNoAnswer, onNoAnswer);
-			return Optional.of(new CompanyAnswer(key, called, legalEntity.get(), ownership, ownership.profile()));
-		}
-		final var fetchedProfile = profile ? partyLookup.profile(key.municipalityId(), legalEntity.get(), called, onNoAnswer, onNoAnswer).orElse(null) : null;
-		return Optional.of(new CompanyAnswer(key, called, legalEntity.get(), null, fetchedProfile));
-	}
-
-	private void cleanRegistryPersons(final LogContext context, final Failures failures) {
-		final var deleted = forEachBatch("persons that nothing points at", failures, registryPersonRepository::findUnreferencedAfter, PersonKey::getId,
+	private void cleanRegistryPersons(final LogContext context, final RefreshRun run) {
+		final var deleted = run.forEachBatch("persons that nothing points at", registryPersonRepository::findUnreferencedAfter, PersonKey::getId,
 			persons -> deadlockRetry.execute(() -> protectionRefreshWriter.deleteUnreferencedPersons(persons)));
-		final var created = recreatePersons(context, failures, customerRepository::findMissingPersonsAfter)
-			+ recreatePersons(context, failures, contactRepository::findMissingPersonsAfter);
+		final var created = recreatePersons(context, run, customerRepository::findMissingPersonsAfter)
+			+ recreatePersons(context, run, contactRepository::findMissingPersonsAfter);
 		LOG.info("The nightly check deleted {} persons that nothing points at, and created {} that were missing", deleted, created);
 	}
 
-	private int recreatePersons(final LogContext context, final Failures failures, final BatchReader<MissingPerson> missingPersons) {
-		return forEachBatch("persons that are missing", failures, missingPersons, MissingPerson::getPartyId,
+	private int recreatePersons(final LogContext context, final RefreshRun run, final RefreshRun.BatchReader<MissingPerson> missingPersons) {
+		return run.forEachBatch("persons that are missing", missingPersons, MissingPerson::getPartyId,
 			persons -> deadlockRetry.execute(() -> protectionRefreshWriter.recreatePersons(context, persons)));
 	}
 
-	private void refreshPersons(final LogContext context, final OffsetDateTime started, final Failures failures) {
-		final var noAnswers = new NoAnswers();
-		final var written = forEachBatch("persons", failures, (afterId, limit) -> registryPersonRepository.findByIdGreaterThanAndCheckedIsNullOrIdGreaterThanAndCheckedLessThanOrderByIdAsc(afterId, afterId, started, limit),
+	private void refreshPersons(final LogContext context, final OffsetDateTime started, final RefreshRun run) {
+		final var unanswered = new UnansweredLookups();
+		final var written = run.forEachBatch("persons", (afterId, limit) -> registryPersonRepository.findByIdGreaterThanAndCheckedIsNullOrIdGreaterThanAndCheckedLessThanOrderByIdAsc(afterId, afterId, started, limit),
 			PersonToCheck::getId,
 			persons -> {
-				final var answers = lookUp(persons, noAnswers);
+				final var answers = refreshLookup.persons(persons, unanswered);
 				return answers.isEmpty() ? 0 : deadlockRetry.execute(() -> protectionRefreshWriter.writePersons(context, answers));
 			});
-		noAnswers.log("persons");
+		unanswered.log("persons");
 		LOG.info("The nightly check wrote Citizen's answers for {} persons", written);
-	}
-
-	/**
-	 * Calls Citizen once per municipality of the persons.
-	 *
-	 * @return the answers for the persons whose municipality Citizen answered for
-	 */
-	private List<PersonAnswer> lookUp(final List<PersonToCheck> persons, final NoAnswers noAnswers) {
-		final var byMunicipality = new TreeMap<String, List<String>>();
-		persons.forEach(person -> byMunicipality.computeIfAbsent(person.getMunicipalityId(), _ -> new ArrayList<>()).add(person.getPartyId()));
-		final var answers = new ArrayList<PersonAnswer>();
-		byMunicipality.forEach((municipalityId, partyIds) -> {
-			final var checked = OffsetDateTime.now(systemDefault());
-			partyLookup.citizens(municipalityId, partyIds, integration -> noAnswers.add(integration, partyIds.size()))
-				.ifPresent(citizens -> partyIds.forEach(partyId -> {
-					final var citizen = citizens.get(partyId.toLowerCase(Locale.ROOT));
-					answers.add(new PersonAnswer(partyId, municipalityId,
-						citizen != null ? RegistryAnswer.of(citizen, checked) : RegistryAnswer.noRecord(checked), citizen));
-				}));
-		});
-		return answers;
-	}
-
-	/**
-	 * Goes through a pass in batches of {@code protection.batch-size}, in the order of a unique key, and hands each batch
-	 * that is not empty to the handler, until a batch is not full. Each batch is read after the last key of the batch
-	 * before, so a batch whose handler fails is skipped and not read again. A batch that cannot be read ends the pass,
-	 * since the key to go on from is unknown, and so does a refusal from an integration. Every failure is counted in
-	 * {@code failures}.
-	 *
-	 * @param  pass     what the pass goes through, for the log
-	 * @param  failures the run's failures
-	 * @param  reader   reads the batch after a key
-	 * @param  keyOf    the key of a row in a batch
-	 * @param  handler  handles a batch and counts what it did
-	 * @return          the sum of what the handler counted for the batches that did not fail
-	 */
-	private <T> int forEachBatch(final String pass, final Failures failures, final BatchReader<T> reader, final Function<T, String> keyOf,
-		final ToIntFunction<List<T>> handler) {
-		final var limit = Limit.of(properties.batchSize());
-		var afterKey = "";
-		var total = 0;
-		List<T> batch;
-		do {
-			try {
-				batch = reader.read(afterKey, limit);
-			} catch (final RuntimeException e) {
-				failures.readFailed(pass, e);
-				return total;
-			}
-			if (!batch.isEmpty()) {
-				try {
-					total += handler.applyAsInt(batch);
-				} catch (final ClientProblem refusal) {
-					failures.refused(pass, refusal);
-					return total;
-				} catch (final RuntimeException e) {
-					failures.failed(pass, "batch", e);
-				}
-				afterKey = keyOf.apply(batch.getLast());
-			}
-		} while (batch.size() == properties.batchSize());
-		return total;
 	}
 
 	/**
@@ -359,78 +281,5 @@ public class ProtectionRefreshService {
 	 * @param profile true if its profile is to be fetched
 	 */
 	private record SelectedCompany(CustomerState state, boolean profile) {
-	}
-
-	/**
-	 * Reads the batch of a pass that comes after a key.
-	 */
-	@FunctionalInterface
-	private interface BatchReader<T> {
-
-		List<T> read(String afterKey, Limit limit);
-	}
-
-	/**
-	 * Counts the run's failures: the batches, and in the pass over customers without content the customers, that failed,
-	 * the batches that could not be read, and the refusals that ended a pass. Each failure is logged without what it
-	 * concerns: a refusal from Citizen or LegalEntity with its detail, which names only the integration and the status,
-	 * and any other failure only by its class, since its message can hold a partyId.
-	 */
-	private static final class Failures {
-
-		private int count;
-
-		/**
-		 * Counts and logs a batch, or a customer, that failed and is skipped.
-		 *
-		 * @param part "batch" or "customer"
-		 */
-		void failed(final String pass, final String part, final RuntimeException failure) {
-			count++;
-			LOG.warn("A {} in the nightly check's pass over {} failed ({}) and is skipped until the next run", part, pass, failure.getClass().getSimpleName());
-		}
-
-		/**
-		 * Counts and logs a refusal from an integration, which ends the pass.
-		 */
-		void refused(final String pass, final ClientProblem refusal) {
-			count++;
-			LOG.error("A call in the nightly check's pass over {} was refused ({}), so the rest of the pass is skipped until the next run", pass, refusal.getDetail());
-		}
-
-		/**
-		 * Counts and logs a batch that could not be read, which ends the pass.
-		 */
-		void readFailed(final String pass, final RuntimeException failure) {
-			count++;
-			LOG.warn("A batch in the nightly check's pass over {} could not be read ({}), so the rest of the pass is skipped until the next run", pass,
-				failure.getClass().getSimpleName());
-		}
-
-		int count() {
-			return count;
-		}
-	}
-
-	/**
-	 * Counts what was left as it is because an integration did not answer, per integration, and logs it on WARN without
-	 * partyIds.
-	 */
-	private static final class NoAnswers {
-
-		private final Map<String, Integer> counts = new TreeMap<>();
-
-		void add(final String integration) {
-			add(integration, 1);
-		}
-
-		void add(final String integration, final int concerned) {
-			counts.merge(integration, concerned, Integer::sum);
-		}
-
-		void log(final String pass) {
-			counts.forEach((integration, count) -> LOG.warn("{} did not answer in the nightly check's pass over {}. Lookups concerned: {}. "
-				+ "They are made again in the next run", integration, pass, count));
-		}
 	}
 }

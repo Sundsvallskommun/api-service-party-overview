@@ -19,7 +19,8 @@ import se.sundsvall.dept44.common.validators.annotation.ValidUuid;
 import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.partyoverview.api.model.Workplace;
-import se.sundsvall.partyoverview.service.CustomerService;
+import se.sundsvall.partyoverview.api.util.PagingUtil;
+import se.sundsvall.partyoverview.service.customer.CustomerService;
 
 import static io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
@@ -58,6 +59,6 @@ class WorkplaceResource {
 		@Parameter(name = "partyId", description = "The customer's partyId", example = "81471222-5798-11e9-ae24-57fa13b361e1") @ValidUuid @PathVariable final String partyId,
 		@Parameter(hidden = true) final Pageable pageable) {
 
-		return ok(customerService.getWorkplaces(municipalityId, partyId, Paging.unsorted(pageable)));
+		return ok(customerService.getWorkplaces(municipalityId, partyId, PagingUtil.unsorted(pageable)));
 	}
 }

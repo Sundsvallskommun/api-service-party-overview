@@ -14,7 +14,7 @@ import static org.springframework.core.NestedExceptionUtils.getMostSpecificCause
 /**
  * Looks at row locks from other connections than the test's own.
  */
-final class LockProbe {
+public final class LockProbe {
 
 	private static final int ER_LOCK_WAIT_TIMEOUT = 1205;
 
@@ -28,7 +28,7 @@ final class LockProbe {
 	 * @param  id           the value of the row's column {@code id}
 	 * @return              true if another transaction holds the lock, false if the attempt got it
 	 */
-	static boolean isLocked(final JdbcTemplate jdbcTemplate, final String table, final String id) {
+	public static boolean isLocked(final JdbcTemplate jdbcTemplate, final String table, final String id) {
 		return isLocked(jdbcTemplate, table, "id", id);
 	}
 
@@ -41,7 +41,7 @@ final class LockProbe {
 	 * @param  key          the row's primary key
 	 * @return              true if another transaction holds the lock, false if the attempt got it
 	 */
-	static boolean isLocked(final JdbcTemplate jdbcTemplate, final String table, final String keyColumn, final String key) {
+	public static boolean isLocked(final JdbcTemplate jdbcTemplate, final String table, final String keyColumn, final String key) {
 		final var thrown = CompletableFuture.supplyAsync(() -> catchThrowable(
 			() -> jdbcTemplate.queryForList("select " + keyColumn + " from " + table + " where " + keyColumn + " = ? for update nowait", key)))
 			.join();
@@ -62,7 +62,7 @@ final class LockProbe {
 	 * @param  pattern      the statement as a {@code LIKE} pattern
 	 * @return              true if the statement was seen within ten seconds
 	 */
-	static boolean awaitStatement(final JdbcTemplate jdbcTemplate, final String pattern) {
+	public static boolean awaitStatement(final JdbcTemplate jdbcTemplate, final String pattern) {
 		try {
 			await().pollInSameThread().atMost(10, SECONDS).pollInterval(20, MILLISECONDS).until(() -> isRunning(jdbcTemplate, pattern));
 			return true;

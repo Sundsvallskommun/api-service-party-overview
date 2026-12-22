@@ -75,7 +75,6 @@ class CustomerSearchIT extends AbstractAppTest {
 	private static final String BERTIL = "9a130000-0000-4000-8000-000000000002";
 	private static final String SCA = "9a130000-0000-4000-8000-000000000003";
 	private static final String OVERIFIERADE_BOLAGET = "9a130000-0000-4000-8000-000000000004";
-	private static final String OKANDA_BOLAGET = "9a130000-0000-4000-8000-000000000005";
 	private static final String PETRA = "9a130000-0000-4000-8000-000000000006";
 	private static final String KALLE = "9a130000-0000-4000-8000-000000000007";
 	private static final String KONTORSBOLAGET = "9a130000-0000-4000-8000-000000000008";

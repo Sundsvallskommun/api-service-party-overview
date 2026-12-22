@@ -37,7 +37,11 @@ import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.HistoryEntry;
 import se.sundsvall.partyoverview.api.model.Note;
 import se.sundsvall.partyoverview.api.model.NotePatch;
-import se.sundsvall.partyoverview.service.NoteService;
+import se.sundsvall.partyoverview.api.util.ETagUtil;
+import se.sundsvall.partyoverview.api.util.NamespaceFilterUtil;
+import se.sundsvall.partyoverview.api.util.PagingUtil;
+import se.sundsvall.partyoverview.api.util.SentByUtil;
+import se.sundsvall.partyoverview.service.note.NoteService;
 import tools.jackson.databind.JsonNode;
 
 import static org.springframework.data.domain.Sort.Direction.DESC;
@@ -53,7 +57,7 @@ import static org.springframework.web.util.UriComponentsBuilder.fromPath;
 @RestController
 @Validated
 @RequestMapping("/{municipalityId}/customers/{partyId}/notes")
-@Tag(name = "Notes", description = "Notes on customers, with their participants and history")
+@Tag(name = "Notes", description = "Notes on customers, with their history")
 @ApiResponse(responseCode = "400", description = "Bad request", content = @Content(mediaType = APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(oneOf = {
 	Problem.class, ConstraintViolationProblem.class
 })))
@@ -96,7 +100,7 @@ class NoteResource {
 			required = false) @Size(max = 10) final List<@ValidNamespace String> namespaces,
 		@ParameterObject @PageableDefault(size = 20, sort = "created", direction = DESC) final Pageable pageable) {
 
-		return ok(noteService.getNotes(municipalityId, partyId, NamespaceFilter.of(namespaces), Paging.sortedBy(pageable, NOTE_SORT)));
+		return ok(noteService.getNotes(municipalityId, partyId, NamespaceFilterUtil.of(namespaces), PagingUtil.sortedBy(pageable, NOTE_SORT)));
 	}
 
 	@PostMapping(consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
@@ -126,12 +130,12 @@ class NoteResource {
 		@Parameter(name = "partyId", description = "The customer's partyId", example = PARTY_ID_EXAMPLE) @ValidUuid @PathVariable final String partyId,
 		@RequestBody @NotNull @Valid final Note note) {
 
-		final var caller = SentBy.get();
+		final var caller = SentByUtil.getCaller();
 		final var created = noteService.createNote(municipalityId, partyId, note, caller);
 		final var location = fromPath("/{municipalityId}/customers/{partyId}/notes/{noteId}")
 			.buildAndExpand(municipalityId, partyId, created.getId())
 			.toUri();
-		return created(location).header(ETAG, ETags.of(created.getVersion())).body(created);
+		return created(location).header(ETAG, ETagUtil.of(created.getVersion())).body(created);
 	}
 
 	@GetMapping(path = "/{noteId}", produces = APPLICATION_JSON_VALUE)
@@ -152,14 +156,14 @@ class NoteResource {
 		@Parameter(name = "noteId", description = "The note's id", example = NOTE_ID_EXAMPLE) @ValidUuid @PathVariable final String noteId) {
 
 		final var note = noteService.getNote(municipalityId, partyId, noteId);
-		return ok().header(ETAG, ETags.of(note.getVersion())).body(note);
+		return ok().header(ETAG, ETagUtil.of(note.getVersion())).body(note);
 	}
 
 	@PatchMapping(path = "/{noteId}", consumes = MERGE_PATCH_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
 	@Operation(summary = "Change a note",
 		description = """
-			Changes subject, body or participants with a JSON Merge Patch (RFC 7396). A missing member is left as it is, and null clears it. \
-			body cannot be cleared, and participants is replaced as a whole list. Other members, such as namespace, are ignored. \
+			Changes subject or body with a JSON Merge Patch (RFC 7396). A missing member is left as it is, and null clears it. \
+			body cannot be cleared. Other members, such as namespace, are ignored. \
 			The patched note is validated as a new note. modifiedBy is the value in X-Sent-By. \
 			If-Match must have the note's ETag, and the response has the new one.""",
 		responses = {
@@ -188,19 +192,19 @@ class NoteResource {
 		@Parameter(name = "noteId", description = "The note's id", example = NOTE_ID_EXAMPLE) @ValidUuid @PathVariable final String noteId,
 		@io.swagger.v3.oas.annotations.parameters.RequestBody(description = "The members to change", content = @Content(mediaType = MERGE_PATCH_JSON_VALUE, schema = @Schema(implementation = NotePatch.class))) @RequestBody final JsonNode patch) {
 
-		final var caller = SentBy.get();
-		final var etags = ETags.ifMatch(ifMatch);
+		final var caller = SentByUtil.getCaller();
+		final var etags = ETagUtil.ifMatch(ifMatch);
 		if (!patch.isObject()) {
 			throw Problem.badRequest("The body must be a JSON object");
 		}
 		final var note = noteService.updateNote(municipalityId, partyId, noteId, patch, etags, caller);
-		return ok().header(ETAG, ETags.of(note.getVersion())).body(note);
+		return ok().header(ETAG, ETagUtil.of(note.getVersion())).body(note);
 	}
 
 	@DeleteMapping(path = "/{noteId}")
 	@Operation(summary = "Delete a note",
 		description = """
-			Deletes the note with its participants, attachments and history. A customer that has nothing else left is deleted too \
+			Deletes the note with its attachments and history. A customer that has nothing else left is deleted too \
 			(no engagements, notes, contact persons from REST or CUSTOMER data). If-Match must have the note's ETag.""",
 		responses = {
 			@ApiResponse(responseCode = "204", description = "Successful operation", useReturnTypeSchema = true),
@@ -221,8 +225,8 @@ class NoteResource {
 		@Parameter(name = "partyId", description = "The customer's partyId", example = PARTY_ID_EXAMPLE) @ValidUuid @PathVariable final String partyId,
 		@Parameter(name = "noteId", description = "The note's id", example = NOTE_ID_EXAMPLE) @ValidUuid @PathVariable final String noteId) {
 
-		final var caller = SentBy.get();
-		noteService.deleteNote(municipalityId, partyId, noteId, ETags.ifMatch(ifMatch), caller);
+		final var caller = SentByUtil.getCaller();
+		noteService.deleteNote(municipalityId, partyId, noteId, ETagUtil.ifMatch(ifMatch), caller);
 		return noContent().build();
 	}
 
@@ -241,6 +245,6 @@ class NoteResource {
 		@Parameter(name = "noteId", description = "The note's id", example = NOTE_ID_EXAMPLE) @ValidUuid @PathVariable final String noteId,
 		@ParameterObject @PageableDefault(size = 20, sort = "occurred", direction = DESC) final Pageable pageable) {
 
-		return ok(noteService.getHistory(municipalityId, partyId, noteId, Paging.sortedBy(pageable, HISTORY_SORT)));
+		return ok(noteService.getHistory(municipalityId, partyId, noteId, PagingUtil.sortedBy(pageable, HISTORY_SORT)));
 	}
 }

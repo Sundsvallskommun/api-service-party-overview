@@ -21,6 +21,7 @@ import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.ReindexJob;
+import se.sundsvall.partyoverview.api.util.SentByUtil;
 import se.sundsvall.partyoverview.service.search.SearchReindexService;
 
 import static org.springframework.http.HttpHeaders.LOCATION;
@@ -68,7 +69,7 @@ class SearchIndexResource {
 	ResponseEntity<ReindexJob> createReindexJob(
 		@Parameter(name = Identifier.HEADER_NAME, description = "The caller, saved as createdBy", example = "joe01doe; type=adAccount") @RequestHeader(Identifier.HEADER_NAME) final String xSentBy) {
 
-		final var job = searchReindexService.start(SentBy.get().getValue());
+		final var job = searchReindexService.start(SentByUtil.getCaller().getValue());
 		final var location = fromPath("/search/reindex-jobs/{jobId}").buildAndExpand(job.getId()).toUri();
 		return accepted().location(location).body(job);
 	}

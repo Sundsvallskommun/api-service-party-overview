@@ -165,7 +165,7 @@ class ReadQueryPlanTest {
 
 	@Test
 	void noteListUsesTheIndexOnCustomerAndCreated() {
-		readOnly(transactionManager, () -> noteRepository.findIdsByCustomerId(customerId, PageRequest.of(1, 20, Sort.by(Order.desc("created"), Order.desc("id")))));
+		readOnly(transactionManager, () -> noteRepository.findByCustomerId(customerId, PageRequest.of(1, 20, Sort.by(Order.desc("created"), Order.desc("id")))));
 
 		final var plan = explain(jdbcTemplate, selectWithOrderBy("note"), customerId, 20, 20);
 
@@ -180,7 +180,7 @@ class ReadQueryPlanTest {
 	 */
 	@Test
 	void noteListWithNamespacesUsesTheIndexOnCustomerAndCreated() {
-		readOnly(transactionManager, () -> noteRepository.findIdsByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
+		readOnly(transactionManager, () -> noteRepository.findByCustomerIdAndNamespaceInOrCustomerIdAndNamespaceIsNull(customerId, NAMESPACES, customerId,
 			PageRequest.of(1, 20, Sort.by(Order.desc("created"), Order.desc("id")))));
 
 		final var plan = explain(jdbcTemplate, selectWithOrderBy("note"), customerId, "NS1", "NS2", customerId, 20, 20);

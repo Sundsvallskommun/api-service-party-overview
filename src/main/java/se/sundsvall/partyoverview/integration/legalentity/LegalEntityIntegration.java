@@ -5,7 +5,7 @@ import java.util.Locale;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 import se.sundsvall.dept44.exception.ServerProblem;
-import se.sundsvall.partyoverview.integration.IntegrationOutageException;
+import se.sundsvall.partyoverview.integration.exception.IntegrationOutageException;
 import se.sundsvall.partyoverview.integration.legalentity.model.LegalEntity;
 import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
 import se.sundsvall.partyoverview.integration.util.LegalIdUtil;
@@ -30,8 +30,10 @@ import static se.sundsvall.partyoverview.integration.util.UuidUtil.isUuid;
  * <ul>
  * <li>{@link IntegrationOutageException}: LegalEntity or its token endpoint did not answer, or answered 408 or
  * 429.</li>
+ * <li>{@code AccessRefusedProblem} with the status 502: LegalEntity answered 401 or 403, or the token endpoint answered
+ * 4xx or gave no token.</li>
  * <li>{@code ClientProblem} with the status 502: LegalEntity answered another 4xx than the ones each method
- * describes, or the token endpoint answered 4xx or gave no token.</li>
+ * describes.</li>
  * <li>{@link ServerProblem} with the status 502: LegalEntity or its token endpoint answered 5xx, or LegalEntity's
  * answer could not be read.</li>
  * <li>{@code CallNotPermittedException}: the circuit breaker is open.</li>

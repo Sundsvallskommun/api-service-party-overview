@@ -46,8 +46,8 @@ IT-tester läser `search_index_queue` med SQL och dokumenten direkt i OpenSearch
   synlighetsregler och 404-fall. Valideringen av SNI-kodernas sökvägar, tabelldrivet med ett fall per regel, och att
   bara nya eller ändrade noder skrivs ([§5.5]). Etiketterna: att bara nya etiketter skrivs och loggas, gränsen på 50,
   okänd etikett och etikett i en annan kommun, och att en kund med bara etiketter raderas automatiskt ([§5.7]).
-  Noteringarnas deltagare och bilagor ([§6.1]): deduplicering och ersättning av deltagarna, taket på tio bilagor,
-  filnamnet utan sökväg, och att minnesbudgeten ger 503 innan kunden låses och släpps också när skrivningen faller.
+  Noteringarnas bilagor ([§6.1]): taket på tio bilagor, filnamnet utan sökväg, och att minnesbudgeten ger 503 innan
+  kunden låses och släpps också när skrivningen faller.
 - **Integrationstester (enhet)**: `CitizenIntegration`, `LegalEntityIntegration`: mappning, `Optional.empty` vid 404,
   att undantag inte sväljs och att legalId inte finns i några meddelanden. `MessageListener`: källan tas ur
   `cloudEvents:source`, och ett meddelande från en källa som inte finns i `integration.sources` ackas utan att
@@ -68,7 +68,7 @@ IT-tester läser `search_index_queue` med SQL och dokumenten direkt i OpenSearch
     `information_schema` mellan databaserna. Visar också att varje tabell har `created`, och `modified` bara där
     [beslut 77] anger, och att Flyways skript går att köra en gång till utan att schemat ändras ([§4.4]).
   - `CascadeTest`: I båda databaserna raderar `DELETE FROM customer` `customer_address`, `engagement`,
-    `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `note`, `note_history`, `note_participant`,
+    `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `note`, `note_history`,
     `note_attachment`, `note_attachment_data`, `customer_asserted_protection`, `customer_label` och profilens tabeller
     (`enterprise_*`). `technical_log`, `source_object`, `search_index_queue`, `registry_person`, `contact_setting`,
     `sni_classification`, `label` och personens kontaktrader hos andra kunder (`party_id`) lämnas orörda.

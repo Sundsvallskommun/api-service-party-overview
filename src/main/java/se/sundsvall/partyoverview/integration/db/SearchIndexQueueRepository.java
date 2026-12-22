@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 import se.sundsvall.partyoverview.integration.db.model.SearchIndexQueueEntity;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
 
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;

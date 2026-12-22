@@ -20,6 +20,7 @@ import org.hibernate.search.util.common.SearchException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,10 +37,10 @@ import se.sundsvall.partyoverview.api.model.ReindexJob;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.search.OpenSearchClient;
 import se.sundsvall.partyoverview.service.search.SearchIndexMarker;
-import se.sundsvall.partyoverview.service.search.SearchIndexRejectedException;
 import se.sundsvall.partyoverview.service.search.SearchIndexRelay;
 import se.sundsvall.partyoverview.service.search.SearchIndexWriter;
 import se.sundsvall.partyoverview.service.search.SearchSchemaInitializer;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexRejectedException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -285,8 +286,10 @@ class SearchIndexIT {
 	}
 
 	@Test
-	void theTestContainerRunsTheSameVersionAsTheEnvironments() throws IOException {
-		assertThat(openSearch("GET", "/", null).path("version").path("number").asString()).startsWith("3.6.");
+	void theTestContainerRunsTheSameVersionAsTheEnvironments(@Value("${spring.jpa.properties.hibernate.search.backend.version}") final String environmentVersion)
+		throws IOException {
+		assertThat(openSearch("GET", "/", null).path("version").path("number").asString())
+			.startsWith(environmentVersion.substring("opensearch:".length()) + ".");
 	}
 
 	@Test

@@ -1141,8 +1141,7 @@ det publiceraren skickar.
 
 Varje tabell i party-overview har `created`, och de tabeller vars rader ändras har också `modified`, så att kandidater
 för gallring kan väljas ut när reglerna för gallringen finns ([§4.2], [§13.1]). Undantagen är kanaltabellerna
-`contact_channel` och `contact_setting_channel`, noteringarnas deltagare i `note_participant` och ramverkens `shedlock`
-och `flyway_schema_history`.
+`contact_channel` och `contact_setting_channel` och ramverkens `shedlock` och `flyway_schema_history`.
 
 - `created` är när party-overview skrev raden, och `modified` när party-overview senast ändrade den. `modified` är
   null tills raden ändras. Källornas egna tider står i `source_created` och `source_modified`, där de finns.
@@ -1157,31 +1156,24 @@ och `flyway_schema_history`.
 
 - `modified` också i tabeller vars rader aldrig ändras.
 - Att sätta `modified` redan när raden skapas.
-- Tidsstämplar också i kanaltabellerna och i `note_participant`.
+- Tidsstämplar också i kanaltabellerna.
 - Index för gallringen redan nu.
 
 **Skäl:** Med `created` i alla tabeller kan gallringen välja rader på ålder utan att schemat ändras. Den väljer på
 `modified`, och på `created` där `modified` är null eller saknas. I en tabell vars rader aldrig ändras skulle `modified`
 alltid vara null och inte användas. Ett null i `modified` visar att raden aldrig har ändrats. En kanal gallras aldrig
 för sig, utan raderas med sin förälder, som har tidsstämplarna. Kanalerna är element i en `Set`, och Hibernate bygger
-kollektionstabellens primärnyckel av elementets kolumner, så en tidsstämpel i elementet skulle ändra nyckeln. Detsamma
-gäller noteringens deltagare. Ett index kostar vid varje skrivning, och gallringens frågor är inte kända än.
+kollektionstabellens primärnyckel av elementets kolumner, så en tidsstämpel i elementet skulle ändra nyckeln. Ett index
+kostar vid varje skrivning, och gallringens frågor är inte kända än.
 
-## Beslut 78: En noterings deltagare anges med typ och värde
+## Beslut 78: En notering har inga deltagare
 
-En notering har en lista med deltagare. En deltagare anges med typ och värde, som anroparen i `X-Sent-By`: `adAccount`
-för en handläggare, `partyId` för en person eller ett företag och `custom` för övriga, med fritext som värde ([§6.1]).
-party-overview lagrar inga namn på deltagarna. Den som visar noteringen slår upp dem.
+En notering har ämne, text och namespace, och vem som skapade och ändrade den, men ingen lista med deltagare ([§6.1]).
 
-**Valdes bort:**
+**Valdes bort:** En lista med deltagare, angivna med typ och värde.
 
-- Deltagare som fritext.
-- Ett namn för varje deltagare, med en valfri identifierare.
-
-**Skäl:** Typ och värde har samma form som dept44:s `Identifier` och deltagarna i SupportManagements konversationer. En
-handläggare eller en part pekas ut entydigt, och den som saknar AD-konto och partyId kan ändå anges med `custom`. Ett
-lagrat namn blir inaktuellt när namnet ändras, och för en person med skyddad identitet skulle party-overview lagra
-namnet utan att skyddsnivån syns intill det.
+**Skäl:** En notering i party-overview hör till en kund, och ingen använder deltagarna där. Deltagare behövs i
+SupportManagements noteringar, som hör till ett ärende.
 
 ## Beslut 79: Noteringarnas bilagor lagras i databasen
 
@@ -2109,6 +2101,17 @@ databasen i en egen read-only-transaktion, med en fråga per tabell och i OpenSe
 upp till `search.timeout`, och när OpenSearch är långsamt skulle sökningarna kunna ta poolens anslutningar från
 lyssnarna, de schemalagda jobben och resten av REST ([§12]). Träffen behöver också mer än kundens rad: personen i
 `registry_person`, adresserna och kontaktpersonernas nivåer, som ändå läses med egna frågor för hela sidan.
+
+## Beslut 121: Bara nekad åtkomst avslutar ett pass i den nattliga kontrollen
+
+Ett pass avslutas när Citizen eller LegalEntity svarar 401 eller 403, eller när tjänsten nekas en token. Vid ett annat
+4xx hoppas företaget, eller batchen med personer, över och resten av passet körs ([§5.4]).
+
+**Valdes bort:** Att varje 4xx avslutar passet.
+
+**Skäl:** Nekad åtkomst gäller alla anrop, så det är meningslöst att fortsätta. Ett annat 4xx gäller det som anropet
+frågade efter. Avslutade det passet skulle en enda kund som alltid får 4xx hindra att de kunder och personer som kommer
+efter den kontrolleras, natt efter natt.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter

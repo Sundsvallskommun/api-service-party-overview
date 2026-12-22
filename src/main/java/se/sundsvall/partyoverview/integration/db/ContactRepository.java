@@ -20,6 +20,19 @@ import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 public interface ContactRepository extends JpaRepository<ContactEntity, String> {
 
 	/**
+	 * The query for the values of {@link ContactPersonProtection}, to which more conditions can be added with {@code and}
+	 */
+	String CONTACT_PERSON_PROTECTION = """
+		select c.customer.id as customerId, c.partyProtection as partyProtection, cu.protectionLevel as customerLevel, c.registryPartyId as registryPartyId,
+		p.partyId as personPartyId, p.protection as personLevel, c.fallbackProtection as fallbackProtection
+		from ContactEntity c
+		left join CustomerEntity cu on cu.municipalityId = :municipalityId and cu.partyId = c.partyId
+		left join RegistryPersonEntity p on p.partyId = c.registryPartyId
+		where c.customer.id in :customerIds and c.contactType = se.sundsvall.partyoverview.integration.db.model.ContactType.CONTACT_PERSON
+		and (c.partyProtection in :levels or cu.protectionLevel in :levels or c.fallbackProtection in :levels
+		or (c.registryPartyId is not null and (p.id is null or p.protection in :levels)))""";
+
+	/**
 	 * Deletes the engagement's contact rows with one statement, which runs after the pending changes are written, and the
 	 * database's cascade deletes their channels. Must be called in a transaction.
 	 *
@@ -180,15 +193,7 @@ public interface ContactRepository extends JpaRepository<ContactEntity, String> 
 	 * @param  levels         the levels, never empty
 	 * @return                the values of each row read
 	 */
-	@Query("""
-		select c.customer.id as customerId, c.partyProtection as partyProtection, cu.protectionLevel as customerLevel, c.registryPartyId as registryPartyId,
-		p.partyId as personPartyId, p.protection as personLevel, c.fallbackProtection as fallbackProtection
-		from ContactEntity c
-		left join CustomerEntity cu on cu.municipalityId = :municipalityId and cu.partyId = c.partyId
-		left join RegistryPersonEntity p on p.partyId = c.registryPartyId
-		where c.customer.id in :customerIds and c.contactType = se.sundsvall.partyoverview.integration.db.model.ContactType.CONTACT_PERSON
-		and (c.partyProtection in :levels or cu.protectionLevel in :levels or c.fallbackProtection in :levels
-		or (c.registryPartyId is not null and (p.id is null or p.protection in :levels)))""")
+	@Query(CONTACT_PERSON_PROTECTION)
 	List<ContactPersonProtection> findContactPersonProtection(String municipalityId, Collection<String> customerIds, Collection<ProtectionLevel> levels);
 
 	/**
@@ -201,16 +206,7 @@ public interface ContactRepository extends JpaRepository<ContactEntity, String> 
 	 * @param  levels         the levels, never empty
 	 * @return                the values of each row read
 	 */
-	@Query("""
-		select c.customer.id as customerId, c.partyProtection as partyProtection, cu.protectionLevel as customerLevel, c.registryPartyId as registryPartyId,
-		p.partyId as personPartyId, p.protection as personLevel, c.fallbackProtection as fallbackProtection
-		from ContactEntity c
-		left join CustomerEntity cu on cu.municipalityId = :municipalityId and cu.partyId = c.partyId
-		left join RegistryPersonEntity p on p.partyId = c.registryPartyId
-		where c.customer.id in :customerIds and c.contactType = se.sundsvall.partyoverview.integration.db.model.ContactType.CONTACT_PERSON
-		and (c.namespace in :namespaces or c.namespace is null)
-		and (c.partyProtection in :levels or cu.protectionLevel in :levels or c.fallbackProtection in :levels
-		or (c.registryPartyId is not null and (p.id is null or p.protection in :levels)))""")
+	@Query(CONTACT_PERSON_PROTECTION + " and (c.namespace in :namespaces or c.namespace is null)")
 	List<ContactPersonProtection> findContactPersonProtectionInNamespaces(String municipalityId, Collection<String> customerIds, Collection<String> namespaces,
 		Collection<ProtectionLevel> levels);
 

@@ -191,7 +191,7 @@ new one required is a major change that every source already meets.
 - Maven
 - MariaDB
 - RabbitMQ
-- A container runtime for the tests, which start MariaDB with Testcontainers
+- A container runtime for the tests, which start MariaDB, RabbitMQ and OpenSearch with Testcontainers
 
 ### Run
 

@@ -22,7 +22,6 @@ truncate table note;
 truncate table note_attachment;
 truncate table note_attachment_data;
 truncate table note_history;
-truncate table note_participant;
 truncate table party_role;
 truncate table registry_person;
 truncate table search_index_queue;

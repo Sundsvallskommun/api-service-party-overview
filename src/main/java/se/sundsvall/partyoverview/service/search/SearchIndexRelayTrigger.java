@@ -9,11 +9,11 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
-import net.javacrumbs.shedlock.core.SimpleLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import se.sundsvall.partyoverview.service.util.InterruptUtil;
 
 /**
  * Runs the relay of the search index right after a transaction that marked customers has committed (§6.2).
@@ -66,26 +66,11 @@ public class SearchIndexRelayTrigger {
 					try {
 						searchIndexRelay.run();
 					} finally {
-						unlock(lock);
+						InterruptUtil.runWithoutInterrupt(lock::unlock);
 					}
 				});
 		} catch (final RuntimeException e) {
 			LOG.error("The relay failed after a commit, and the scheduled run tries again", e);
-		}
-	}
-
-	/**
-	 * Releases the lock with the interrupt cleared, since a virtual thread that is interrupted gets its database socket
-	 * closed, and restores the interrupt afterwards.
-	 */
-	private static void unlock(final SimpleLock lock) {
-		final var interrupted = Thread.interrupted();
-		try {
-			lock.unlock();
-		} finally {
-			if (interrupted) {
-				Thread.currentThread().interrupt();
-			}
 		}
 	}
 

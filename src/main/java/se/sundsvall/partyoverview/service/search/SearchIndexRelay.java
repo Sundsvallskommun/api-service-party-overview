@@ -11,9 +11,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
-import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.QueuedCustomer;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
+import se.sundsvall.partyoverview.service.configuration.SearchProperties;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexOutageException;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexRejectedException;
 
 import static se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.MAX_ATTEMPTS;
 

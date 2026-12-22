@@ -1,10 +1,6 @@
 package se.sundsvall.partyoverview.service.search;
 
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.hibernate.search.util.common.SearchException;
 import org.slf4j.Logger;
@@ -15,44 +11,29 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.partyoverview.api.model.CustomerSearch;
 import se.sundsvall.partyoverview.api.model.CustomerSearchHit;
-import se.sundsvall.partyoverview.integration.db.CustomerAddressRepository;
-import se.sundsvall.partyoverview.integration.db.CustomerRepository;
-import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository;
-import se.sundsvall.partyoverview.integration.db.model.CustomerAddressEntity;
-import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.PartyType;
-import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
 import se.sundsvall.partyoverview.integration.db.search.CustomerQuery;
 import se.sundsvall.partyoverview.integration.db.search.CustomerQuery.Order;
 import se.sundsvall.partyoverview.integration.db.search.CustomerQuery.SortKey;
 import se.sundsvall.partyoverview.integration.db.search.CustomerSearchIndex;
 import se.sundsvall.partyoverview.integration.db.search.CustomerSearchIndex.CustomerHits;
-import se.sundsvall.partyoverview.service.ContactReader;
+import se.sundsvall.partyoverview.service.configuration.SearchProperties;
+import se.sundsvall.partyoverview.service.util.SearchFailureUtil;
 
-import static java.util.stream.Collectors.groupingBy;
-import static java.util.stream.Collectors.mapping;
-import static java.util.stream.Collectors.toList;
-import static java.util.stream.Collectors.toMap;
-import static java.util.stream.Collectors.toSet;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.GATEWAY_TIMEOUT;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
-import static se.sundsvall.partyoverview.service.mapper.AddressMapper.toAddresses;
-import static se.sundsvall.partyoverview.service.mapper.CustomerMapper.toCustomerSearchHit;
 
 /**
  * The free-text search among a municipality's customers in the search index (§6.2).
  * <p>
- * OpenSearch gives the ids of the page's customers, and the hits are then read from the database in a read-only
- * transaction, so that they have the values in the database also when a document is stale, and a customer that has been
- * deleted gives no hit. No database connection is held while OpenSearch answers.
+ * OpenSearch gives the ids of the page's customers, and {@link CustomerSearchHitReader} then reads the hits from the
+ * database, so a customer that has been deleted gives no hit. No database connection is held while OpenSearch answers.
  * <p>
  * The query is never logged, and OpenSearch's messages, which can quote it, are never passed on.
  */
@@ -86,24 +67,14 @@ public class CustomerSearchService {
 	private final SearchAvailability searchAvailability;
 	private final SearchProperties searchProperties;
 	private final CustomerSearchIndex customerSearchIndex;
-	private final CustomerRepository customerRepository;
-	private final CustomerAddressRepository customerAddressRepository;
-	private final RegistryPersonRepository registryPersonRepository;
-	private final ContactReader contactReader;
-	private final TransactionTemplate readOnlyTransaction;
+	private final CustomerSearchHitReader customerSearchHitReader;
 
 	public CustomerSearchService(final SearchAvailability searchAvailability, final SearchProperties searchProperties, final CustomerSearchIndex customerSearchIndex,
-		final CustomerRepository customerRepository, final CustomerAddressRepository customerAddressRepository, final RegistryPersonRepository registryPersonRepository,
-		final ContactReader contactReader, final PlatformTransactionManager transactionManager) {
+		final CustomerSearchHitReader customerSearchHitReader) {
 		this.searchAvailability = searchAvailability;
 		this.searchProperties = searchProperties;
 		this.customerSearchIndex = customerSearchIndex;
-		this.customerRepository = customerRepository;
-		this.customerAddressRepository = customerAddressRepository;
-		this.registryPersonRepository = registryPersonRepository;
-		this.contactReader = contactReader;
-		this.readOnlyTransaction = new TransactionTemplate(transactionManager);
-		this.readOnlyTransaction.setReadOnly(true);
+		this.customerSearchHitReader = customerSearchHitReader;
 	}
 
 	/**
@@ -126,24 +97,33 @@ public class CustomerSearchService {
 	public Page<CustomerSearchHit> search(final String municipalityId, final CustomerSearch search, final List<String> namespaces, final Pageable pageable) {
 		searchAvailability.verifyEnabled();
 		final var text = search.getQuery().strip();
+		verifyWithinLimits(text, pageable);
+
+		final var hits = searchIndex(toQuery(municipalityId, search.getPartyType(), text, namespaces, pageable.getSort()), pageable);
+		final var content = hits.customerIds().isEmpty() ? List.<CustomerSearchHit>of() : customerSearchHitReader.readHits(municipalityId, hits.customerIds(), namespaces);
+		return new PageImpl<>(content, pageable, hits.total());
+	}
+
+	private static void verifyWithinLimits(final String text, final Pageable pageable) {
 		if (WORD.matcher(text).results().count() > MAX_WORDS) {
 			throw Problem.valueOf(BAD_REQUEST, TOO_MANY_WORDS);
 		}
 		if (pageable.getOffset() + pageable.getPageSize() > MAX_RESULT_WINDOW) {
 			throw Problem.valueOf(BAD_REQUEST, BEYOND_RESULT_WINDOW);
 		}
+	}
 
-		final var partyType = search.getPartyType() == null ? null : PartyType.valueOf(search.getPartyType());
-		final var query = new CustomerQuery(municipalityId, partyType, text, namespaces, isPhoneNumber(text), !WHITESPACE.matcher(text).find(), order(pageable.getSort()),
-			searchProperties.timeout());
-		final CustomerHits hits;
+	private CustomerQuery toQuery(final String municipalityId, final String partyType, final String text, final List<String> namespaces, final Sort sort) {
+		return new CustomerQuery(municipalityId, partyType == null ? null : PartyType.valueOf(partyType), text, namespaces, isPhoneNumber(text), !WHITESPACE.matcher(text).find(),
+			order(sort), searchProperties.timeout());
+	}
+
+	private CustomerHits searchIndex(final CustomerQuery query, final Pageable pageable) {
 		try {
-			hits = customerSearchIndex.search(query, (int) pageable.getOffset(), pageable.getPageSize());
+			return customerSearchIndex.search(query, (int) pageable.getOffset(), pageable.getPageSize());
 		} catch (final SearchException e) {
 			throw toProblem(e);
 		}
-		final var content = hits.customerIds().isEmpty() ? List.<CustomerSearchHit>of() : readOnlyTransaction.execute(_ -> toHits(municipalityId, hits.customerIds(), namespaces));
-		return new PageImpl<>(content, pageable, hits.total());
 	}
 
 	/**
@@ -172,62 +152,20 @@ public class CustomerSearchService {
 	 * outage are logged on WARN, and another failure on ERROR, with the failure's types and codes only.
 	 */
 	private static ThrowableProblem toProblem(final SearchException failure) {
-		final var description = SearchFailures.describe(failure);
-		if (SearchFailures.isTimeout(failure)) {
+		final var description = SearchFailureUtil.describe(failure);
+		if (SearchFailureUtil.isTimeout(failure)) {
 			LOG.warn("A search was stopped, since OpenSearch did not answer in time: {}", description);
 			return Problem.valueOf(GATEWAY_TIMEOUT, TIMED_OUT);
 		}
-		if (SearchFailures.isRefusedQuery(failure)) {
+		if (SearchFailureUtil.isRefusedQuery(failure)) {
 			LOG.warn("OpenSearch refused a search, which gives 400: {}", description);
 			return Problem.valueOf(BAD_REQUEST, REFUSED_QUERY);
 		}
-		if (SearchFailures.isOutage(failure)) {
+		if (SearchFailureUtil.isOutage(failure)) {
 			LOG.warn("A search could not use OpenSearch, which gives 503: {}", description);
 			return Problem.valueOf(SERVICE_UNAVAILABLE, UNAVAILABLE);
 		}
 		LOG.error("A search failed: {}", description);
 		return Problem.valueOf(INTERNAL_SERVER_ERROR, FAILED);
-	}
-
-	/**
-	 * Reads the hits from the database, in the order that OpenSearch gave them, with one query per table. A customer that
-	 * is no longer in the database is left out.
-	 */
-	private List<CustomerSearchHit> toHits(final String municipalityId, final List<String> customerIds, final Collection<String> namespaces) {
-		final var customers = customerRepository.findAllById(customerIds).stream()
-			.collect(toMap(CustomerEntity::getId, Function.identity()));
-		final var found = customerIds.stream()
-			.map(customers::get)
-			.filter(Objects::nonNull)
-			.toList();
-		if (found.isEmpty()) {
-			return List.of();
-		}
-		final var foundIds = found.stream().map(CustomerEntity::getId).toList();
-		final var persons = personsOf(found);
-		final var addresses = customerAddressRepository.findByCustomerIdInOrderByAddressStreetAscIdAsc(foundIds).stream()
-			.collect(groupingBy(address -> address.getCustomer().getId(), mapping(CustomerAddressEntity::getAddress, toList())));
-		final var withProtectedContacts = contactReader.findCustomersWithProtectedContacts(municipalityId, foundIds, namespaces);
-		return found.stream()
-			.map(customer -> toCustomerSearchHit(customer,
-				customer.getRegistryPartyId() == null ? null : persons.get(customer.getRegistryPartyId()),
-				toAddresses(addresses.getOrDefault(customer.getId(), List.of())),
-				withProtectedContacts.contains(customer.getId())))
-			.toList();
-	}
-
-	/**
-	 * @return the rows in {@code registry_person} of the persons that the customers point at, by partyId
-	 */
-	private Map<String, RegistryPersonEntity> personsOf(final List<CustomerEntity> customers) {
-		final var registryPartyIds = customers.stream()
-			.map(CustomerEntity::getRegistryPartyId)
-			.filter(Objects::nonNull)
-			.collect(toSet());
-		if (registryPartyIds.isEmpty()) {
-			return Map.of();
-		}
-		return registryPersonRepository.findByPartyIdIn(registryPartyIds).stream()
-			.collect(toMap(RegistryPersonEntity::getPartyId, Function.identity()));
 	}
 }

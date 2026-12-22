@@ -1,6 +1,5 @@
 package se.sundsvall.partyoverview.integration.db.search;
 
-import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -17,7 +16,13 @@ import java.util.stream.Stream;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ChannelEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ContactType;
-import se.sundsvall.partyoverview.service.util.PhoneNumberUtil;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Contact;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Engagement;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Group;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Note;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Profile;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Workplace;
+import se.sundsvall.partyoverview.integration.util.PhoneNumberUtil;
 
 import static java.util.Comparator.comparing;
 import static java.util.Comparator.naturalOrder;
@@ -26,7 +31,7 @@ import static java.util.Comparator.reverseOrder;
 import static java.util.Locale.ROOT;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static se.sundsvall.partyoverview.integration.db.model.ChannelType.PHONE;
-import static se.sundsvall.partyoverview.service.util.EmployeeSizeUtil.sizeOf;
+import static se.sundsvall.partyoverview.integration.util.EmployeeSizeUtil.sizeOf;
 
 /**
  * The values of a customer's search document that the entity's own columns do not give (§6.2), worked out from the
@@ -92,54 +97,22 @@ record CustomerDocument(List<String> careOf, List<String> street, List<String> p
 	 * @return                          the document's values
 	 * @throws IllegalArgumentException if a row has a namespace that cannot be part of a field name
 	 */
-	static CustomerDocument of(final Rows rows) {
-		final var fields = new Fields();
-		final var profile = rows.profile();
-
-		final var contacts = rows.contacts().stream().sorted(CONTACT_ORDER).toList();
-		contacts.stream().filter(contact -> contact.group() == Group.OWN).forEach(contact -> addContact(fields, contact));
-		profile.map(Profile::phoneNumber).ifPresent(phone -> fields.addPhone(PHONES + GLOBAL, phone));
-		contacts.stream().filter(contact -> contact.group() != Group.OWN).forEach(contact -> addContact(fields, contact));
-		final var workplaces = profile.map(Profile::workplaces).orElse(List.of()).stream().sorted(WORKPLACE_ORDER).toList();
-		workplaces.forEach(workplace -> fields.addPhone(PHONES + GLOBAL, workplace.phoneNumber()));
-
-		final var engagementsPerField = new HashMap<String, Integer>();
-		rows.engagements().stream().sorted(ENGAGEMENT_ORDER).forEach(engagement -> {
-			final var suffix = suffix(engagement.namespace());
-			fields.add(REFERENCES + suffix, Integer.MAX_VALUE, engagement.reference(), engagement.objectId());
-			if (engagementsPerField.merge(suffix, 1, Integer::sum) <= MAX_ENGAGEMENTS) {
-				fields.add(ENGAGEMENTS + suffix, Integer.MAX_VALUE, engagement.title(), engagement.category());
-			}
-		});
-
-		final var notesPerField = new HashMap<String, Integer>();
-		rows.notes().stream().sorted(NOTE_ORDER).forEach(note -> {
-			final var suffix = suffix(note.namespace());
-			if (notesPerField.merge(suffix, 1, Integer::sum) <= MAX_NOTES) {
-				fields.add(NOTES + suffix, Integer.MAX_VALUE, note.subject(), note.body());
-			}
-		});
-
-		final var business = new LinkedHashSet<String>();
-		profile.ifPresent(found -> {
-			found.sniNames().forEach(name -> add(business, Integer.MAX_VALUE, name));
-			add(business, Integer.MAX_VALUE, found.businessDescription());
-		});
-
-		final var workplaceValues = new LinkedHashSet<String>();
-		workplaces.forEach(workplace -> {
-			add(workplaceValues, MAX_CONTACT_VALUES, workplace.name());
-			workplace.addresses().stream().filter(Objects::nonNull).sorted(ADDRESS_ORDER).forEach(address -> add(workplaceValues, MAX_CONTACT_VALUES, text(address)));
-		});
-
+	static CustomerDocument of(final CustomerRows rows) {
 		final var addresses = rows.addresses().stream().filter(Objects::nonNull).sorted(ADDRESS_ORDER).toList();
+		final var workplaces = rows.profile().map(Profile::workplaces).orElse(List.of()).stream().sorted(WORKPLACE_ORDER).toList();
+
+		final var fields = new Fields();
+		addContactsAndPhones(fields, rows.contacts(), rows.profile().map(Profile::phoneNumber).orElse(null), workplaces);
+		addEngagements(fields, rows.engagements());
+		addNotes(fields, rows.notes());
+
 		return new CustomerDocument(
 			distinct(addresses, AddressEmbeddable::getCareOf),
 			distinct(addresses, AddressEmbeddable::getStreet),
 			distinct(addresses, AddressEmbeddable::getPostalCode),
 			distinct(addresses, AddressEmbeddable::getCity),
-			List.copyOf(business),
-			List.copyOf(workplaceValues),
+			rows.profile().map(CustomerDocument::business).orElse(List.of()),
+			workplaceValues(workplaces),
 			fields.toMap());
 	}
 
@@ -157,6 +130,51 @@ record CustomerDocument(List<String> careOf, List<String> street, List<String> p
 			throw new IllegalArgumentException("A namespace that is not 2 to 32 letters, digits, '_' or '-' cannot be part of a field name");
 		}
 		return NAMESPACE + namespace.toLowerCase(ROOT);
+	}
+
+	private static void addContactsAndPhones(final Fields fields, final List<Contact> rows, final String companyPhoneNumber, final List<Workplace> workplaces) {
+		final var contacts = rows.stream().sorted(CONTACT_ORDER).toList();
+		contacts.stream().filter(contact -> contact.group() == Group.OWN).forEach(contact -> addContact(fields, contact));
+		fields.addPhone(PHONES + GLOBAL, companyPhoneNumber);
+		contacts.stream().filter(contact -> contact.group() != Group.OWN).forEach(contact -> addContact(fields, contact));
+		workplaces.forEach(workplace -> fields.addPhone(PHONES + GLOBAL, workplace.phoneNumber()));
+	}
+
+	private static void addEngagements(final Fields fields, final List<Engagement> engagements) {
+		final var engagementsPerField = new HashMap<String, Integer>();
+		engagements.stream().sorted(ENGAGEMENT_ORDER).forEach(engagement -> {
+			final var suffix = suffix(engagement.namespace());
+			fields.add(REFERENCES + suffix, Integer.MAX_VALUE, engagement.reference(), engagement.objectId());
+			if (engagementsPerField.merge(suffix, 1, Integer::sum) <= MAX_ENGAGEMENTS) {
+				fields.add(ENGAGEMENTS + suffix, Integer.MAX_VALUE, engagement.title(), engagement.category());
+			}
+		});
+	}
+
+	private static void addNotes(final Fields fields, final List<Note> notes) {
+		final var notesPerField = new HashMap<String, Integer>();
+		notes.stream().sorted(NOTE_ORDER).forEach(note -> {
+			final var suffix = suffix(note.namespace());
+			if (notesPerField.merge(suffix, 1, Integer::sum) <= MAX_NOTES) {
+				fields.add(NOTES + suffix, Integer.MAX_VALUE, note.subject(), note.body());
+			}
+		});
+	}
+
+	private static List<String> business(final Profile profile) {
+		final var values = new LinkedHashSet<String>();
+		profile.sniNames().forEach(name -> add(values, Integer.MAX_VALUE, name));
+		add(values, Integer.MAX_VALUE, profile.businessDescription());
+		return List.copyOf(values);
+	}
+
+	private static List<String> workplaceValues(final List<Workplace> workplaces) {
+		final var values = new LinkedHashSet<String>();
+		workplaces.forEach(workplace -> {
+			add(values, MAX_CONTACT_VALUES, workplace.name());
+			workplace.addresses().stream().filter(Objects::nonNull).sorted(ADDRESS_ORDER).forEach(address -> add(values, MAX_CONTACT_VALUES, text(address)));
+		});
+		return List.copyOf(values);
 	}
 
 	private static void addContact(final Fields fields, final Contact contact) {
@@ -221,100 +239,4 @@ record CustomerDocument(List<String> careOf, List<String> street, List<String> p
 		}
 	}
 
-	/**
-	 * The order of a contact row's group, in which the rows take their places within the cap.
-	 */
-	enum Group {
-		/** The customer's own contact details, without an engagement. */
-		OWN,
-		/** A contact person without an engagement: an officer or a contact person from REST. */
-		CONTACT_PERSON,
-		/** A contact row of an engagement. */
-		ENGAGEMENT
-	}
-
-	/**
-	 * The rows of a customer that its document is built from.
-	 *
-	 * @param addresses   the customer's addresses
-	 * @param contacts    the customer's contact rows, also those of its engagements
-	 * @param engagements the customer's engagements
-	 * @param notes       the customer's notes
-	 * @param profile     the company's profile, empty for a customer without one
-	 */
-	record Rows(List<AddressEmbeddable> addresses, List<Contact> contacts, List<Engagement> engagements, List<Note> notes, Optional<Profile> profile) {
-	}
-
-	/**
-	 * A contact row.
-	 *
-	 * @param id           the row's id
-	 * @param engagementId the engagement's id, or null for a row without an engagement
-	 * @param namespace    the row's namespace, or null
-	 * @param contactType  whether the row is the customer's own contact details or a contact person
-	 * @param name         the contact person's name
-	 * @param address      the contact person's address, or null
-	 * @param channels     the row's channels
-	 * @param changed      when the row was last changed, or created if it has not been changed
-	 */
-	record Contact(String id, String engagementId, String namespace, ContactType contactType, String name, AddressEmbeddable address, List<ChannelEmbeddable> channels,
-		OffsetDateTime changed) {
-
-		Group group() {
-			if (engagementId != null) {
-				return Group.ENGAGEMENT;
-			}
-			return contactType == ContactType.CUSTOMER ? Group.OWN : Group.CONTACT_PERSON;
-		}
-	}
-
-	/**
-	 * An engagement.
-	 *
-	 * @param id             the engagement's id
-	 * @param namespace      the engagement's namespace, or null
-	 * @param title          the title
-	 * @param category       the category
-	 * @param reference      the reference
-	 * @param objectId       the object's id in the source
-	 * @param sourceModified when the source last changed the object
-	 */
-	record Engagement(String id, String namespace, String title, String category, String reference, String objectId, OffsetDateTime sourceModified) {
-	}
-
-	/**
-	 * A note.
-	 *
-	 * @param id        the note's id
-	 * @param namespace the note's namespace, or null
-	 * @param subject   the subject
-	 * @param body      the body
-	 * @param created   when the note was created
-	 */
-	record Note(String id, String namespace, String subject, String body, OffsetDateTime created) {
-	}
-
-	/**
-	 * A company's profile.
-	 *
-	 * @param businessDescription the business description
-	 * @param phoneNumber         the company's phone number
-	 * @param sniNames            the names of the company's SNI codes, its main business first
-	 * @param workplaces          the workplaces
-	 */
-	record Profile(String businessDescription, String phoneNumber, List<String> sniNames, List<Workplace> workplaces) {
-	}
-
-	/**
-	 * A workplace of a company.
-	 *
-	 * @param name             the name
-	 * @param main             whether it is the main workplace
-	 * @param employeeSizeCode the size class of its employees, compared as a number
-	 * @param ordinal          its place in LegalEntity's order
-	 * @param phoneNumber      the phone number
-	 * @param addresses        the addresses
-	 */
-	record Workplace(String name, boolean main, String employeeSizeCode, int ordinal, String phoneNumber, List<AddressEmbeddable> addresses) {
-	}
 }

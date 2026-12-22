@@ -14,6 +14,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.boot.health.contributor.AbstractHealthIndicator;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.stereotype.Component;
+import se.sundsvall.partyoverview.integration.rabbitmq.configuration.SourceProperties;
 
 /**
  * Alerts on the sources' dead letter queue (§12.1): {@code DOWN} when it has messages, and when it or the sources'

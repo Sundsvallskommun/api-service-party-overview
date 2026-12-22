@@ -27,7 +27,7 @@ tags:
   description: "What has happened to each customer, read per party and deleted per\
     \ party or for the municipality by age"
 - name: Notes
-  description: "Notes on customers, with their participants and history"
+  description: "Notes on customers, with their history"
 - name: Customer search
   description: Free-text search among the municipality's customers in the search index
 paths:
@@ -663,10 +663,9 @@ paths:
       tags:
       - Notes
       summary: Delete a note
-      description: "Deletes the note with its participants, attachments and history.\
-        \ A customer that has nothing else left is deleted too (no engagements, notes,\
-        \ contact persons from REST or CUSTOMER data). If-Match must have the note's\
-        \ ETag."
+      description: "Deletes the note with its attachments and history. A customer\
+        \ that has nothing else left is deleted too (no engagements, notes, contact\
+        \ persons from REST or CUSTOMER data). If-Match must have the note's ETag."
       operationId: deleteNote
       parameters:
       - name: X-Sent-By
@@ -746,12 +745,11 @@ paths:
       tags:
       - Notes
       summary: Change a note
-      description: "Changes subject, body or participants with a JSON Merge Patch\
-        \ (RFC 7396). A missing member is left as it is, and null clears it. body\
-        \ cannot be cleared, and participants is replaced as a whole list. Other members,\
-        \ such as namespace, are ignored. The patched note is validated as a new note.\
-        \ modifiedBy is the value in X-Sent-By. If-Match must have the note's ETag,\
-        \ and the response has the new one."
+      description: "Changes subject or body with a JSON Merge Patch (RFC 7396). A\
+        \ missing member is left as it is, and null clears it. body cannot be cleared.\
+        \ Other members, such as namespace, are ignored. The patched note is validated\
+        \ as a new note. modifiedBy is the value in X-Sent-By. If-Match must have\
+        \ the note's ETag, and the response has the new one."
       operationId: updateNote
       parameters:
       - name: X-Sent-By
@@ -1762,14 +1760,6 @@ components:
           - Kunden ringde och frågade om sin ansökan.
           maxLength: 10000
           minLength: 0
-        participants:
-          type: array
-          description: "The participants, sorted by type and then value. A participant\
-            \ that occurs more than once is saved once"
-          items:
-            $ref: "#/components/schemas/Participant"
-          maxItems: 50
-          minItems: 0
         version:
           type: integer
           format: int64
@@ -1805,29 +1795,6 @@ components:
           readOnly: true
       required:
       - body
-    Participant:
-      type: object
-      description: "A participant in a note, given by a type and a value like the\
-        \ caller in X-Sent-By. No name is stored"
-      properties:
-        type:
-          type: string
-          description: "The type of identifier, with exactly this case"
-          enum:
-          - adAccount
-          - partyId
-          - custom
-          examples:
-          - adAccount
-        value:
-          type: string
-          description: "The identifier. It is trimmed, and must then have 1-255 characters.\
-            \ A partyId must be a UUID, and is returned in lower case"
-          examples:
-          - joe01doe
-      required:
-      - type
-      - value
     CustomerSearch:
       type: object
       description: "A free-text search among the municipality's customers. The query\
@@ -2419,13 +2386,6 @@ components:
           examples:
           - Kunden ringde och frågade om sin ansökan.
           maxLength: 10000
-        participants:
-          type: array
-          description: "The participants, which replace all of the note's. An empty\
-            \ list, or null, removes them all"
-          items:
-            $ref: "#/components/schemas/Participant"
-          maxItems: 50
     SourcePartyRoles:
       type: object
       description: The party roles of a source
