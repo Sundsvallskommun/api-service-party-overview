@@ -2034,9 +2034,9 @@ sedan start.
 
 ## Beslut 117: En källa pausas med en brytare för relayn
 
-Varje publicerare har egenskapen `integration.party-overview.relay.enabled`, med `true` som förval. Med `false` körs
-relayn inte, men outbox-raderna skrivs ändå, och när egenskapen slås på igen publiceras de i ordning ([§11.1]). Det är
-så en källa pausas ([§12.2]).
+Varje publicerare har egenskapen `integration.party-overview.outbox-publisher.enabled`, med `true` som förval. Med
+`false` körs relayn inte, men outbox-raderna skrivs ändå, och när egenskapen slås på igen publiceras de i ordning
+([§11.1]). Det är så en källa pausas ([§12.2]).
 
 **Valdes bort:**
 
@@ -2096,6 +2096,23 @@ vid ett `cluster_block_exception` när disken är full eller 429 på varje omgå
 `attempts ≥ 5`. En reindexering som har misslyckats efter att kön tömdes har lämnat ett ofullständigt index, och inget i
 kön visar det. Priset är detsamma som i [beslut 96]: medan sökindexet är `RESTRICTED` larmar inte en oklassad partsroll
 eller ett misslyckat schemalagt jobb för sig.
+
+## Beslut 120: Outboxens klasser och inställningar heter lika hos alla publicerare
+
+Alla publicerare använder samma namn för outboxens delar: `PartyOverviewOutboxWriter` skriver raderna,
+`PartyOverviewOutboxPublisher` publicerar dem och `PartyOverviewOutboxPublisherRunner` startar publiceringen.
+Inställningarna ligger under `integration.party-overview.outbox-publisher` ([§11.1]). Dokumentationen kallar fortfarande
+den del som publicerar för relayn, som i outbox-mönstret.
+
+**Valdes bort:**
+
+- `PartyOverviewRelay`, och inställningar under `integration.party-overview.relay`.
+- `PartyOverviewPublisher`.
+
+**Skäl:** Flera tjänster får samma mönster, och den som kan en av dem ska hitta i de andra. Namnet relay säger inte att
+det är den klassen som publicerar meddelandena. `PartyOverviewPublisher` ser ut som något servicemetoderna anropar
+direkt, och i SM är `ProcessEventPublisher` klassen som skriver till outboxen. Inget är driftsatt, så ett namnbyte
+kostar minst nu.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
