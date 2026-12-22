@@ -7,7 +7,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.PartyRole;
 import se.sundsvall.partyoverview.api.model.SourcePartyRoles;
-import se.sundsvall.partyoverview.service.PartyRoleService;
+import se.sundsvall.partyoverview.service.party.PartyRoleService;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.mockito.Mockito.verify;

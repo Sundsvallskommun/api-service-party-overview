@@ -46,8 +46,8 @@ IT-tester läser `search_index_queue` med SQL och dokumenten direkt i OpenSearch
   synlighetsregler och 404-fall. Valideringen av SNI-kodernas sökvägar, tabelldrivet med ett fall per regel, och att
   bara nya eller ändrade noder skrivs ([§5.5]). Etiketterna: att bara nya etiketter skrivs och loggas, gränsen på 50,
   okänd etikett och etikett i en annan kommun, och att en kund med bara etiketter raderas automatiskt ([§5.7]).
-  Noteringarnas deltagare och bilagor ([§6.1]): deduplicering och ersättning av deltagarna, taket på tio bilagor,
-  filnamnet utan sökväg, och att minnesbudgeten ger 503 innan kunden låses och släpps också när skrivningen faller.
+  Noteringarnas bilagor ([§6.1]): taket på tio bilagor, filnamnet utan sökväg, och att minnesbudgeten ger 503 innan
+  kunden låses och släpps också när skrivningen faller.
 - **Integrationstester (enhet)**: `CitizenIntegration`, `LegalEntityIntegration`: mappning, `Optional.empty` vid 404,
   att undantag inte sväljs och att legalId inte finns i några meddelanden. `MessageListener`: källan tas ur
   `cloudEvents:source`, och ett meddelande från en källa som inte finns i `integration.sources` ackas utan att
@@ -68,7 +68,7 @@ IT-tester läser `search_index_queue` med SQL och dokumenten direkt i OpenSearch
     `information_schema` mellan databaserna. Visar också att varje tabell har `created`, och `modified` bara där
     [beslut 77] anger, och att Flyways skript går att köra en gång till utan att schemat ändras ([§4.4]).
   - `CascadeTest`: I båda databaserna raderar `DELETE FROM customer` `customer_address`, `engagement`,
-    `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `note`, `note_history`, `note_participant`,
+    `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `note`, `note_history`,
     `note_attachment`, `note_attachment_data`, `customer_asserted_protection`, `customer_label` och profilens tabeller
     (`enterprise_*`). `technical_log`, `source_object`, `search_index_queue`, `registry_person`, `contact_setting`,
     `sni_classification`, `label` och personens kontaktrader hos andra kunder (`party_id`) lämnas orörda.
@@ -78,18 +78,26 @@ IT-tester läser `search_index_queue` med SQL och dokumenten direkt i OpenSearch
   indexeras med alla fält, telefonnormalisering, taket på 500 värden med kundens egna värden först, etiketter,
   kontaktinställningar, funktionärer, `business` och `workplaces`. `SearchIndexRelay`: kund som finns, kund som
   saknas, fel i batch, fel på enskild rad och `attempts`. `CustomerSearchService`: 503, gränsen för result window,
-  taken på ord och namespaces, när telefon- och referensklausulen tas med, att ett fel från OpenSearch ger 400 utan
-  dess meddelande, sortering och att träffens `protectionLevel` kommer från databasen. Fasaden mot Hibernate Search
-  mockas, men inte DSL:en.
+  taket på ord, när telefonklausulen tas med, att felen från OpenSearch ger 504, 400, 503 och 500 utan
+  dess meddelande och loggas utan frågan, sortering, och att träffarna läses ur databasen i OpenSearchs ordning med
+  `protectionLevel` därifrån. Fasaden mot Hibernate Search (`CustomerSearchIndex`) mockas, men inte DSL:en.
+  `CustomerSearchIndexTest` visar native-predikatet utan filter och att en ensam `*` escapas.
+  `CustomerSearchResourceFailureTest` visar taket på namespaces, kroppens regler och `sort`, utan frågan i svaret
+  eller loggen. `ReadServiceDatabaseTest` visar mot MariaDB att `hasProtectedContacts` läses med en fråga, med och utan
+  filter.
 - **Sök (IT)**: `CustomerSearchIT` med en OpenSearch-testcontainer, som startas av en `EnvironmentPostProcessor` som i
   SM. Happy case: sökning på namn, en av flera adresser och telefon i ett annat format, kontakt i ett namespace och
   globalt, med och utan namespace-filter, en etikett i ett namespace och globalt (C19), ett meddelande som via relayn
   blir sökbart, reindexering, och den största tillåtna frågan utan filter mot ett index med 90 namespaces, där varje
-  namespace har värden i alla sina textfält.
+  namespace har värden i alla sina textfält. Med 150 namespaces ger samma fråga 400 och en WARN utan frågan.
+  `CustomerSearchFailureIT` har en WireMock i OpenSearchs ställe, eftersom testcontainern inte kan svara långsamt
+  eller med ett valt fel: timeout ger 504, 5xx, 429 och `cluster_block_exception` ger 503, och en fråga som OpenSearch
+  avvisar ger 400 utan OpenSearchs meddelande. Frågan finns aldrig i svaret eller loggen.
 - **Sökindex (IT)**: `SearchIndexIT` mot samma testcontainer: spiken med `writeSync`, hela dokumentet för ett företag,
   relayn efter commit, en kund som saknas, avvisade dokument och `attempts`, normalizers och sortering, versionen,
   reindexeringen med jobbens status, låset och ett index som har försvunnit. `SearchDisabledIT` visar tjänsten med
-  sökningen avstängd, och `SearchUnreachableIT` med sökningen påslagen och en OpenSearch som inte går att nå.
+  sökningen avstängd, och `SearchUnreachableIT` med sökningen påslagen och en OpenSearch som inte går att nå. I båda
+  ger en sökning 503.
   `SearchIndexQueuePlanTest` visar med `EXPLAIN` att relayns två frågor läser
   `idx_search_index_queue_prioritized_created_attempts` utan filesort och prövar `attempts` i indexet.
 

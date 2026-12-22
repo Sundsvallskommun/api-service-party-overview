@@ -47,7 +47,7 @@ protection:
   profile-refresh-interval: P30D # hela dagar. Varje profil hämtas om en gång per intervall utan ändringskö (beslut 59)
   unhealthy-after: PT30H         # larm när en person inte har kontrollerats på så länge (§12.3)
 search:
-  timeout: PT5S
+  timeout: PT5S                # under backend.read_timeout, så att en sökning utan svar ger 504 och inte 503 (§6.2)
   relay:
     batch-size: 500
     maximum-run-time: PT4M       # under relayns shedlock-lock-at-most-for (§6.2)
@@ -199,7 +199,8 @@ resilience4j:
   vitlistan körs republish.
 - dept44:s PII-maskning är påslagen med alla kategorier, även `uuid`. Den maskar personnummer, telefonnummer, e-post och
   UUID:n i loggradernas meddelanden, payload-loggen inräknad, men inte i stacktraces. Därför får inga undantag ha
-  personuppgifter i sina meddelanden ([§7.1]). Meddelande-id är också ett UUID och maskeras i loggradernas
+  personuppgifter i sina meddelanden ([§7.1]), utom den nattliga kontrollens partyId för den som gav ett fel
+  ([beslut 122]). Meddelande-id är också ett UUID och maskeras i loggradernas
   meddelanden, men det finns omaskerat i den tekniska loggen. Request-id står i ett eget fält, som maskningen inte
   rör, och ett meddelandes loggrader hittas med det.
 - Noteringarnas bilagor är högst 50 MB och lagras i MariaDB ([beslut 79]):
@@ -303,10 +304,11 @@ resilience4j:
   vad som ska kontrolleras: loggen från jobbet, att Citizen svarar och behörigheten i Metakatalogen ([§7.2]).
 - En körning där något misslyckades, t.ex. en batch, en kund i passet över kunder utan innehåll eller ett pass som
   Citizen avslutade med 401, gör också jobbets egen indikator i dept44, `dept44CompositeScheduler` →
-  `protection-refresh`, `RESTRICTED` med antalet fel, tills en senare körning lyckas ([§5.4], [beslut 97]). Tjänstens
-  samlade status blir då också `RESTRICTED`. Indikatorn visar även fel i de pass som inte ändrar `checked`, t.ex. när
-  LegalEntity vägrar. De personer som inte kontrollerades behåller sitt `checked`, så
-  `ProtectionRefreshHealthIndicator` blir `DOWN` om felet består.
+  `protection-refresh`, `RESTRICTED` tills en senare körning lyckas ([§5.4], [beslut 97]).
+  Detaljen `Reason` har antalet fel och de första tio partyId som gav fel ([beslut 122]), och syns i Spring Boot Admin
+  för den pod som körde jobbet, tills den startas om. Tjänstens samlade status blir då också `RESTRICTED`. Indikatorn
+  visar även fel i de pass som inte ändrar `checked`, t.ex. när LegalEntity vägrar. De personer som inte kontrollerades
+  behåller sitt `checked`, så `ProtectionRefreshHealthIndicator` blir `DOWN` om felet består.
 
 [§9]: 09-kodstruktur.md
 [§13.2]: 13-risker-och-oppna-fragor.md#132-förutsättningar-före-driftsättning
@@ -339,4 +341,5 @@ resilience4j:
 [beslut 116]: 00-beslutslogg.md#beslut-116-lyssnaren-hoppar-över-en-källa-den-inte-känner
 [§11.1]: 11-publicerare.md#111-gemensamt-för-alla-publicerare
 [beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
+[beslut 122]: 00-beslutslogg.md#beslut-122-den-nattliga-kontrollen-namnger-den-kund-eller-person-som-ger-ett-fel
 

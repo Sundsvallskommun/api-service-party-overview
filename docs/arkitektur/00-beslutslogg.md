@@ -360,7 +360,9 @@ en manuell undantagsåtgärd.
 Sökfrågan är `simple_query_string` med AND och bara flaggorna `AND`, `OR`, `PHRASE`, `PRECEDENCE`, `WHITESPACE` och
 `ESCAPE`. Klienten kan alltså varken använda full Lucene-syntax, negation, prefix eller fuzzy. Frågan har högst 10 ord,
 filtret högst 10 namespaces, och OpenSearchs `indices.query.bool.max_clause_count` är 4096 ([§6.2]). Telefonfälten
-söks bara när frågan ser ut som ett telefonnummer, och referensfälten bara när frågan saknar blanksteg.
+söks bara när frågan ser ut som ett telefonnummer. Referensfälten söks alltid, och hela frågan måste vara lika med
+referensen. En fråga som bara är `*` skickas som `\*`, eftersom Lucene läser en ensam `*` som alla dokument oavsett
+flaggor.
 Kontaktuppgifter, engagemang, noteringar och etiketter indexeras i ett fält per namespace, t.ex.
 `contacts_ns_<namespace>`, och i ett globalt fält, inte som `nested`.
 
@@ -369,14 +371,17 @@ Kontaktuppgifter, engagemang, noteringar och etiketter indexeras i ett fält per
 - SM:s fulla Lucene-syntax och `nested`-dokument.
 - `simple_query_string` med förvalda flaggor.
 - OpenSearchs förvalda tak på 1 024 delfrågor.
-- Att söka i telefon- och referensfälten för varje fråga.
+- Att söka i telefonfälten för varje fråga.
+- Att bara söka i referensfälten när frågan saknar blanksteg.
 
 **Skäl:** Full syntax kostade SM ett 40-tal rättelser. Med ett fält per namespace blir filtret en del av frågan, och
 AND fungerar över namn och kontaktuppgifter. Med de förvalda flaggorna matchar `-x` och `*` alla kunder i kommunen, och
 prefix och fuzzy expanderas över alla fält. Varje ord blir en delfråga per fält, och utan filter söks elva fält plus
 fyra per namespace. Med taken ryms frågan med omkring 90 namespaces, och med 1 024 skulle en adress med namn räcka för
-att överskrida gränsen redan med 30. Telefon- och referensklausulen står bredvid textklausulen som should, så för en
-fråga med flera ord skulle de träffa alla med numret eller referensen, oavsett övriga ord.
+att överskrida gränsen redan med 30. Telefonklausulen står bredvid textklausulen som should, och normalizern tar bort
+bokstäverna, så för en fråga med andra ord skulle den träffa alla med numret, oavsett övriga ord. Referensen är ett
+keyword, så en fråga med fler ord än referensen träffar inte. ByggR:s diarienummer har ett blanksteg, t.ex.
+`BYGG 2026-000123`, och skulle inte gå att hitta om blanksteg uteslöt referensfälten.
 
 ## Beslut 26: SupportManagement publicerar inte utkast
 
@@ -1140,8 +1145,7 @@ det publiceraren skickar.
 
 Varje tabell i party-overview har `created`, och de tabeller vars rader ändras har också `modified`, så att kandidater
 för gallring kan väljas ut när reglerna för gallringen finns ([§4.2], [§13.1]). Undantagen är kanaltabellerna
-`contact_channel` och `contact_setting_channel`, noteringarnas deltagare i `note_participant` och ramverkens `shedlock`
-och `flyway_schema_history`.
+`contact_channel` och `contact_setting_channel` och ramverkens `shedlock` och `flyway_schema_history`.
 
 - `created` är när party-overview skrev raden, och `modified` när party-overview senast ändrade den. `modified` är
   null tills raden ändras. Källornas egna tider står i `source_created` och `source_modified`, där de finns.
@@ -1156,31 +1160,24 @@ och `flyway_schema_history`.
 
 - `modified` också i tabeller vars rader aldrig ändras.
 - Att sätta `modified` redan när raden skapas.
-- Tidsstämplar också i kanaltabellerna och i `note_participant`.
+- Tidsstämplar också i kanaltabellerna.
 - Index för gallringen redan nu.
 
 **Skäl:** Med `created` i alla tabeller kan gallringen välja rader på ålder utan att schemat ändras. Den väljer på
 `modified`, och på `created` där `modified` är null eller saknas. I en tabell vars rader aldrig ändras skulle `modified`
 alltid vara null och inte användas. Ett null i `modified` visar att raden aldrig har ändrats. En kanal gallras aldrig
 för sig, utan raderas med sin förälder, som har tidsstämplarna. Kanalerna är element i en `Set`, och Hibernate bygger
-kollektionstabellens primärnyckel av elementets kolumner, så en tidsstämpel i elementet skulle ändra nyckeln. Detsamma
-gäller noteringens deltagare. Ett index kostar vid varje skrivning, och gallringens frågor är inte kända än.
+kollektionstabellens primärnyckel av elementets kolumner, så en tidsstämpel i elementet skulle ändra nyckeln. Ett index
+kostar vid varje skrivning, och gallringens frågor är inte kända än.
 
-## Beslut 78: En noterings deltagare anges med typ och värde
+## Beslut 78: En notering har inga deltagare
 
-En notering har en lista med deltagare. En deltagare anges med typ och värde, som anroparen i `X-Sent-By`: `adAccount`
-för en handläggare, `partyId` för en person eller ett företag och `custom` för övriga, med fritext som värde ([§6.1]).
-party-overview lagrar inga namn på deltagarna. Den som visar noteringen slår upp dem.
+En notering har ämne, text och namespace, och vem som skapade och ändrade den, men ingen lista med deltagare ([§6.1]).
 
-**Valdes bort:**
+**Valdes bort:** En lista med deltagare, angivna med typ och värde.
 
-- Deltagare som fritext.
-- Ett namn för varje deltagare, med en valfri identifierare.
-
-**Skäl:** Typ och värde har samma form som dept44:s `Identifier` och deltagarna i SupportManagements konversationer. En
-handläggare eller en part pekas ut entydigt, och den som saknar AD-konto och partyId kan ändå anges med `custom`. Ett
-lagrat namn blir inaktuellt när namnet ändras, och för en person med skyddad identitet skulle party-overview lagra
-namnet utan att skyddsnivån syns intill det.
+**Skäl:** En notering i party-overview hör till en kund, och ingen använder deltagarna där. Deltagare behövs i
+SupportManagements noteringar, som hör till ett ärende.
 
 ## Beslut 79: Noteringarnas bilagor lagras i databasen
 
@@ -2080,12 +2077,19 @@ profil inom `protection.profile-refresh-interval` ([beslut 59]). rabbitmq-topolo
 - när en rad i kön har väntat längre än `search.relay.unhealthy-after`, räknat från slutet av en reindexering som höll
   relayns lås under tiden
 - när den senaste reindexeringen har `FAILED` eller `INTERRUPTED`
+- när podden inte kunde uppdatera indexets mappning efter starten, tills en senare reindexering är klar
 
 Indikatorn är `DOWN` bara när kön eller jobben inte går att läsa ur databasen.
+
+Dessutom är det schemalagda relay-jobbets egen indikator i dept44 `RESTRICTED` när tre schemalagda körningar i rad i
+samma pod har avbrutits för att OpenSearch eller databasen inte går att använda, tills en körning går igenom. Ett
+enstaka avbrott, t.ex. ett 429, larmar alltså inte. Indikatorn sätts utan undantag, eftersom dept44 annars skulle logga
+en stacktrace var tionde sekund så länge avbrottet varar.
 
 **Valdes bort:**
 
 - `DOWN`, som för dead letters ([beslut 31]).
+- Att relay-jobbets indikator blir `RESTRICTED` redan vid den första avbrutna körningen.
 - Att bara larma på `attempts ≥ 5`, så att en relay som står still eller en misslyckad reindexering bara syns i loggen.
 
 **Skäl:** Samma som i [beslut 96]. Ett fel i sökindexet kan vara i timmar, t.ex. tills disken har fått mer plats eller
@@ -2114,6 +2118,51 @@ det är den klassen som publicerar meddelandena. `PartyOverviewPublisher` ser ut
 direkt, och i SM är `ProcessEventPublisher` klassen som skriver till outboxen. Inget är driftsatt, så ett namnbyte
 kostar minst nu.
 
+## Beslut 121: Bara nekad åtkomst avslutar ett pass i den nattliga kontrollen
+
+Ett pass avslutas när Citizen eller LegalEntity svarar 401 eller 403, eller när tjänsten nekas en token. Vid ett annat
+4xx körs resten av passet. Svarar LegalEntity så hoppas bara det företaget över. Svarar Citizen 400 på en batch delas
+anropet i två tills de personer som ger felet är hittade, så att övriga personer kontrolleras. Antalet delningar per
+körning är begränsat. Svarar Citizen med ett annat 4xx hoppas de personer över som anropet gällde ([§5.4]).
+
+**Valdes bort:**
+
+- Att varje 4xx avslutar passet.
+- Att hela batchen hoppas över när Citizen svarar 400.
+- Att slå upp personerna en och en efter ett 400.
+
+**Skäl:** Nekad åtkomst gäller alla anrop, så det är meningslöst att fortsätta. Ett annat 4xx gäller det som anropet
+frågade efter. Avslutade det passet skulle en enda kund som alltid får 4xx hindra att de kunder och personer som kommer
+efter den kontrolleras, natt efter natt. På samma sätt skulle en enda person som ger 400 hindra att upp till 99 andra i
+batchen kontrolleras, och de kan ha fått skyddad identitet. Att halvera hittar en person av 100 med högst 14 extra
+anrop. Gränsen för delningarna gör att ett fel som gäller alla anrop, t.ex. ett ändrat API, inte mångdubblar dem.
+
+## Beslut 122: Den nattliga kontrollen namnger den kund eller person som ger ett fel
+
+När en enskild kund eller person ger ett fel i den nattliga kontrollen står dess partyId i jobbets felmeddelande. Det
+syns i loggen och i detaljerna för jobbets health-indikator, och därmed i Spring Boot Admin ([§12.3]). De första tio
+tas med. Personerna i en batch som faller av ett annat skäl, eller som Citizen inte svarade för, namnges inte.
+
+**Valdes bort:**
+
+- Att bara visa antalet fel, utan partyId.
+- Att visa id:t på raden i databasen i stället för partyId.
+
+**Skäl:** Det är en avvägning. partyId räknas som personuppgift i applikationsloggar ([§2]), men utan det går det inte
+att se vem som gav felet, och den personens skydd kontrolleras inte förrän felet är åtgärdat. Bara den som själv ger
+ett fel namnges, så det blir få. Radens id kräver en sökning i databasen innan felet går att undersöka hos Citizen.
+
+## Beslut 123: Sökningen hämtar kundernas id och läser träffarna själv
+
+Sökningen hämtar bara kundernas `id` ur OpenSearch, med en `EntityManager` utan transaktion. Träffarna läses sedan ur
+databasen i en egen read-only-transaktion, med en fråga per tabell och i OpenSearchs ordning ([§6.2]).
+
+**Valdes bort:** Att Hibernate Search laddar träffarna som entiteter i samma transaktion som sökningen.
+
+**Skäl:** En transaktion håller en databasanslutning från början. Den skulle då vara upptagen medan OpenSearch svarar,
+upp till `search.timeout`, och när OpenSearch är långsamt skulle sökningarna kunna ta poolens anslutningar från
+lyssnarna, de schemalagda jobben och resten av REST ([§12]). Träffen behöver också mer än kundens rad: personen i
+`registry_person`, adresserna och kontaktpersonernas nivåer, som ändå läses med egna frågor för hela sidan.
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter
 [§5.4]: 05-synlighet-och-kunddata.md#54-skyddad-identitet

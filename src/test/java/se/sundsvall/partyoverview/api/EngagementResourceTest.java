@@ -15,7 +15,7 @@ import se.sundsvall.partyoverview.api.model.ContactChannel;
 import se.sundsvall.partyoverview.api.model.Engagement;
 import se.sundsvall.partyoverview.api.model.HistoryEntry;
 import se.sundsvall.partyoverview.api.model.PerformedBy;
-import se.sundsvall.partyoverview.service.EngagementService;
+import se.sundsvall.partyoverview.service.engagement.EngagementService;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.assertj.core.api.Assertions.assertThat;

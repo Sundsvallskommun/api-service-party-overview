@@ -1,6 +1,7 @@
 package se.sundsvall.partyoverview.service.model;
 
 import java.util.Comparator;
+import se.sundsvall.partyoverview.integration.db.CustomerRepository.CustomerKey;
 
 import static java.util.Comparator.comparing;
 
@@ -16,6 +17,14 @@ public record LockKey(String municipalityId, String partyId)
 	Comparable<LockKey> {
 
 	private static final Comparator<LockKey> LOCK_ORDER = comparing(LockKey::partyId).thenComparing(LockKey::municipalityId);
+
+	/**
+	 * @param  customer a customer's municipality and partyId, as they are read from the database
+	 * @return          the customer to lock
+	 */
+	public static LockKey of(final CustomerKey customer) {
+		return new LockKey(customer.getMunicipalityId(), customer.getPartyId());
+	}
 
 	@Override
 	public int compareTo(final LockKey other) {

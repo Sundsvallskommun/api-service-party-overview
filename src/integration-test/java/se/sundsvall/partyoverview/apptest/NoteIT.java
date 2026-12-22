@@ -243,7 +243,7 @@ class NoteIT extends AbstractAppTest {
 	private static void read(final AbstractAppTest call, final String path, final HttpStatus status, final String responseFile) {
 		call.withServicePath(path)
 			.withHttpMethod(GET)
-			// The order of the notes, their participants and the history is part of the answer
+			// The order of the notes and the history is part of the answer
 			.withJsonAssertOptions(List.of())
 			.withExpectedResponseStatus(status)
 			.withExpectedResponse(responseFile)

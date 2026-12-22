@@ -19,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.dept44.exception.ServerProblem;
+import se.sundsvall.partyoverview.integration.exception.AccessRefusedProblem;
 
 import static org.apache.commons.lang3.exception.ExceptionUtils.getStackTrace;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -180,7 +181,7 @@ class CitizenIntegrationTest {
 		failWith(new ClientProblem(UNAUTHORIZED, "Unauthorized for " + PERSONAL_IDENTITY_NUMBER));
 
 		assertThatThrownBy(() -> call.accept(integration))
-			.isInstanceOfSatisfying(ClientProblem.class, problem -> {
+			.isInstanceOfSatisfying(AccessRefusedProblem.class, problem -> {
 				assertThat(problem.getStatus()).isEqualTo(BAD_GATEWAY);
 				assertThat(problem.getDetail()).contains("401", "Metakatalogen");
 			});

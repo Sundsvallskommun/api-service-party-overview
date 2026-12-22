@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.test.context.ActiveProfiles;
+import se.sundsvall.partyoverview.integration.db.SearchReindexJobRepository.JobId;
 import se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus;
 import se.sundsvall.partyoverview.integration.db.model.SearchReindexJobEntity;
 
@@ -60,7 +61,7 @@ class SearchReindexJobRepositoryTest {
 		final var third = save(RUNNING, NOW);
 
 		assertThat(repository.findAllByOrderByCreatedDescIdDesc()).extracting(SearchReindexJobEntity::getId).containsExactly(third, second, first);
-		assertThat(repository.findIdsByStatusNotOrderByCreatedDesc(RUNNING)).containsExactly(second, first);
+		assertThat(repository.findIdsByStatusNotOrderByCreatedDescIdDesc(RUNNING)).extracting(JobId::getId).containsExactly(second, first);
 		assertThat(repository.findFirstByOrderByCreatedDescIdDesc()).map(SearchReindexJobEntity::getId).contains(third);
 	}
 

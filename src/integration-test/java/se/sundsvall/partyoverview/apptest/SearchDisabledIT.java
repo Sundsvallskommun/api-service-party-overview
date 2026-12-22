@@ -19,10 +19,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpStatus.OK;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
 
 /**
- * The service with the search turned off, as it is by default (§6.2): no OpenSearch is needed, and the jobs can be
- * read.
+ * The service with the search turned off, as it is by default (§6.2): no OpenSearch is needed, a search and a
+ * reindexing give 503, and the jobs can be read.
  */
 @ActiveProfiles("it")
 @SpringBootTest(
@@ -58,6 +59,18 @@ class SearchDisabledIT {
 		assertThat(response.getStatusCode()).isEqualTo(SERVICE_UNAVAILABLE);
 		assertThatJson(response.getBody()).inPath("detail").isEqualTo("The search is not turned on in this environment");
 		assertThat(restTemplate.getForEntity(JOBS, ReindexJob[].class).getBody()).isEmpty();
+	}
+
+	@Test
+	void aSearchGives503() {
+		final var headers = new HttpHeaders();
+		headers.setContentType(APPLICATION_JSON);
+
+		final var response = restTemplate.exchange("/2281/customers/search", POST, new HttpEntity<>("""
+			{"query": "Anna"}""", headers), String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(SERVICE_UNAVAILABLE);
+		assertThatJson(response.getBody()).inPath("detail").isEqualTo("The search is not turned on in this environment");
 	}
 
 	@Test

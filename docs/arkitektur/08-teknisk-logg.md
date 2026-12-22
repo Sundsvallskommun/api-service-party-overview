@@ -34,7 +34,7 @@ Ett meddelande kan ge flera rader per kund, t.ex. `ENGAGEMENT_REMOVED` följt av
 | `NOTE_ATTACHMENT_ADDED`   | En notering fick en bilaga via REST ([beslut 79]). Raden har bilagans id i `object_id` och anroparen i `performed_by`.                                                                                                                                                                   |
 | `NOTE_ATTACHMENT_DELETED` | En bilaga raderades via REST. Raden har bilagans id i `object_id` och anroparen i `performed_by`.                                                                                                                                                                                        |
 
-Noteringens ämne, text och deltagare loggas aldrig, och inte heller en bilagas filnamn eller innehåll. En notering som
+Noteringens ämne och text loggas aldrig, och inte heller en bilagas filnamn eller innehåll. En notering som
 raderas med kunden ger ingen egen rad, eftersom `CUSTOMER_DELETED` täcker den, och en bilaga som raderas med sin
 notering eller kund ger ingen egen rad.
 

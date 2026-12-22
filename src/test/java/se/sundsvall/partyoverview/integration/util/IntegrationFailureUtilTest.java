@@ -29,7 +29,9 @@ import org.springframework.web.client.RestClientException;
 import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.dept44.exception.ServerProblem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
-import se.sundsvall.partyoverview.integration.IntegrationOutageException;
+import se.sundsvall.partyoverview.integration.exception.AccessRefusedProblem;
+import se.sundsvall.partyoverview.integration.exception.BadRequestProblem;
+import se.sundsvall.partyoverview.integration.exception.IntegrationOutageException;
 import tools.jackson.core.exc.StreamReadException;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -74,11 +76,31 @@ class IntegrationFailureUtilTest {
 		assertThat(IntegrationFailureUtil.hasStatus(failure, status)).isTrue();
 	}
 
+	@ParameterizedTest
+	@EnumSource(value = HttpStatus.class, names = {
+		"UNAUTHORIZED", "FORBIDDEN"
+	})
+	void translates401And403ToRefusedAccess(final HttpStatus status) {
+		final var failure = IntegrationFailureUtil.translate(CLIENT_ID, decode(status));
+
+		assertThat(failure)
+			.isInstanceOf(AccessRefusedProblem.class)
+			.hasMessage("Bad Gateway: legalentity answered %d %s".formatted(status.value(), status.getReasonPhrase()));
+		assertThat(getStackTrace(failure)).doesNotContain(ORGANIZATION_NUMBER);
+	}
+
 	@Test
-	void translatesA4xxToAClientProblemWithoutTheDetail() {
+	void translatesAnother4xxToAClientProblem() {
+		assertThat(IntegrationFailureUtil.translate(CLIENT_ID, decode(HttpStatus.CONFLICT)))
+			.isExactlyInstanceOf(ClientProblem.class)
+			.hasMessage("Bad Gateway: legalentity answered 409 Conflict");
+	}
+
+	@Test
+	void translates400ToABadRequestWithoutTheDetail() {
 		final var failure = IntegrationFailureUtil.translate(CLIENT_ID, decode(BAD_REQUEST));
 
-		assertThat(failure).isInstanceOf(ClientProblem.class);
+		assertThat(failure).isInstanceOf(BadRequestProblem.class);
 		assertThat(((ClientProblem) failure).getStatus()).isEqualTo(BAD_GATEWAY);
 		assertThat(failure.getMessage()).isEqualTo("Bad Gateway: legalentity answered 400 Bad Request");
 		assertThat(getStackTrace(failure)).doesNotContain(ORGANIZATION_NUMBER);
@@ -154,18 +176,20 @@ class IntegrationFailureUtilTest {
 			.isInstanceOf(ServerProblem.class)
 			.hasMessage("Bad Gateway: legalentity's token endpoint answered 503 Service Unavailable");
 		assertThat(IntegrationFailureUtil.translate(CLIENT_ID, tokenFailure(new HttpClientErrorException(UNAUTHORIZED))))
-			.isInstanceOf(ClientProblem.class)
+			.isInstanceOf(AccessRefusedProblem.class)
 			.hasMessage("Bad Gateway: legalentity's token endpoint answered 401 Unauthorized");
+		assertThat(IntegrationFailureUtil.translate(CLIENT_ID, tokenFailure(new HttpClientErrorException(BAD_REQUEST))))
+			.isInstanceOf(AccessRefusedProblem.class);
 		assertThat(IntegrationFailureUtil.translate(CLIENT_ID, tokenFailure(new HttpClientErrorException(TOO_MANY_REQUESTS))))
 			.isInstanceOf(IntegrationOutageException.class);
 	}
 
 	@Test
-	void translatesATokenEndpointsRefusalToAClientProblem() {
+	void translatesATokenEndpointsRefusalToRefusedAccess() {
 		final var refusal = new ClientAuthorizationException(new OAuth2Error("invalid_client"), CLIENT_ID);
 
 		assertThat(IntegrationFailureUtil.translate(CLIENT_ID, refusal))
-			.isInstanceOf(ClientProblem.class)
+			.isInstanceOf(AccessRefusedProblem.class)
 			.hasMessage("Bad Gateway: legalentity's token endpoint gave no token: invalid_client");
 	}
 
@@ -179,7 +203,7 @@ class IntegrationFailureUtilTest {
 
 		final var failure = IntegrationFailureUtil.translate(CLIENT_ID, retryable);
 
-		assertThat(failure).isInstanceOf(ClientProblem.class).hasMessage("Bad Gateway: legalentity answered 401 Unauthorized");
+		assertThat(failure).isInstanceOf(AccessRefusedProblem.class).hasMessage("Bad Gateway: legalentity answered 401 Unauthorized");
 		assertThat(getStackTrace(failure)).doesNotContain(ORGANIZATION_NUMBER);
 	}
 

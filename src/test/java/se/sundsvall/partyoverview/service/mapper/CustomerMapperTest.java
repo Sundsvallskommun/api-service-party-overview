@@ -6,6 +6,7 @@ import se.sundsvall.partyoverview.api.model.Address;
 import se.sundsvall.partyoverview.api.model.ContactChannel;
 import se.sundsvall.partyoverview.api.model.ContactPerson;
 import se.sundsvall.partyoverview.api.model.Customer;
+import se.sundsvall.partyoverview.api.model.CustomerSearchHit;
 import se.sundsvall.partyoverview.api.model.EnterpriseProfile;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
@@ -63,5 +64,44 @@ class CustomerMapperTest {
 		assertThat(result.getContactChannels()).isEmpty();
 		assertThat(result.getContactPersons()).isEmpty();
 		assertThat(result.getEnterpriseProfile()).isSameAs(profile);
+	}
+
+	@Test
+	void toCustomerSearchHit() {
+		final var customer = CustomerEntity.create()
+			.withPartyId(PARTY_ID)
+			.withPartyType(PRIVATE)
+			.withName("Anna Andersson")
+			.withProtectionLevel(PROTECTED_REGISTRATION);
+		final var person = RegistryPersonEntity.create().withClassified("J").withProtectedNr("N");
+		final var addresses = List.of(Address.create().withType("POSTAL_ADDRESS"));
+
+		assertThat(CustomerMapper.toCustomerSearchHit(customer, person, addresses, true)).isEqualTo(CustomerSearchHit.create()
+			.withPartyId(PARTY_ID)
+			.withPartyType("PRIVATE")
+			.withProtectionLevel("PROTECTED_REGISTRATION")
+			.withClassified("J")
+			.withProtectedNr("N")
+			.withName("Anna Andersson")
+			.withAddresses(addresses)
+			.withHasProtectedContacts(true));
+	}
+
+	@Test
+	void toCustomerSearchHitWithoutPerson() {
+		final var customer = CustomerEntity.create()
+			.withPartyId(PARTY_ID)
+			.withPartyType(ENTERPRISE)
+			.withName("Företaget AB")
+			.withProtectionLevel(UNKNOWN);
+
+		final var result = CustomerMapper.toCustomerSearchHit(customer, null, List.of(), false);
+
+		assertThat(result.getPartyType()).isEqualTo("ENTERPRISE");
+		assertThat(result.getProtectionLevel()).isEqualTo("UNKNOWN");
+		assertThat(result.getClassified()).isNull();
+		assertThat(result.getProtectedNr()).isNull();
+		assertThat(result.getAddresses()).isEmpty();
+		assertThat(result.isHasProtectedContacts()).isFalse();
 	}
 }

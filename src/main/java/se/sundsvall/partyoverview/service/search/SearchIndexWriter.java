@@ -10,6 +10,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.search.OpenSearchClient;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexOutageException;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexRejectedException;
+import se.sundsvall.partyoverview.service.util.SearchFailureUtil;
 
 import static org.hibernate.search.mapper.pojo.work.IndexingPlanSynchronizationStrategy.writeSync;
 
@@ -76,7 +79,7 @@ public class SearchIndexWriter {
 		try {
 			exists = openSearchClient.indexExists();
 		} catch (final IOException | RuntimeException e) {
-			throw new SearchIndexOutageException(SearchFailures.describe(e));
+			throw new SearchIndexOutageException(SearchFailureUtil.describe(e));
 		}
 		if (!exists) {
 			throw new SearchIndexOutageException(INDEX_MISSING);
@@ -84,7 +87,7 @@ public class SearchIndexWriter {
 	}
 
 	private static RuntimeException classified(final RuntimeException e) {
-		final var description = SearchFailures.describe(e);
-		return SearchFailures.isOutage(e) ? new SearchIndexOutageException(description) : new SearchIndexRejectedException(description);
+		final var description = SearchFailureUtil.describe(e);
+		return SearchFailureUtil.isOutage(e) ? new SearchIndexOutageException(description) : new SearchIndexRejectedException(description);
 	}
 }

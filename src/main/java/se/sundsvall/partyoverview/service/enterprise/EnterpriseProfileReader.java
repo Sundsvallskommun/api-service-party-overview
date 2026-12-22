@@ -19,6 +19,7 @@ import se.sundsvall.partyoverview.integration.db.EnterpriseWorkplaceSniCodeRepos
 import se.sundsvall.partyoverview.integration.db.model.EnterpriseWorkplaceAddressEntity;
 import se.sundsvall.partyoverview.integration.db.model.EnterpriseWorkplaceEntity;
 import se.sundsvall.partyoverview.integration.db.model.EnterpriseWorkplaceSniCodeEntity;
+import se.sundsvall.partyoverview.integration.db.util.EnterpriseSniCodeUtil;
 
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
@@ -54,7 +55,7 @@ public class EnterpriseProfileReader {
 
 	/**
 	 * Reads the company's profile with its proceedings, and its SNI codes worked out from the workplaces' codes with
-	 * {@link EnterpriseSniCodes}.
+	 * {@link EnterpriseSniCodeUtil}.
 	 *
 	 * @param  customerId the company's id
 	 * @return            the profile, or empty when the company has none, as a private customer
@@ -63,7 +64,7 @@ public class EnterpriseProfileReader {
 		return enterpriseProfileRepository.findById(customerId)
 			.map(profile -> toEnterpriseProfile(profile,
 				enterpriseProceedingRepository.findByProfileCustomerIdOrderByStartedAscIdAsc(customerId),
-				EnterpriseSniCodes.of(enterpriseWorkplaceSniCodeRepository.findByWorkplaceProfileCustomerId(customerId))));
+				EnterpriseSniCodeUtil.of(enterpriseWorkplaceSniCodeRepository.findByWorkplaceProfileCustomerId(customerId))));
 	}
 
 	/**

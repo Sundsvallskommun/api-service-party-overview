@@ -27,7 +27,9 @@ tags:
   description: "What has happened to each customer, read per party and deleted per\
     \ party or for the municipality by age"
 - name: Notes
-  description: "Notes on customers, with their participants and history"
+  description: "Notes on customers, with their history"
+- name: Customer search
+  description: Free-text search among the municipality's customers in the search index
 paths:
   /{municipalityId}/party-roles/{source}:
     get:
@@ -321,6 +323,109 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /{municipalityId}/customers/search:
+    post:
+      tags:
+      - Customer search
+      summary: Search customers
+      description: "Searches the municipality's customers for the words in the query,\
+        \ in their names, addresses, contact details and contact persons, engagements,\
+        \ notes, and a company's business and workplaces. Every word must be found\
+        \ in some field. With a namespace filter, the contact details, engagements\
+        \ and notes in those namespaces and the global ones are searched, and without\
+        \ it those in all namespaces. A protected customer is found like other customers,\
+        \ and each hit has the customer's protection level from the database. The\
+        \ query is in the body to keep it out of the URL, and it is never logged.\
+        \ Sorted by relevance and then by name by default, and only name can be sorted\
+        \ by. Hits that sort equally come in a fixed order, so that the pages are\
+        \ stable. At most 100 per page, and at most 10000 hits can be paged through."
+      operationId: searchCustomers
+      parameters:
+      - name: municipalityId
+        in: path
+        description: Municipality id
+        required: true
+        schema:
+          type: string
+        example: 2281
+      - name: namespace
+        in: query
+        description: "Only the contact details, engagements and notes in these namespaces,\
+          \ and the global ones, are searched, and only their contact persons count\
+          \ in hasProtectedContacts. At most 10 values."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          maxItems: 10
+          minItems: 0
+        example: CONTACTCENTER
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerSearch"
+        required: true
+      responses:
+        "200":
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedModelCustomerSearchHit"
+        "503":
+          description: "The search is not turned on in this environment, or the search\
+            \ index cannot be used"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "504":
+          description: The search index did not answer in time
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          description: Bad request
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                - $ref: "#/components/schemas/Problem"
+                - $ref: "#/components/schemas/ConstraintViolationProblem"
+        "500":
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /{municipalityId}/customers/lookup:
     post:
       tags:
@@ -558,10 +663,9 @@ paths:
       tags:
       - Notes
       summary: Delete a note
-      description: "Deletes the note with its participants, attachments and history.\
-        \ A customer that has nothing else left is deleted too (no engagements, notes,\
-        \ contact persons from REST or CUSTOMER data). If-Match must have the note's\
-        \ ETag."
+      description: "Deletes the note with its attachments and history. A customer\
+        \ that has nothing else left is deleted too (no engagements, notes, contact\
+        \ persons from REST or CUSTOMER data). If-Match must have the note's ETag."
       operationId: deleteNote
       parameters:
       - name: X-Sent-By
@@ -641,12 +745,11 @@ paths:
       tags:
       - Notes
       summary: Change a note
-      description: "Changes subject, body or participants with a JSON Merge Patch\
-        \ (RFC 7396). A missing member is left as it is, and null clears it. body\
-        \ cannot be cleared, and participants is replaced as a whole list. Other members,\
-        \ such as namespace, are ignored. The patched note is validated as a new note.\
-        \ modifiedBy is the value in X-Sent-By. If-Match must have the note's ETag,\
-        \ and the response has the new one."
+      description: "Changes subject or body with a JSON Merge Patch (RFC 7396). A\
+        \ missing member is left as it is, and null clears it. body cannot be cleared.\
+        \ Other members, such as namespace, are ignored. The patched note is validated\
+        \ as a new note. modifiedBy is the value in X-Sent-By. If-Match must have\
+        \ the note's ETag, and the response has the new one."
       operationId: updateNote
       parameters:
       - name: X-Sent-By
@@ -1657,14 +1760,6 @@ components:
           - Kunden ringde och frågade om sin ansökan.
           maxLength: 10000
           minLength: 0
-        participants:
-          type: array
-          description: "The participants, sorted by type and then value. A participant\
-            \ that occurs more than once is saved once"
-          items:
-            $ref: "#/components/schemas/Participant"
-          maxItems: 50
-          minItems: 0
         version:
           type: integer
           format: int64
@@ -1700,54 +1795,37 @@ components:
           readOnly: true
       required:
       - body
-    Participant:
+    CustomerSearch:
       type: object
-      description: "A participant in a note, given by a type and a value like the\
-        \ caller in X-Sent-By. No name is stored"
+      description: "A free-text search among the municipality's customers. The query\
+        \ is in the body to keep it out of the URL, and it is never logged"
       properties:
-        type:
+        query:
           type: string
-          description: "The type of identifier, with exactly this case"
-          enum:
-          - adAccount
-          - partyId
-          - custom
+          description: "The words to search for, at most 255 characters and 10 words,\
+            \ where a word is a sequence of letters and digits. Every word must be\
+            \ found in some field of the customer: the name, the addresses, the contact\
+            \ details and contact persons, the engagements' titles and categories,\
+            \ the notes, and a company's business and workplaces. The whole query\
+            \ is also looked for as an engagement's reference, and when it has only\
+            \ digits, spaces, +, -, ( and ), as a phone number in any format. | for\
+            \ either of two words, \"a phrase\", parentheses and \\ before a special\
+            \ character can be used, while -, * and ~ count as separators, so that\
+            \ -x searches for x and * alone finds nothing"
           examples:
-          - adAccount
-        value:
-          type: string
-          description: "The identifier. It is trimmed, and must then have 1-255 characters.\
-            \ A partyId must be a UUID, and is returned in lower case"
-          examples:
-          - joe01doe
-      required:
-      - type
-      - value
-    CustomerLookup:
-      type: object
-      description: "The number to look a customer up with. It is mapped to a partyId\
-        \ and then thrown away, and it is never stored or logged"
-      properties:
-        legalId:
-          type: string
-          description: "A personal identity number with 12 digits for PRIVATE. For\
-            \ ENTERPRISE an organization number with 10 digits, or for a sole trader\
-            \ the owner's personal identity number with 10 or 12 digits. Written without\
-            \ a hyphen"
-          examples:
-          - "5563793586"
-          minLength: 1
+          - Anna Sundsvall
+          maxLength: 255
+          minLength: 0
         partyType:
           type: string
-          description: The kind of party that the number belongs to
+          description: "Only customers of this kind. Without it, both kinds"
           enum:
           - PRIVATE
           - ENTERPRISE
           examples:
-          - ENTERPRISE
+          - PRIVATE
       required:
-      - legalId
-      - partyType
+      - query
     Address:
       type: object
       description: An address
@@ -1788,6 +1866,146 @@ components:
           description: Country
           examples:
           - Sverige
+    CustomerSearchHit:
+      type: object
+      description: "A customer that matches a search, with the values in the database\
+        \ when the search was made"
+      properties:
+        partyId:
+          type: string
+          description: The customer's partyId
+          examples:
+          - 81471222-5798-11e9-ae24-57fa13b361e1
+        partyType:
+          type: string
+          description: The kind of party
+          enum:
+          - PRIVATE
+          - ENTERPRISE
+          examples:
+          - PRIVATE
+        protectionLevel:
+          type: string
+          description: "The protection level. A level other than NONE means that the\
+            \ details must not be disclosed without an assessment, which the consumer\
+            \ is responsible for. NONE: no protection is known. UNVERIFIED: only for\
+            \ contact persons, never for a customer. The protection cannot be checked,\
+            \ since the contact person has neither partyId nor legalId, it could not\
+            \ be told whether a company is a sole trader or who owns it, or an officer\
+            \ has a number that is not found or an unknown identity type. The level\
+            \ is not replaced until the source writes the contact person again, or,\
+            \ for an officer, until the company's profile is written again. UNKNOWN:\
+            \ unknown protection status, which is to be handled as protected. The\
+            \ population register's status could not be fetched: Citizen did not answer,\
+            \ has no record of the person or gave a protection flag a value other\
+            \ than J and N, or it could not be told whether a company is a sole trader\
+            \ or who owns it. The nightly check replaces it with the population register's\
+            \ level. SECRECY_MARKING: secrecy marking, in the population register\
+            \ or stated by a source. PROTECTED_REGISTRATION: protected registration,\
+            \ in the population register or stated by a source. The highest level."
+          enum:
+          - NONE
+          - UNVERIFIED
+          - UNKNOWN
+          - SECRECY_MARKING
+          - PROTECTED_REGISTRATION
+          examples:
+          - NONE
+        classified:
+          type: string
+          description: "Citizen's value of classified for the person, as Citizen gave\
+            \ it, trimmed: J when it is set. For a sole trader, the owner's value.\
+            \ Missing when Citizen has not answered or has no record of the person,\
+            \ and for a company that is not a sole trader"
+          examples:
+          - J
+        protectedNr:
+          type: string
+          description: "Citizen's value of protectedNR for the person, as Citizen\
+            \ gave it, trimmed: J when it is set. For a sole trader, the owner's value.\
+            \ Missing when Citizen has not answered or has no record of the person,\
+            \ and for a company that is not a sole trader"
+          examples:
+          - J
+        name:
+          type: string
+          description: The customer's name
+          examples:
+          - Anna Andersson
+        addresses:
+          type: array
+          description: "All the customer's addresses, in the order POSTAL_ADDRESS,\
+            \ VISITING_ADDRESS, INVOICE_ADDRESS, POPULATION_REGISTRATION_ADDRESS and\
+            \ SEPARATE_ADDRESS, and within a type by street"
+          items:
+            $ref: "#/components/schemas/Address"
+        hasProtectedContacts:
+          type: boolean
+          description: "True when a contact person of the customer, or of one of the\
+            \ customer's engagements, has the protection level UNKNOWN, SECRECY_MARKING\
+            \ or PROTECTED_REGISTRATION. UNVERIFIED does not count. With a namespace\
+            \ filter, only the contact persons in the namespaces and the global ones\
+            \ count. A hit on a contact person's name can therefore be about a protected\
+            \ person also when the customer itself is not protected"
+          examples:
+          - false
+    PageMetadata:
+      type: object
+      properties:
+        size:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int64
+      required:
+      - number
+      - size
+      - totalElements
+      - totalPages
+    PagedModelCustomerSearchHit:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerSearchHit"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
+    CustomerLookup:
+      type: object
+      description: "The number to look a customer up with. It is mapped to a partyId\
+        \ and then thrown away, and it is never stored or logged"
+      properties:
+        legalId:
+          type: string
+          description: "A personal identity number with 12 digits for PRIVATE. For\
+            \ ENTERPRISE an organization number with 10 digits, or for a sole trader\
+            \ the owner's personal identity number with 10 or 12 digits. Written without\
+            \ a hyphen"
+          examples:
+          - "5563793586"
+          minLength: 1
+        partyType:
+          type: string
+          description: The kind of party that the number belongs to
+          enum:
+          - PRIVATE
+          - ENTERPRISE
+          examples:
+          - ENTERPRISE
+      required:
+      - legalId
+      - partyType
     ContactChannel:
       type: object
       description: "A contact channel: an e-mail address or a phone number"
@@ -2168,13 +2386,6 @@ components:
           examples:
           - Kunden ringde och frågade om sin ansökan.
           maxLength: 10000
-        participants:
-          type: array
-          description: "The participants, which replace all of the note's. An empty\
-            \ list, or null, removes them all"
-          items:
-            $ref: "#/components/schemas/Participant"
-          maxItems: 50
     SourcePartyRoles:
       type: object
       description: The party roles of a source
@@ -2191,26 +2402,6 @@ components:
             \ then by role"
           items:
             $ref: "#/components/schemas/PartyRole"
-    PageMetadata:
-      type: object
-      properties:
-        size:
-          type: integer
-          format: int64
-        number:
-          type: integer
-          format: int64
-        totalElements:
-          type: integer
-          format: int64
-        totalPages:
-          type: integer
-          format: int64
-      required:
-      - number
-      - size
-      - totalElements
-      - totalPages
     PagedModelWorkplace:
       type: object
       properties:

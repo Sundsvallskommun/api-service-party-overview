@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.SourceObjectEntity;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
 
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 

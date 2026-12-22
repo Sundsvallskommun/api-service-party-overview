@@ -10,7 +10,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import se.sundsvall.partyoverview.api.model.NamedCode;
 import se.sundsvall.partyoverview.api.model.SniCode;
 import se.sundsvall.partyoverview.api.model.Workplace;
-import se.sundsvall.partyoverview.service.CustomerService;
+import se.sundsvall.partyoverview.service.customer.CustomerService;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.mockito.Mockito.verify;

@@ -191,7 +191,7 @@ new one required is a major change that every source already meets.
 - Maven
 - MariaDB
 - RabbitMQ
-- A container runtime for the tests, which start MariaDB with Testcontainers
+- A container runtime for the tests, which start MariaDB, RabbitMQ and OpenSearch with Testcontainers
 
 ### Run
 
@@ -247,6 +247,7 @@ commits, add `-Dmaven.gitcommitid.skip=true`.
 | `spring.jpa.properties.hibernate.search.backend.read_timeout`            | `10000` milliseconds                                                                                                                      |
 | `spring.jpa.properties.hibernate.search.indexing.listeners.enabled`      | `false`. Only the relay and the reindexing write to the index                                                                             |
 | `spring.jpa.properties.hibernate.search.schema_management.strategy`      | `none`. The service updates an existing index after the start, and a reindexing creates it                                                |
+| `search.timeout`                                                         | `PT5S`. A search that OpenSearch has not answered in this time gives 504. Must be shorter than `backend.read_timeout`                     |
 | `search.relay.batch-size`                                                | `500`. Rows of the search index queue per batch                                                                                           |
 | `search.relay.maximum-run-time`                                          | `PT4M`. A run of the relay ends after this long. Must be shorter than `scheduler.search-index-relay.shedlock-lock-at-most-for`            |
 | `search.relay.pause-after-outage`                                        | `PT10S`. After a run that stopped because OpenSearch or the database could not be used, only the scheduled run tries again this long      |
@@ -332,6 +333,8 @@ database is tested in JUnit tests, as above.
 - `GET /{municipalityId}/customers/{partyId}/engagements` returns the engagements, each with its own contact details
   and contact persons. One engagement and its history are read under `/engagements/{engagementId}`.
 - `GET /{municipalityId}/customers/{partyId}/workplaces` returns a company's workplaces, with the main workplace first.
+- `POST /{municipalityId}/customers/search` searches the municipality's customers. See
+  [Searching customers](#searching-customers).
 
 `namespace` is an optional query parameter that may be repeated. With it, only the details in those namespaces and the
 global ones are returned. Lists are pages of at most 100 items, with the items in `content` and `size`, `number`,
@@ -520,22 +523,53 @@ nightly check gives the persons their levels.
 ### The nightly check's alarm
 
 The nightly check runs at 01:00 ([section 5.4][skydd]). It logs a line per pass, a WARN per integration that did not
-answer, a line per batch that failed, and an ERROR when Citizen or LegalEntity refused a call, which ends that pass, all
-without partyIds. `protectionRefresh` in `/actuator/health` is `DOWN` when a person in `registry_person` has not been
-checked within `protection.unhealthy-after`, with the number of persons in `personsNotCheckedInTime` but no partyIds.
-It is not in the `liveness` and `readiness` groups, so the service keeps taking traffic. After a run where anything
-failed, `protection-refresh` under `dept44CompositeScheduler` is `RESTRICTED` with the number of failures, and so is the
-service's overall status, until a later run succeeds.
+answer, and a WARN per batch, person, company or customer that failed and is skipped until the next run. When Citizen or
+LegalEntity denies access, with 401, 403 or a refused token, it logs an ERROR and ends that pass, since every later call
+would be denied too. A partyId is only given for a person, company or customer that failed on its own.
+
+- `protectionRefresh` in `/actuator/health` is `DOWN` when a person in `registry_person` has not been checked within
+  `protection.unhealthy-after`, with the number of persons in `personsNotCheckedInTime` but no partyIds. It is not in
+  the `liveness` and `readiness` groups, so the service keeps taking traffic.
+- `protection-refresh`, the job's own health, is `RESTRICTED` after a run where anything failed, until a later run
+  succeeds. See [The scheduled jobs' health](#the-scheduled-jobs-health). Its `Reason` has the number of failures and
+  the first ten partyIds that failed on their own:
+
+  ```
+  Failures in the nightly check: 1. What failed is tried again in the next run. Failed partyIds: 81471222-5798-11e9-ae24-57fa13b361e1
+  ```
+
+  The log has the same text in the exception after `Scheduled method protection-refresh fail`.
 
 1. Read the job's log from the night. `Citizen did not answer in the nightly check's pass over persons` means a
-   timeout, 5xx or an open circuit breaker. `was refused (Citizen answered 401 Unauthorized)` means that the permission
-   in Metakatalogen is missing, as described in [Citizen answers 401](#citizen-answers-401).
+   timeout, 408, 429, 5xx or an open circuit breaker. `was refused (citizen answered 401 Unauthorized` means that the
+   permission in Metakatalogen is missing, as described in [Citizen answers 401](#citizen-answers-401).
+   `A person (partyId 8147...) in the nightly check's pass over persons failed (citizen answered 400 Bad Request)` means
+   that Citizen does not accept that person's partyId. The others in the batch are checked. The WARN has only the start
+   of the partyId, since the log masks it. The whole partyId is in `Reason`, as above. `A batch … failed` with a 4xx
+   means that the failure could not be tied to one person: Citizen answered another 4xx than 400, or the run had already
+   split 100 calls to find such persons. The next run tries again.
 2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
 3. Check that the job ran at all: its start and end are logged as `Scheduled method protection-refresh start` and
    `done`. A run that takes longer than `maximum-execution-time` is not stopped, but makes `protection-refresh`
    `RESTRICTED` while it runs.
 
 `protectionRefresh` is `UP` again when every person has been checked again, normally the night after the cause is fixed.
+
+## The scheduled jobs' health
+
+Each scheduled job has its own health under `dept44CompositeScheduler` in `/actuator/health`. It is `RESTRICTED` after a
+run that failed, as the table says, or that takes longer than its `maximum-execution-time`, until a later run succeeds,
+and so is the service's overall status. The detail `Reason` says why, and Spring Boot Admin shows it. It is kept in
+memory in the pod that ran the job, so another pod does not show it, and it is gone when the pod restarts.
+
+|            Job            |                                                              `RESTRICTED` when                                                               |
+|---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| `protection-refresh`      | Anything in the nightly check failed. See [The nightly check's alarm](#the-nightly-checks-alarm)                                             |
+| `technical-log-retention` | A batch of the nightly purge could not be deleted. The next night's run goes on where it stopped                                             |
+| `search-index-relay`      | Three scheduled runs in a row in the pod stopped because OpenSearch or the database could not be used. They run every ten seconds by default |
+
+A reindexing is started over REST and is not a scheduled job. One that fails or is interrupted makes `openSearch`
+`RESTRICTED`, as described in [The search index](#the-search-index).
 
 ## RabbitMQ topology
 
@@ -615,7 +649,8 @@ curl -s 'localhost:9200/_cluster/settings?include_defaults=true&filter_path=**.m
   indexing is off.
 - When OpenSearch cannot be reached, or answers with a timeout, 5xx, 429, `cluster_block_exception` or
   `index_not_found_exception`, the relay stops and leaves the queue as it is. Only the scheduled run tries again for
-  the next `search.relay.pause-after-outage`, ten seconds by default.
+  the next `search.relay.pause-after-outage`, ten seconds by default. The health of the job `search-index-relay` is
+  `RESTRICTED` when three scheduled runs in a row in the pod have stopped, until one does not.
 - `openSearch` in `/actuator/health` is `RESTRICTED`, and Spring Boot Admin alerts in Slack, when:
   - OpenSearch does not answer, the cluster is red or the index is missing (detail `index`)
   - a customer could not be indexed in five attempts (detail `queue`)
@@ -625,6 +660,8 @@ curl -s 'localhost:9200/_cluster/settings?include_defaults=true&filter_path=**.m
     OpenSearch answers 429 to every batch, the batches are too large for it, and a smaller `search.relay.batch-size`
     helps.
   - the latest reindexing ended with `FAILED` or `INTERRUPTED` (detail `reindexing`), until a reindexing completes
+  - the index's mapping could not be updated when the pod started (detail `mapping`), until a reindexing started later
+    completes. When OpenSearch could not be reached, a restart of the pod also tries the update again.
 
   It is `DOWN` when the queue or the reindexing jobs cannot be read from the database. The details give the type of an
   error, never OpenSearch's message. It is not in the `readiness` group, so the service keeps taking traffic.
@@ -637,6 +674,25 @@ To turn the search on in an environment:
    missing. Until a reindexing has created it, `openSearch` is `RESTRICTED` with the detail `index`, and the relay
    leaves the queue as it is.
 3. Start a reindexing, as described below, to create the index and fill it from the database.
+
+### Searching customers
+
+`POST /{municipalityId}/customers/search` takes `query` and an optional `partyType` in the body. It returns a page of
+the customers where every word of the query is found in the name, the addresses, the contact details and contact
+persons, the engagements, the notes, or a company's business and workplaces. `namespace` limits the namespaces as for
+the lists. The query is in the body so that it never reaches a URL or a log row.
+
+- `400` for a query that is empty, longer than 255 characters or has more than 10 words, for more than 10 namespaces,
+  for a page beyond the first 10 000 hits, and for a query that OpenSearch refuses, for example with too many clauses.
+  A refused query gets a fixed text, never OpenSearch's message, and the log has a WARN without the query. With the
+  ceilings it happens only when the index has more namespaces than `max_clause_count` allows, about 90 for the largest
+  query without a filter.
+- `503` when the search is off, or when OpenSearch cannot be reached or answers with 5xx, 429 or
+  `cluster_block_exception`. The log has a WARN with the error's type.
+- `504` when OpenSearch has not answered within `search.timeout`, five seconds by default.
+
+A hit has the database's values when the search is made. A customer deleted directly in the database is not a hit,
+but it is counted in `totalElements` until a reindexing.
 
 ### A document that OpenSearch rejects
 

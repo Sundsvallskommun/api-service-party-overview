@@ -1,8 +1,6 @@
 package se.sundsvall.partyoverview.integration.db.model;
 
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
@@ -14,9 +12,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.UuidGenerator;
@@ -54,11 +50,6 @@ public class NoteEntity {
 
 	@Column(name = "body", columnDefinition = "text", nullable = false)
 	private String body;
-
-	@ElementCollection
-	@CollectionTable(name = "note_participant", joinColumns = @JoinColumn(name = "note_id"), foreignKey = @ForeignKey(name = "fk_note_participant_note_id"))
-	@OnDelete(action = CASCADE)
-	private Set<ParticipantEmbeddable> participants = new HashSet<>();
 
 	@TimeZoneStorage(NORMALIZE)
 	@Column(name = "created", nullable = false)
@@ -154,19 +145,6 @@ public class NoteEntity {
 
 	public NoteEntity withBody(final String body) {
 		this.body = body;
-		return this;
-	}
-
-	public Set<ParticipantEmbeddable> getParticipants() {
-		return participants;
-	}
-
-	public void setParticipants(final Set<ParticipantEmbeddable> participants) {
-		this.participants = participants;
-	}
-
-	public NoteEntity withParticipants(final Set<ParticipantEmbeddable> participants) {
-		this.participants = participants;
 		return this;
 	}
 

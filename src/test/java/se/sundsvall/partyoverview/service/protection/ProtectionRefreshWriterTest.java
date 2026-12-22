@@ -5,9 +5,9 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import se.sundsvall.partyoverview.integration.db.ContactRepository;
@@ -20,12 +20,15 @@ import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.Person
 import se.sundsvall.partyoverview.integration.db.RegistryPersonRepository.PersonReference;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
-import se.sundsvall.partyoverview.service.TechnicalLogService;
+import se.sundsvall.partyoverview.service.customer.CustomerLocker;
+import se.sundsvall.partyoverview.service.customer.ProtectionService;
+import se.sundsvall.partyoverview.service.customer.RegistryNameAddressWriter;
 import se.sundsvall.partyoverview.service.enterprise.EnterpriseProfileService;
 import se.sundsvall.partyoverview.service.model.LockKey;
 import se.sundsvall.partyoverview.service.model.LogContext;
 import se.sundsvall.partyoverview.service.model.RegistryAnswer;
 import se.sundsvall.partyoverview.service.protection.ProtectionRefreshWriter.WrittenCompanies;
+import se.sundsvall.partyoverview.service.technicallog.TechnicalLogWriter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,13 +70,18 @@ class ProtectionRefreshWriterTest {
 	private EnterpriseProfileService enterpriseProfileService;
 
 	@Mock
-	private TechnicalLogService technicalLogService;
+	private TechnicalLogWriter technicalLogWriter;
 
 	@Mock
 	private EntityManager entityManager;
 
-	@InjectMocks
 	private ProtectionRefreshWriter writer;
+
+	@BeforeEach
+	void setUp() {
+		writer = new ProtectionRefreshWriter(customerRepository, contactRepository, registryPersonRepository, new CustomerLocker(customerRepository),
+			new RegistryNameAddressWriter(customerAddressRepository), protectionService, enterpriseProfileService, technicalLogWriter, entityManager);
+	}
 
 	/**
 	 * The customers and then the contact rows that point at the persons are locked, then the rows of the persons that
@@ -156,7 +164,7 @@ class ProtectionRefreshWriterTest {
 
 		verify(protectionService, never()).recalculate(any());
 		verify(customerRepository, never()).save(any());
-		verifyNoInteractions(technicalLogService, customerAddressRepository);
+		verifyNoInteractions(technicalLogWriter, customerAddressRepository);
 	}
 
 	/**
@@ -199,7 +207,7 @@ class ProtectionRefreshWriterTest {
 		assertThat(company.getName()).isNull();
 		verify(protectionService).recalculate(company);
 		verify(protectionService, never()).writePerson(any(), any(), any());
-		verifyNoInteractions(enterpriseProfileService, customerAddressRepository, technicalLogService);
+		verifyNoInteractions(enterpriseProfileService, customerAddressRepository, technicalLogWriter);
 	}
 
 	private static CustomerEntity customer(final String municipalityId, final String partyId) {

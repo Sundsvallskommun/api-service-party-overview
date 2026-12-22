@@ -269,13 +269,6 @@
         primary key (id)
     ) engine=InnoDB;
 
-    create table note_participant (
-        note_id varchar(36) not null,
-        type varchar(16) not null,
-        value varchar(255) collate utf8mb4_bin not null,
-        primary key (note_id, type, value)
-    ) engine=InnoDB;
-
     create table party_role (
         id varchar(36) not null,
         classification varchar(32) not null,
@@ -595,12 +588,6 @@
 
     alter table if exists note_history 
        add constraint fk_note_history_note_id 
-       foreign key (note_id) 
-       references note (id) 
-       on delete cascade;
-
-    alter table if exists note_participant 
-       add constraint fk_note_participant_note_id 
        foreign key (note_id) 
        references note (id) 
        on delete cascade;

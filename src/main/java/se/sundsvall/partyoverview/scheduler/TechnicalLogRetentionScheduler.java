@@ -2,7 +2,7 @@ package se.sundsvall.partyoverview.scheduler;
 
 import org.springframework.stereotype.Component;
 import se.sundsvall.dept44.scheduling.Dept44Scheduled;
-import se.sundsvall.partyoverview.service.TechnicalLogService;
+import se.sundsvall.partyoverview.service.technicallog.TechnicalLogService;
 
 /**
  * Deletes the rows in the technical log that are older than {@code technical-log.retention}, every night (§8.2).

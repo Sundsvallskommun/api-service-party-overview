@@ -16,7 +16,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import se.sundsvall.dept44.exception.ServerProblem;
-import se.sundsvall.partyoverview.integration.IntegrationOutageException;
+import se.sundsvall.partyoverview.integration.exception.IntegrationOutageException;
 import se.sundsvall.partyoverview.integration.legalentity.model.LegalEntity;
 import se.sundsvall.partyoverview.integration.legalentity.model.Officer;
 

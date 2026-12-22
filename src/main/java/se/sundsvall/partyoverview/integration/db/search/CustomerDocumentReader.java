@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.hibernate.Session;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
@@ -11,14 +12,15 @@ import se.sundsvall.partyoverview.integration.db.model.ChannelEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ContactType;
 import se.sundsvall.partyoverview.integration.db.model.EnterpriseWorkplaceEntity;
 import se.sundsvall.partyoverview.integration.db.model.EnterpriseWorkplaceSniCodeEntity;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Contact;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Engagement;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Note;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Profile;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Rows;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Workplace;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Contact;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Engagement;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Note;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Profile;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Workplace;
+import se.sundsvall.partyoverview.integration.db.util.EnterpriseSniCodeUtil;
 import se.sundsvall.partyoverview.integration.legalentity.model.SniCode;
-import se.sundsvall.partyoverview.service.enterprise.EnterpriseSniCodes;
+
+import static java.util.stream.Collectors.toMap;
 
 /**
  * Reads the rows that a customer's search document is built from, with projections in the session that indexes the
@@ -35,8 +37,8 @@ final class CustomerDocumentReader {
 	 * @param  customerId the customer's id
 	 * @return            the customer's rows
 	 */
-	static Rows read(final Session session, final String customerId) {
-		return new Rows(addresses(session, customerId), contacts(session, customerId), engagements(session, customerId), notes(session, customerId),
+	static CustomerRows read(final Session session, final String customerId) {
+		return new CustomerRows(addresses(session, customerId), contacts(session, customerId), engagements(session, customerId), notes(session, customerId),
 			profile(session, customerId));
 	}
 
@@ -96,27 +98,42 @@ final class CustomerDocumentReader {
 	}
 
 	private static Profile profile(final Session session, final String customerId, final String businessDescription, final String phoneNumber) {
+		final var addresses = workplaceAddresses(session, customerId);
+		final var rows = session.createSelectionQuery("""
+			select w.id, w.name, w.mainWorkplace, w.employeeSizeCode, w.ordinal, w.phoneNumber
+			from EnterpriseWorkplaceEntity w
+			where w.profile.customerId = :customerId""", Object[].class)
+			.setParameter(CUSTOMER_ID, customerId)
+			.getResultList();
+		final var workplaces = rows.stream()
+			.map(row -> new Workplace((String) row[1], (boolean) row[2], (String) row[3], (int) row[4], (String) row[5], addresses.getOrDefault(row[0], List.of())))
+			.toList();
+		return new Profile(businessDescription, phoneNumber, sniNames(session, customerId, rows), workplaces);
+	}
+
+	private static Map<String, List<AddressEmbeddable>> workplaceAddresses(final Session session, final String customerId) {
 		final var addresses = new HashMap<String, List<AddressEmbeddable>>();
 		session.createSelectionQuery("select a.workplace.id, a.address from EnterpriseWorkplaceAddressEntity a where a.workplace.profile.customerId = :customerId", Object[].class)
 			.setParameter(CUSTOMER_ID, customerId)
 			.getResultList()
 			.forEach(row -> addresses.computeIfAbsent((String) row[0], _ -> new ArrayList<>()).add((AddressEmbeddable) row[1]));
+		return addresses;
+	}
 
-		// Detached workplaces with the columns that EnterpriseSniCodes orders the company's codes by
-		final var workplaces = new HashMap<String, EnterpriseWorkplaceEntity>();
-		final var workplaceRows = new ArrayList<Workplace>();
-		session.createSelectionQuery("""
-			select w.id, w.name, w.mainWorkplace, w.employeeSizeCode, w.ordinal, w.phoneNumber
-			from EnterpriseWorkplaceEntity w
-			where w.profile.customerId = :customerId""", Object[].class)
-			.setParameter(CUSTOMER_ID, customerId)
-			.getResultList()
-			.forEach(row -> {
-				final var id = (String) row[0];
-				workplaces.put(id, EnterpriseWorkplaceEntity.create().withId(id).withMainWorkplace((boolean) row[2]).withEmployeeSizeCode((String) row[3]).withOrdinal((int) row[4]));
-				workplaceRows.add(new Workplace((String) row[1], (boolean) row[2], (String) row[3], (int) row[4], (String) row[5], addresses.getOrDefault(id, List.of())));
-			});
-
+	/**
+	 * @param  session       the session that indexes the customer
+	 * @param  customerId    the customer's id
+	 * @param  workplaceRows the workplaces, as {@link #profile} selects them
+	 * @return               the names of the company's SNI codes, its main business first
+	 */
+	private static List<String> sniNames(final Session session, final String customerId, final List<Object[]> workplaceRows) {
+		// Detached workplaces with the columns that EnterpriseSniCodeUtil orders the company's codes by
+		final var workplaces = workplaceRows.stream()
+			.collect(toMap(row -> (String) row[0], row -> EnterpriseWorkplaceEntity.create()
+				.withId((String) row[0])
+				.withMainWorkplace((boolean) row[2])
+				.withEmployeeSizeCode((String) row[3])
+				.withOrdinal((int) row[4])));
 		final var sniCodes = session.createSelectionQuery("""
 			select s.workplace.id, s.ordinal, s.sniCode, s.name
 			from EnterpriseWorkplaceSniCodeEntity s
@@ -124,10 +141,12 @@ final class CustomerDocumentReader {
 			.setParameter(CUSTOMER_ID, customerId)
 			.getResultList()
 			.stream()
-			.map(row -> EnterpriseWorkplaceSniCodeEntity.create().withWorkplace(workplaces.get(row[0])).withOrdinal((int) row[1]).withSniCode((String) row[2])
+			.map(row -> EnterpriseWorkplaceSniCodeEntity.create()
+				.withWorkplace(workplaces.get(row[0]))
+				.withOrdinal((int) row[1])
+				.withSniCode((String) row[2])
 				.withName((String) row[3]))
 			.toList();
-
-		return new Profile(businessDescription, phoneNumber, EnterpriseSniCodes.of(sniCodes).stream().map(SniCode::name).toList(), workplaceRows);
+		return EnterpriseSniCodeUtil.of(sniCodes).stream().map(SniCode::name).toList();
 	}
 }

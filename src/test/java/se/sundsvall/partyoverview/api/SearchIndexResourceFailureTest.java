@@ -16,8 +16,6 @@ import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON;
 @ResourceTest
 class SearchIndexResourceFailureTest {
 
-	private static final String JOB_ID = "7d4c2b1a-3e5f-4a6b-8c7d-9e0f1a2b3c4d";
-
 	@Autowired
 	private SearchReindexService searchReindexServiceMock;
 

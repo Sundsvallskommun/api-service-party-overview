@@ -18,12 +18,17 @@ import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.dept44.exception.ServerProblem;
 import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
-import se.sundsvall.partyoverview.integration.IntegrationOutageException;
+import se.sundsvall.partyoverview.integration.exception.AccessRefusedProblem;
+import se.sundsvall.partyoverview.integration.exception.BadRequestProblem;
+import se.sundsvall.partyoverview.integration.exception.IntegrationOutageException;
 
 import static org.springframework.http.HttpStatus.BAD_GATEWAY;
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.REQUEST_TIMEOUT;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
+import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
 /**
  * The failures of the Feign clients for Citizen and LegalEntity, as the integrations throw them. Their messages hold
@@ -101,10 +106,11 @@ public final class IntegrationFailureUtil {
 	 * <ul>
 	 * <li>An I/O error, such as a timeout, also one while the response is read, becomes an
 	 * {@link IntegrationOutageException} with the I/O error as the cause. 408 and 429 become one without a cause.</li>
-	 * <li>Another 4xx becomes a {@link ClientProblem}, and a 5xx, or a response that cannot be read, a
-	 * {@link ServerProblem}, both with the status 502 and the original status in the detail.</li>
-	 * <li>A token that cannot be fetched is translated the same way, by the token endpoint's answer. A refusal without
-	 * a status, an OAuth 2.0 error, becomes a {@link ClientProblem}.</li>
+	 * <li>401 and 403 become an {@link AccessRefusedProblem}, 400 a {@link BadRequestProblem}, another 4xx a
+	 * {@link ClientProblem}, and a 5xx, or a response that cannot be read, a {@link ServerProblem}, all with the status
+	 * 502 and the original status in the detail.</li>
+	 * <li>A token that cannot be fetched is translated by the token endpoint's answer in the same way, but every 4xx
+	 * except 408 and 429, and an OAuth 2.0 error without a status, becomes an {@link AccessRefusedProblem}.</li>
 	 * <li>An open circuit breaker, and any other failure, are returned as they are.</li>
 	 * </ul>
 	 *
@@ -117,7 +123,11 @@ public final class IntegrationFailureUtil {
 			return failure;
 		}
 		if (problemOf(failure) instanceof final ThrowableProblem problem) {
-			return fromStatus(clientId, problem.getStatus());
+			final var status = problem.getStatus();
+			if (status == UNAUTHORIZED || status == FORBIDDEN) {
+				return new AccessRefusedProblem(answered(clientId, status));
+			}
+			return status == BAD_REQUEST ? new BadRequestProblem(answered(clientId, status)) : fromStatus(clientId, status);
 		}
 		if (failure instanceof final RetryableException retryable) {
 			// The retryable exception's own message has the URL, so only its cause is kept
@@ -141,11 +151,15 @@ public final class IntegrationFailureUtil {
 		if (status == null) {
 			return new ServerProblem(BAD_GATEWAY, source + " answered with an unknown status");
 		}
-		final var message = "%s answered %d %s".formatted(source, status.value(), status.getReasonPhrase());
+		final var message = answered(source, status);
 		if (status == REQUEST_TIMEOUT || status == TOO_MANY_REQUESTS) {
 			return new IntegrationOutageException(message);
 		}
 		return status.is4xxClientError() ? new ClientProblem(BAD_GATEWAY, message) : new ServerProblem(BAD_GATEWAY, message);
+	}
+
+	private static String answered(final String source, final HttpStatus status) {
+		return "%s answered %d %s".formatted(source, status.value(), status.getReasonPhrase());
 	}
 
 	/**
@@ -159,9 +173,10 @@ public final class IntegrationFailureUtil {
 		}
 		final var answer = ExceptionUtils.throwableOfType(failure, RestClientResponseException.class);
 		if (answer != null) {
-			return fromStatus(tokenEndpoint, HttpStatus.resolve(answer.getStatusCode().value()));
+			final var translated = fromStatus(tokenEndpoint, HttpStatus.resolve(answer.getStatusCode().value()));
+			return translated instanceof final ClientProblem refusal ? new AccessRefusedProblem(refusal.getDetail()) : translated;
 		}
-		return new ClientProblem(BAD_GATEWAY, "%s gave no token: %s".formatted(tokenEndpoint, failure.getError().getErrorCode()));
+		return new AccessRefusedProblem("%s gave no token: %s".formatted(tokenEndpoint, failure.getError().getErrorCode()));
 	}
 
 	private static IntegrationOutageException noAnswer(final String source, final Throwable cause) {

@@ -19,8 +19,8 @@ Citizen och LegalEntity, utan api-service-party ([beslut 56]).
   funktionärerna.
 - dept44:s `ProblemErrorDecoder` behåller varje felstatus, så att integrationerna kan skilja dem åt. Integrationerna
   kastar sedan om felet utan något ur svaret, eftersom ett fels detail kan innehålla numret: en 5xx eller ett svar som
-  inte går att läsa blir `ServerProblem`, och en annan 4xx `ClientProblem`, båda med status 502 och den ursprungliga
-  statusen i sin detail.
+  inte går att läsa blir `ServerProblem`, 401 och 403 `AccessRefusedProblem`, 400 `BadRequestProblem`, som båda är
+  `ClientProblem`, och en annan 4xx `ClientProblem`, alla med status 502 och den ursprungliga statusen i sin detail.
 - Citizens batchsvar har ett element per nummer, med `personNumber` och `personId` som värden och `success` och
   `errorMessage`. Ett element utan `success`, `personNumber` eller `personId` räknas som att numret inte finns
   ([§3.3]). Svarar Citizen 5xx på hela anropet görs meddelandet om ([§3.7]).
@@ -45,7 +45,7 @@ Citizen och LegalEntity, utan api-service-party ([beslut 56]).
   undantag.
 - Token hämtas av Spring Security innan anropet skickas. Ett fel från token-endpointen översätts som ett svar från
   Citizen eller LegalEntity: ett IO-fel blir `IntegrationOutageException` och klassas som ovan, en 5xx
-  `ServerProblem`, och en 4xx eller ett OAuth 2.0-fel `ClientProblem`.
+  `ServerProblem`, och en 4xx eller ett OAuth 2.0-fel `AccessRefusedProblem`.
 - legalId valideras mot formatet i [§3.1], med kontrollsiffran, innan det skickas. Ett ogiltigt värde skickas inte,
   och parten hoppas över ([§3.7]).
 - 429 och 408 görs om till ett avbrott, `IntegrationOutageException`, eftersom dept44-startern annars dead-letterar en
@@ -140,8 +140,9 @@ Fel från Citizen hanteras olika beroende på var anropet görs:
        inte går att avgöra ([§5.3]).
 - *I uppslaget via REST:* 503 ([§6.1]).
 - *I den nattliga kontrollen:* en batch som misslyckas loggas, och dess kunder och personer tas med nästa natt. När
-  det är en batch med personer går larmet samma förmiddag ([§12.3]). En vägran, t.ex. 401, avslutar passet med en rad
-  på ERROR, och passets övriga kunder eller personer tas också med nästa natt ([§5.4]).
+  det är en batch med personer går larmet samma förmiddag ([§12.3]). Nekad åtkomst, alltså 401, 403 eller en nekad
+  token, avslutar passet med en rad på ERROR, och passets övriga kunder eller personer tas också med nästa natt. Vid ett
+  annat 4xx fortsätter passet ([§5.4]).
 - *401:* betyder att behörigheten i Metakatalogen saknas. Det är ett konfigurationsfel. I meddelandeflödet blir det en
   `ClientProblem`, och meddelandet dead-letteras så att larmet går ([§12.1]). Via REST blir det 502 ([§6.1]).
   README beskriver åtgärden: registrera behörigheten och flytta sedan tillbaka meddelandena.

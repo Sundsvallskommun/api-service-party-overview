@@ -5,7 +5,6 @@
 			"created": "2026-11-04T17:00:00+09:00",
 			"createdBy": "the-chat-bot",
 			"id": "5e000000-0000-4000-8000-000000000003",
-			"participants": [],
 			"subject": "Adressändring",
 			"version": 0
 		},
@@ -17,20 +16,6 @@
 			"modified": "2026-11-02T17:00:00+09:00",
 			"modifiedBy": "ann02doe",
 			"namespace": "CONTACTCENTER",
-			"participants": [
-				{
-					"type": "adAccount",
-					"value": "joe01doe"
-				},
-				{
-					"type": "custom",
-					"value": "Bo Berg"
-				},
-				{
-					"type": "partyId",
-					"value": "9a6f1a3e-2c4b-4d5e-8f70-1a2b3c4d5e67"
-				}
-			],
 			"subject": "Samtal om fakturan",
 			"version": 3
 		}

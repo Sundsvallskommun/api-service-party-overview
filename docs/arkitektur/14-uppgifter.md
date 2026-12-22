@@ -85,8 +85,8 @@ att ta reda på står i [§13.1].
   till, och storleken på trådpoolen för schemalagda jobb och på databaspoolen. Övriga inställningar läggs in av den
   uppgift som använder dem.
 - `SourceProperties` (`integration.sources`, `@Validated`), som C4 och C11 använder.
-- `SentBy`, som hämtar anroparen ur dept44:s `Identifier` och ger 400 enligt [§6] när `X-Sent-By` saknas, inte går att
-  tolka eller har ett värde över 255 tecken. C4, C8, C9, C12, C16, C19 och C20 använder den.
+- `SentByUtil`, som hämtar anroparen ur dept44:s `Identifier` och ger 400 enligt [§6] när `X-Sent-By` saknas, inte går
+  att tolka eller har ett värde över 255 tecken. C4, C8, C9, C12, C16, C19 och C20 använder den.
 - README skrivs om efter detta dokument.
 
 **Acceptans:**
@@ -101,8 +101,8 @@ att ta reda på står i [§13.1].
 - `spring.task.scheduling.pool.size` är minst antalet schemalagda jobb ([§12]). Ett test med två schemalagda metoder
   visar att den ena körs medan den andra pågår.
 - Ingen POC-kod finns kvar, och `openapi.yaml` är regenererad utan POC:ens endpoint.
-- `SentBy` ger värdet för `joe01doe; type=adAccount` och ger 400 för en saknad header, för `joe01doe` utan `type=` och
-  för ett värde på 256 tecken. `Anna Berg; type=custom` ger `AnnaBerg` med typen `CUSTOM`, och `type=adaccount` ger
+- `SentByUtil` ger värdet för `joe01doe; type=adAccount` och ger 400 för en saknad header, för `joe01doe` utan `type=`
+  och för ett värde på 256 tecken. `Anna Berg; type=custom` ger `AnnaBerg` med typen `CUSTOM`, och `type=adaccount` ger
   typen `CUSTOM` ([§6]). Enhetstest.
 
 ## C2 — Datamodell, Flyway och schemaverifiering
@@ -118,8 +118,8 @@ att ta reda på står i [§13.1].
 - Repositories med grundfrågorna som Spring Data-metoder utan SQL ([§9], [beslut 92]): låsningen av `source_object`
   och `customer`, och markeringen i `search_index_queue` ([§6.2]). Frågorna för ett visst flöde läggs till i uppgiften
   som bygger flödet.
-- Kanaltabellerna och `note_participant` som `@ElementCollection` av en `@Embeddable`, med primärnycklarna
-  `(contact_id, type, value)`, `(contact_setting_id, type, value)` och `(note_id, type, value)` ([§4.2]).
+- Kanaltabellerna som `@ElementCollection` av en `@Embeddable`, med primärnycklarna `(contact_id, type, value)` och
+  `(contact_setting_id, type, value)` ([§4.2]).
 - Tidszonen för tidsstämplarna i `application.yml` ([§12], [beslut 91]) och kolumnordningen i junit-profilen
   ([§4.4]).
 - `DeadlockRetry`, som gör om en hel transaktion vid `PessimisticLockingFailureException` och vid en dubblerad nyckel
@@ -136,14 +136,14 @@ att ta reda på står i [§13.1].
 - `SchemaParityTest` kör Flyways skript en gång till efter migreringen, utan fel och utan att schemat ändras ([§4.4]).
 - `CascadeTest`, både mot Flyway och mot `schema.sql`: `DELETE FROM customer WHERE id = ?` lämnar noll rader i
   `customer_address`, `engagement`, `engagement_history`, `engagement_role`, `contact`, `contact_channel`, `note`,
-  `note_history`, `note_participant`, `note_attachment`, `note_attachment_data`, `customer_asserted_protection`,
+  `note_history`, `note_attachment`, `note_attachment_data`, `customer_asserted_protection`,
   `enterprise_profile`, `enterprise_workplace`, `enterprise_workplace_address`, `enterprise_workplace_sni_code`,
   `enterprise_proceeding` och `customer_label` för kunden. Raderna i `technical_log`, `source_object`,
   `search_index_queue`, `registry_person`, `contact_setting`, `sni_classification` och `label` finns kvar, och likaså
   kundens kontaktrader hos andra kunder (`party_id`).
 - `CascadeTest`: `DELETE FROM label WHERE id = ?` lämnar noll rader i `customer_label` för etiketten, och kunderna
   finns kvar.
-- Varje tabell utom kanaltabellerna, `note_participant`, `shedlock` och `flyway_schema_history` har `created` som
+- Varje tabell utom kanaltabellerna, `shedlock` och `flyway_schema_history` har `created` som
   `datetime(6) not null`.
   Tabellerna som [§4.2] räknar upp har också `modified` som `datetime(6)` som får vara null, och övriga har ingen
   `modified` ([beslut 77]). `SchemaParityTest` läser det i `information_schema` och blir röd för en tabell som saknar en
@@ -170,7 +170,7 @@ att ta reda på står i [§13.1].
   nyckel ([§3.6]).
 - Adressens `@Embeddable` har nullbara kolumner, och `address_type` är `not null` i `customer_address` och
   `enterprise_workplace_address` via `@AttributeOverride`. `text`-kolumnerna har `columnDefinition = "text"` ([§4.2]).
-- `value` i de två kanaltabellerna och i `note_participant`, och `role` i `engagement_role`, har kollationen
+- `value` i de två kanaltabellerna, och `role` i `engagement_role`, har kollationen
   `utf8mb4_bin`, både i Flyway och i `schema.sql`. Ett repository-test sparar `Anna@x.se` och `anna@x.se` som två
   kanaler på samma kontaktrad, och `Applicant` och `APPLICANT` som två roller på samma engagemang, utan undantag
   ([§4.2]).
@@ -192,8 +192,8 @@ att ta reda på står i [§13.1].
     ([§5.5], [§7.2])
   - `getOfficers` (`GET /{municipalityId}/engagements/organization/{organizationNumber}`), som returnerar
     funktionärerna med namn, funktion och nummer ([§5.5], [§7.2])
-- `EnterpriseSniCodes`, en ren funktion som räknar fram företagets SNI-koder ur arbetsställenas sparade rader ([§5.5]).
-  C7 och C12 använder den.
+- `EnterpriseSniCodeUtil`, en ren funktion som räknar fram företagets SNI-koder ur arbetsställenas sparade rader
+  ([§5.5]). C7 och C12 använder den.
 - Partytypen för ett partyId avgörs med `getCitizen` och `getLegalEntity` ([§7.2]). En enskild firma känns igen på att
   organisationsnumret är ett personnummer ([§5.4]). Numret sparas aldrig. `LegalEntity.kind()` skiljer en enskild
   firma, ett annat företag och ett nummer som saknas eller har fel format eller kontrollsiffra, så att det okända
@@ -268,7 +268,7 @@ att ta reda på står i [§13.1].
   - storleksklassen `8` "200–499 anställda", juridisk form `49` och kommunen för företagets säte `2281`
   - besöksadressen "SKEPPARPLATSEN 1" och en postadress med bara postnummer och ort
   - att tomma strängar blir null
-- `EnterpriseSniCodes` ger 70100, 72190, 86212 och 91012, i den ordningen, för arbetsställena i SCA-stubben.
+- `EnterpriseSniCodeUtil` ger 70100, 72190, 86212 och 91012, i den ordningen, för arbetsställena i SCA-stubben.
   Enhetstester täcker ett företag utan huvudarbetsställe, ett med två, och ett arbetsställe utan storleksklass eller med
   en som inte är ett tal, som räknas som minst.
 - En SNI-kod sparas utan punkter och blanksteg, så att `62.010` blir `62010` ([§5.5]). Enhetstest.
@@ -320,7 +320,7 @@ att ta reda på står i [§13.1].
   gäller varken schemats regler eller `@ValidObjectMessage`, som kontrollerar reglerna i [§3.1] som beror på ett annat
   fält.
 - `ObjectChange` och mappningen från `ObjectMessage` ([§3.1]).
-- `TechnicalLogService`, som markerar kunden i `search_index_queue` för varje rad utom `STALE_MESSAGE_IGNORED` ([§6.2]).
+- `TechnicalLogWriter`, som markerar kunden i `search_index_queue` för varje rad utom `STALE_MESSAGE_IGNORED` ([§6.2]).
 - `MessageService` utan transaktion, som kör `MessageWriter` och sparandet av roller som saknas med `DeadlockRetry`
   från C2, enligt [§3.3]–[§3.6] för `ERRAND`, `ASSET` och `CONTRACT`.
 - `EnterpriseProfileService`, som skriver företagsprofilen under kundens lås och kortar ett värde som är längre än
@@ -588,7 +588,6 @@ att ta reda på står i [§13.1].
 **Bygg:**
 
 - `NoteResource`, `NoteService` och `note_history`.
-- Noteringens deltagare i `note_participant` ([beslut 78]).
 - Att en notering skapar kunden enligt [§7.2].
 - Varje skrivning av en notering låser kunden först och körs med READ COMMITTED ([§3.6]), med `DeadlockRetry` från C2.
 
@@ -610,15 +609,8 @@ att ta reda på står i [§13.1].
 - `PATCH` tar en JSON Merge Patch med `Content-Type: application/merge-patch+json`, och `application/json` ger 415
   ([beslut 100]). Utan `subject` lämnas ämnet orört, och `subject: null` tömmer det. Utan `body` lämnas texten
   orörd, och `body: null` eller en tom `body` ger 400. `namespace`, `id` och `version` i kroppen ignoreras.
-- `POST` med `participants[]` sparar deltagarna, och noteringen returneras med dem sorterade på `type` och sedan
-  `value`. En deltagare som står två gånger sparas en gång, och `POST` utan `participants[]` ger en tom lista
-  ([§6.1]). Deltagarna för en sida noteringar läses med en fråga, vilket syns i Hibernates statistik.
-- `PATCH` med en lista ersätter alla deltagare, också med en tom lista. `participants: null` tar bort dem alla, och
-  utan `participants` lämnas de orörda. En
-  `PATCH` med bara deltagare ger en ny version, sätter `modified` och `modified_by` och skriver `UPDATED` till
+- En `PATCH` som ändrar något ger en ny version, sätter `modified` och `modified_by` och skriver `UPDATED` till
   historiken.
-- En okänd `type`, `adaccount` med fel skiftläge, ett värde som är tomt eller längre än 255 tecken efter trimning, ett
-  `partyId` som inte är ett UUID och 51 deltagare ger 400, och ingenting sparas.
 - Noteringens historik sorteras förvalt på `occurred,desc` ([§6.1]).
 - `EXPLAIN` i ett repository-test visar att listan sorterad på `created` läser `idx_note_customer_id_created` i ordning
   utan filesort, med och utan filter på namespace ([§4.3]).
@@ -644,8 +636,8 @@ att ta reda på står i [§13.1].
 - En saknad eller tom `body`, `subject` över 255 tecken och `body` över 10 000 tecken ger 400.
 
 - Att skapa, ändra eller radera en notering loggas som `NOTE_CREATED`, `NOTE_UPDATED` eller `NOTE_DELETED`, med
-  noteringens id i `object_id` och anroparen i `performed_by`, och markerar kunden i `search_index_queue`. Ämnet,
-  texten och deltagarna finns aldrig i loggen ([§8.1]).
+  noteringens id i `object_id` och anroparen i `performed_by`, och markerar kunden i `search_index_queue`. Ämnet
+  och texten finns aldrig i loggen ([§8.1]).
 
 - Om ett meddelande skapar kunden samtidigt blir det en kund och inget fel. Om ett meddelande raderar kunden medan en
   notering skapas blir det inget FK-fel, eftersom kunden är låst.
@@ -813,9 +805,13 @@ att ta reda på står i [§13.1].
 - En batch som faller på deadlock efter sina skrivningar görs om med `DeadlockRetry` från C2, och omkörningen ser inte
   det första försökets ändringar.
 - En batch där Citizen svarar 5xx lämnar personernas `checked` och kundernas nivå orörda, och övriga batchar körs ändå.
-- En vägran från Citizen eller LegalEntity avslutar passet efter det första anropet, med en rad på ERROR, och de senare
-  passen körs. Testet har företagen och personerna i två batchar var. En kund som inte går att radera i passet över
-  kunder utan innehåll räknas som ett fel, och de andra kunderna raderas ([§5.4]).
+- Nekad åtkomst (401, 403 eller nekad token) från Citizen eller LegalEntity avslutar passet efter det första anropet,
+  med en rad på ERROR, och de senare passen körs. Testet har företagen och personerna i två batchar var. Vid ett annat
+  4xx från LegalEntity hoppas bara det företaget över. Svarar Citizen 400 för en person i en batch kontrolleras övriga
+  personer, och jobbets health-indikator och loggen har personens partyId ([beslut 122]). En person av 100 kostar högst
+  14 extra anrop, och en körning delar högst 100 anrop. Vid ett annat 4xx från Citizen hoppas personerna i anropet över.
+  En kund som inte går att radera i passet över kunder utan innehåll räknas som ett fel, och de andra kunderna raderas
+  ([§5.4]).
 - `ProtectionRefreshHealthIndicator` är `UP` när alla personer har kontrollerats inom `protection.unhealthy-after` och
   `DOWN` när någon inte har det, med antalet i detaljerna men utan partyId. En person utan `checked` räknas från
   `created`. Testet har en person på var sida om gränsen av båda slagen. En person som Citizen saknar post för räknas
@@ -873,7 +869,8 @@ att ta reda på står i [§13.1].
   - låter en markering som kom in under indexeringen ligga kvar
   - ökar `attempts` bara på en rad vars dokument avvisas ensamt
   - avbryter körningen utan att ändra `attempts` när OpenSearch inte går att nå, svarar med timeout, 5xx, 429,
-    `cluster_block_exception` eller `index_not_found_exception`, eller när databasen inte går att använda
+    `cluster_block_exception` eller `index_not_found_exception`, eller när databasen inte går att använda. Tre
+    schemalagda körningar i rad som avbryts så gör jobbets health-indikator `search-index-relay` `RESTRICTED`
   - hoppar efter ett sådant avbrott över körningarna efter commit i `search.relay.pause-after-outage`
   - skriver ingenting när indexets skrivnamn saknas som alias
   - ökar `attempts` på en rad vars dokument inte går att bygga, och fortsätter med de andra raderna
@@ -882,7 +879,8 @@ att ta reda på står i [§13.1].
   någon rad har `attempts ≥ 5`, när en rad har väntat längre än `search.relay.unhealthy-after` sedan den senaste
   reindexeringen slutade och när den senaste reindexeringen har `FAILED` eller `INTERRUPTED`. Den blir `DOWN` när kön
   inte går att läsa, och ingår inte i `readiness`.
-- `SearchSchemaInitializer` uppdaterar mappningen för ett befintligt index och skapar inget index som saknas.
+- `SearchSchemaInitializer` uppdaterar mappningen för ett befintligt index och skapar inget index som saknas. När
+  uppdateringen misslyckas blir `OpenSearchHealthIndicator` `RESTRICTED` med detaljen `mapping`.
 - En markering från `CONTACT_REMOVED` eller `CUSTOMER_DELETED` sätter `prioritized`, och relayn tar de prioriterade
   raderna före äldre rader utan prioritet ([§6.2]). En senare markering utan prioritet tar inte bort den. `EXPLAIN` i
   ett repository-test visar att relayns två frågor läser `idx_search_index_queue_prioritized_created_attempts` utan
@@ -939,9 +937,9 @@ att ta reda på står i [§13.1].
   utan omindexering. Nivåerna läses med en fråga per sida.
 
 - Ett telefonnummer hittas oavsett format, också när det bara finns i en kontaktperson i ett namespace och sökningen
-  saknar filter. Telefonfälten tas bara med när frågan består av siffror, blanksteg, `+`, `-`, `(` och `)`, och
-  referensfälten bara när frågan saknar blanksteg, med och utan filter. "Anna 070-123 45 67" träffar inte en kund som
-  har numret men inte Anna, och `KC-23020004` och `PRH-2022-000001` hittar ärendets kunder ([§6.2]).
+  saknar filter. Telefonfälten tas bara med när frågan består av siffror, blanksteg, `+`, `-`, `(` och `)`, med och utan
+  filter. "Anna 070-123 45 67" träffar inte en kund som har numret men inte Anna. `KC-23020004`, `PRH-2022-000001` och
+  `BYGG 2026-000123` hittar ärendets kunder, med och utan filter ([§6.2]).
 
 - `-zzz` söker på `zzz`, och `*` och `~` ensamma ger en tom sida, inte alla kunder i kommunen ([beslut 25b]).
 
@@ -2157,7 +2155,6 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 [§2]: 02-principer.md
 [beslut 70]: 00-beslutslogg.md#beslut-70-ett-företags-funktionärer-blir-kontaktpersoner
-[beslut 78]: 00-beslutslogg.md#beslut-78-en-noterings-deltagare-anges-med-typ-och-värde
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [beslut 62]: 00-beslutslogg.md#beslut-62-meddelandeformaten-följer-cloudevents
 [beslut 76]: 00-beslutslogg.md#beslut-76-meddelandeformatet-definieras-i-ett-asyncapi-dokument
@@ -2194,4 +2191,5 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
 [beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events
 [beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
+[beslut 122]: 00-beslutslogg.md#beslut-122-den-nattliga-kontrollen-namnger-den-kund-eller-person-som-ger-ett-fel
 

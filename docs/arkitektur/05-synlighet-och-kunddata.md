@@ -18,7 +18,7 @@ Ingen sökväg har namespace. Vid läsning är `namespace` ett valfritt filter s
 | Kontaktuppgifter och kontaktpersoner från källorna | Alla                                     | De angivna namespacena och de globala              |
 | Kontaktpersoner som lagts till via REST ([§5.3])   | Alla                                     | De angivna namespacena och de globala              |
 | Kontaktinställningar från ContactSettings ([§5.6]) | Alla                                     | Samma som utan filter                              |
-| Noteringar med deltagare, bilagor och historik     | Alla                                     | De angivna namespacena och de globala              |
+| Noteringar med bilagor och historik                | Alla                                     | De angivna namespacena och de globala              |
 | Etiketter, både kundens och katalogens ([§5.7])    | Alla                                     | De angivna namespacena och de globala              |
 | Teknisk logg                                       | Allt. Filtret finns inte.                | —                                                  |
 
@@ -55,7 +55,8 @@ En kund kan ha flera adresser, var och en med en typ ([beslut 57]):
 - En kund som skapas av en notering får sina uppgifter från Citizen eller LegalEntity, med
   `name_address_source_modified` satt till nuvarande tid ([§4.2], [§7.2]). Detsamma gäller när den nattliga kontrollen
   fyller i namn och adress från Citizen för en privatkund, eller namn och adresser för en företagskund, som aldrig har
-  fått några ([§5.4]).
+  fått några ([§5.4]). Har registret varken namn eller adress förblir `name_address_source_modified` null, så att nästa
+  meddelande eller den nattliga kontrollen kan fylla i dem.
 - Namn och adresser sparas på samma sätt för en skyddad kund ([§5.4]).
 
 ## 5.3 Kunder, kontaktpersoner och kontaktuppgifter
@@ -451,14 +452,20 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   inte `name_address_source_modified`. Det loggas som `CITIZEN_ADDRESS_UPDATED`, och kunden markeras för
   omindexering ([§8.1]).
 - Ändringskön startar samma kontroll direkt för en person som har ändrats ([§5.5]).
-- Vägrar Citizen eller LegalEntity ett anrop, t.ex. med 401 för att behörigheten i Metakatalogen saknas, avslutas
-  passet, eftersom varje senare anrop också skulle vägras. Det loggas en gång på ERROR, med integrationen och statusen,
-  och de svar som batchen redan har hämtat skrivs inte. En batch som faller av ett annat skäl än att en
-  integration inte svarar eller vägrar loggas utan det den gäller och hoppas över, och övriga batchar körs. I passet
-  över kunder utan innehåll gäller det en enskild kund. En batch som inte går att läsa, t.ex. för att anslutningen till
-  databasen bryts, avslutar sitt pass. De senare passen körs i alla tre fallen. Körningen slutar sedan med ett fel med
-  antalet fel, så att jobbets health-indikator i dept44 är `RESTRICTED` tills en senare körning lyckas ([§12.3],
-  [beslut 97]).
+- Nekar Citizen eller LegalEntity tjänsten åtkomst, med 401, 403 eller en nekad token, avslutas passet, eftersom varje
+  senare anrop också skulle nekas ([beslut 121]). Det loggas en gång på ERROR, med integrationen och statusen, och de
+  svar som batchen redan har hämtat skrivs inte.
+- Ett annat 4xx gäller det som anropet frågade efter. Det loggas på WARN med integrationen och statusen, och resten av
+  passet körs. Från LegalEntity hoppas bara det företaget över.
+- Svarar Citizen 400 delas anropet i två, om och om igen, tills de personer som ger felet är hittade. Bara de hoppas
+  över, och övriga kontrolleras ([beslut 121]). En körning delar högst 100 anrop. När de är slut, eller när Citizen
+  svarar med ett annat 4xx, hoppas alla personer i anropet över. Batchens personer i andra kommuner kontrolleras ändå.
+- En batch som faller av ett annat skäl än att en integration inte svarar loggas utan det den gäller och hoppas över,
+  och övriga batchar körs. I passet över kunder utan innehåll och vid uppslaget av företag gäller det en enskild kund.
+- En enskild kund eller person som ger ett fel namnges med sitt partyId ([beslut 122]).
+- En batch som inte går att läsa, t.ex. för att anslutningen till databasen bryts, avslutar sitt pass.
+- De senare passen körs i samtliga fall. Körningen slutar sedan med ett fel med antalet fel och de partyId som gav fel,
+  så att jobbets health-indikator i dept44 är `RESTRICTED` tills en senare körning lyckas ([§12.3], [beslut 97]).
 - En person som inte har kontrollerats i tid larmar, oavsett varför kontrollen uteblev ([§12.3], [beslut 97]).
 
 ## 5.5 Företagsuppgifter
@@ -784,6 +791,8 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [beslut 93]: 00-beslutslogg.md#beslut-93-citizen-anropas-med-showclassifiedtrue-i-alla-anrop
 [§12]: 12-drift.md
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
+[beslut 121]: 00-beslutslogg.md#beslut-121-bara-nekad-åtkomst-avslutar-ett-pass-i-den-nattliga-kontrollen
+[beslut 122]: 00-beslutslogg.md#beslut-122-den-nattliga-kontrollen-namnger-den-kund-eller-person-som-ger-ett-fel
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [beslut 21]: 00-beslutslogg.md#beslut-21-namn-och-adress-nyast-vinner
 [beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar

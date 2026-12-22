@@ -43,7 +43,6 @@ import se.sundsvall.partyoverview.integration.db.model.NoteAttachmentDataEntity;
 import se.sundsvall.partyoverview.integration.db.model.NoteAttachmentEntity;
 import se.sundsvall.partyoverview.integration.db.model.NoteEntity;
 import se.sundsvall.partyoverview.integration.db.model.NoteHistoryEntity;
-import se.sundsvall.partyoverview.integration.db.model.ParticipantEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.PartyRoleEntity;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.db.model.RegistryPersonEntity;
@@ -70,7 +69,6 @@ import static se.sundsvall.partyoverview.integration.db.model.ObjectType.CONTRAC
 import static se.sundsvall.partyoverview.integration.db.model.ObjectType.ERRAND;
 import static se.sundsvall.partyoverview.integration.db.model.Operation.UPDATE;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.ENGAGEMENT_CREATED;
-import static se.sundsvall.partyoverview.integration.db.model.ParticipantType.AD_ACCOUNT;
 import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRISE;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.PROTECTED_REGISTRATION;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.SECRECY_MARKING;
@@ -131,8 +129,7 @@ class EntityMappingTest {
 		final var note = entityManager.persist(NoteEntity.create()
 			.withCustomer(customer)
 			.withBody("Anteckning")
-			.withCreatedBy(USER)
-			.withParticipants(Set.of(ParticipantEmbeddable.create().withType(AD_ACCOUNT).withValue(USER))));
+			.withCreatedBy(USER));
 		final var noteHistory = entityManager.persist(NoteHistoryEntity.create().withNote(note).withType("CREATED").withPerformedBy(USER).withOccurred(now));
 		final var attachment = entityManager.persist(NoteAttachmentEntity.create().withNote(note).withFileName("a.pdf").withMimeType("application/pdf").withFileSize(3).withCreatedBy(USER));
 		final var attachmentData = entityManager.persist(NoteAttachmentDataEntity.create().withNoteAttachment(attachment).withData(new SerialBlob(new byte[] {
@@ -155,7 +152,7 @@ class EntityMappingTest {
 		assertThat(entityManager.find(EngagementRoleEntity.class, EngagementRoleId.create().withEngagementId(engagement.getId()).withRole("APPLICANT"))).isEqualTo(role);
 		assertThat(entityManager.find(EngagementHistoryEntity.class, engagementHistory.getId())).isEqualTo(engagementHistory);
 		assertThat(entityManager.find(ContactEntity.class, contact.getId())).isEqualTo(contact).extracting(ContactEntity::getChannels).isEqualTo(contact.getChannels());
-		assertThat(entityManager.find(NoteEntity.class, note.getId())).isEqualTo(note).extracting(NoteEntity::getParticipants).isEqualTo(note.getParticipants());
+		assertThat(entityManager.find(NoteEntity.class, note.getId())).isEqualTo(note);
 		assertThat(entityManager.find(NoteHistoryEntity.class, noteHistory.getId())).isEqualTo(noteHistory);
 		assertThat(entityManager.find(NoteAttachmentEntity.class, attachment.getId())).isEqualTo(attachment);
 		final var storedData = entityManager.find(NoteAttachmentDataEntity.class, attachment.getId());

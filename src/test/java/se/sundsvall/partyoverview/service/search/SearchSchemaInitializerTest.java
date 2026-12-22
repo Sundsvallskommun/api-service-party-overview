@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import se.sundsvall.partyoverview.integration.db.search.OpenSearchClient;
+import se.sundsvall.partyoverview.integration.db.search.SearchMappingState;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,6 +47,9 @@ class SearchSchemaInitializerTest {
 	@Mock
 	private SearchAvailability availability;
 
+	@Mock
+	private SearchMappingState mappingState;
+
 	private SearchSchemaManager schemaManager;
 
 	private MockedStatic<Search> search;
@@ -59,7 +64,7 @@ class SearchSchemaInitializerTest {
 		search.when(() -> Search.mapping(entityManagerFactory)).thenReturn(mapping);
 		when(mapping.scope(Object.class).schemaManager()).thenReturn(schemaManager);
 		when(openSearchClient.indexExists()).thenReturn(true);
-		initializer = new SearchSchemaInitializer(entityManagerFactory, openSearchClient, availability, Duration.ZERO);
+		initializer = new SearchSchemaInitializer(entityManagerFactory, openSearchClient, availability, mappingState, Duration.ZERO);
 	}
 
 	@AfterEach
@@ -81,6 +86,7 @@ class SearchSchemaInitializerTest {
 		assertThat(initializer.updateSchema()).isFalse();
 
 		verify(schemaManager, never()).createOrUpdate();
+		verifyNoInteractions(mappingState);
 	}
 
 	@Test
@@ -94,6 +100,7 @@ class SearchSchemaInitializerTest {
 
 		verify(openSearchClient, times(3)).indexExists();
 		verify(schemaManager, times(2)).createOrUpdate();
+		verifyNoInteractions(mappingState);
 	}
 
 	@Test
@@ -103,6 +110,7 @@ class SearchSchemaInitializerTest {
 		assertThat(initializer.updateSchema()).isFalse();
 
 		verify(schemaManager, times(SearchSchemaInitializer.ATTEMPTS)).createOrUpdate();
+		verify(mappingState).updateFailed();
 	}
 
 	@Test
@@ -116,17 +124,19 @@ class SearchSchemaInitializerTest {
 		assertThat(initializer.updateSchema()).isFalse();
 
 		verify(schemaManager).createOrUpdate();
+		verify(mappingState).updateFailed();
 	}
 
 	@Test
 	void stopsWhenInterruptedBetweenTheAttempts() {
-		final var pausing = new SearchSchemaInitializer(entityManagerFactory, openSearchClient, availability, Duration.ofSeconds(10));
+		final var pausing = new SearchSchemaInitializer(entityManagerFactory, openSearchClient, availability, mappingState, Duration.ofSeconds(10));
 		doThrow(new SearchException("HSEARCH400588: Call failed", new ConnectException("Connection refused"))).when(schemaManager).createOrUpdate();
 		Thread.currentThread().interrupt();
 
 		assertThat(pausing.updateSchema()).isFalse();
 
 		assertThat(Thread.interrupted()).isTrue();
+		verifyNoInteractions(mappingState);
 		verify(schemaManager).createOrUpdate();
 	}
 

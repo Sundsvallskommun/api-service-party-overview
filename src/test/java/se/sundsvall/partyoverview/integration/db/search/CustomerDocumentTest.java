@@ -12,13 +12,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ChannelEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ContactType;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Contact;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Engagement;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Group;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Note;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Profile;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Rows;
-import se.sundsvall.partyoverview.integration.db.search.CustomerDocument.Workplace;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Contact;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Engagement;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Group;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Note;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Profile;
+import se.sundsvall.partyoverview.integration.db.search.CustomerRows.Workplace;
 
 import static java.time.ZoneOffset.UTC;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -191,9 +190,9 @@ class CustomerDocumentTest {
 		assertThatIllegalArgumentException().isThrownBy(() -> CustomerDocument.of(rows));
 	}
 
-	private static Rows rows(final List<AddressEmbeddable> addresses, final List<Contact> contacts, final List<Engagement> engagements, final List<Note> notes,
+	private static CustomerRows rows(final List<AddressEmbeddable> addresses, final List<Contact> contacts, final List<Engagement> engagements, final List<Note> notes,
 		final Optional<Profile> profile) {
-		return new Rows(addresses, contacts, engagements, notes, profile);
+		return new CustomerRows(addresses, contacts, engagements, notes, profile);
 	}
 
 	private static Contact contact(final String id, final String engagementId, final String namespace, final ContactType type, final String name, final AddressEmbeddable address,

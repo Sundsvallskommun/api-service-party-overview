@@ -52,43 +52,43 @@ import static se.sundsvall.partyoverview.service.message.MessageTestData.TEST_PA
  */
 @SpringBootTest(classes = Application.class)
 @ActiveProfiles("junit")
-abstract class AbstractMessageFlowTest {
+public abstract class AbstractMessageFlowTest {
 
-	static final String REQUEST_ID = "the-request-id";
+	protected static final String REQUEST_ID = "the-request-id";
 	/** The process list's text of a statement that waits for a customer's lock, as a LIKE pattern */
-	static final String WAITS_FOR_A_CUSTOMER = "%from customer %for update%";
-	static final String LOCK_CUSTOMER = "select id from customer where id = ? for update";
+	protected static final String WAITS_FOR_A_CUSTOMER = "%from customer %for update%";
+	protected static final String LOCK_CUSTOMER = "select id from customer where id = ? for update";
 
 	@MockitoBean
-	CitizenIntegration citizenIntegration;
+	protected CitizenIntegration citizenIntegration;
 
 	@MockitoBean
-	LegalEntityIntegration legalEntityIntegration;
+	protected LegalEntityIntegration legalEntityIntegration;
 
 	@Autowired
-	MessageService messageService;
+	protected MessageService messageService;
 
 	@Autowired
-	JdbcTemplate jdbcTemplate;
+	protected JdbcTemplate jdbcTemplate;
 
 	@Autowired
-	PlatformTransactionManager transactionManager;
+	protected PlatformTransactionManager transactionManager;
 
 	/** Citizen's level per person. A person that is missing has no record. */
-	final Map<String, ProtectionLevel> citizenLevels = new HashMap<>();
+	protected final Map<String, ProtectionLevel> citizenLevels = new HashMap<>();
 	/** The partyIds that Citizen maps personal identity numbers to */
-	final Map<String, String> personPartyIds = new HashMap<>();
+	protected final Map<String, String> personPartyIds = new HashMap<>();
 	/** The partyIds that LegalEntity maps organization numbers to */
-	final Map<String, String> enterprisePartyIds = new HashMap<>();
+	protected final Map<String, String> enterprisePartyIds = new HashMap<>();
 	/** The companies that LegalEntity knows */
-	final Map<String, LegalEntity> legalEntities = new HashMap<>();
+	protected final Map<String, LegalEntity> legalEntities = new HashMap<>();
 	/** The officers per organization number */
-	final Map<String, List<Officer>> officers = new HashMap<>();
+	protected final Map<String, List<Officer>> officers = new HashMap<>();
 	/** Whether a transaction was active, for each call that the stubs of Citizen and LegalEntity answer */
-	final List<Boolean> transactionActiveOnCalls = Collections.synchronizedList(new ArrayList<>());
+	protected final List<Boolean> transactionActiveOnCalls = Collections.synchronizedList(new ArrayList<>());
 
 	@BeforeEach
-	void setupFlow() {
+	protected void setupFlow() {
 		emptyTables();
 		for (final var source : List.of(SOURCE, OTHER_SOURCE)) {
 			addRole(source, null, "APPLICANT", "CUSTOMER");
@@ -127,7 +127,7 @@ abstract class AbstractMessageFlowTest {
 	 * @param  answer the stub's answer
 	 * @return        the answer, recorded and timed as a call
 	 */
-	Answer<Object> recorded(final Answer<Object> answer) {
+	protected Answer<Object> recorded(final Answer<Object> answer) {
 		return invocation -> {
 			transactionActiveOnCalls.add(TransactionSynchronizationManager.isActualTransactionActive());
 			final var started = Instant.now().truncatedTo(MICROS);
@@ -142,7 +142,7 @@ abstract class AbstractMessageFlowTest {
 	}
 
 	@AfterEach
-	void tearDownFlow() {
+	protected void tearDownFlow() {
 		emptyTables();
 	}
 
@@ -159,7 +159,7 @@ abstract class AbstractMessageFlowTest {
 		jdbcTemplate.update("delete from registry_person");
 	}
 
-	void addRole(final String source, final String namespace, final String role, final String classification) {
+	protected void addRole(final String source, final String namespace, final String role, final String classification) {
 		jdbcTemplate.update("insert into party_role (id, municipality_id, source, namespace, role, classification, created) values (uuid(), ?, ?, ?, ?, ?, now())",
 			MUNICIPALITY_ID, source, namespace, role, classification);
 	}
@@ -167,7 +167,7 @@ abstract class AbstractMessageFlowTest {
 	/**
 	 * @return the message's id
 	 */
-	String handle(final ObjectMessage message) {
+	protected String handle(final ObjectMessage message) {
 		return handle(SOURCE, message);
 	}
 
@@ -176,7 +176,7 @@ abstract class AbstractMessageFlowTest {
 	 *
 	 * @return the message's id
 	 */
-	String handle(final String source, final ObjectMessage message) {
+	protected String handle(final String source, final ObjectMessage message) {
 		final var messageId = UUID.randomUUID().toString();
 		RequestId.init(REQUEST_ID);
 		try {
@@ -187,33 +187,33 @@ abstract class AbstractMessageFlowTest {
 		return messageId;
 	}
 
-	Map<String, Object> customer(final String partyId) {
+	protected Map<String, Object> customer(final String partyId) {
 		return customer(MUNICIPALITY_ID, partyId);
 	}
 
-	Map<String, Object> customer(final String municipalityId, final String partyId) {
+	protected Map<String, Object> customer(final String municipalityId, final String partyId) {
 		final var rows = jdbcTemplate.queryForList("select * from customer where municipality_id = ? and party_id = ?", municipalityId, partyId);
 		return rows.isEmpty() ? null : rows.getFirst();
 	}
 
-	String customerId(final String partyId) {
+	protected String customerId(final String partyId) {
 		return (String) customer(partyId).get("id");
 	}
 
-	List<String> outcomes(final String partyId) {
+	protected List<String> outcomes(final String partyId) {
 		return jdbcTemplate.queryForList("select outcome from technical_log where municipality_id = ? and party_id = ?", String.class, MUNICIPALITY_ID, partyId);
 	}
 
-	List<String> outcomes(final String partyId, final String messageId) {
+	protected List<String> outcomes(final String partyId, final String messageId) {
 		return jdbcTemplate.queryForList("select outcome from technical_log where municipality_id = ? and party_id = ? and message_id = ?", String.class,
 			MUNICIPALITY_ID, partyId, messageId);
 	}
 
-	List<Map<String, Object>> logRows(final String municipalityId, final String partyId) {
+	protected List<Map<String, Object>> logRows(final String municipalityId, final String partyId) {
 		return jdbcTemplate.queryForList("select * from technical_log where municipality_id = ? and party_id = ?", municipalityId, partyId);
 	}
 
-	Map<String, Object> engagement(final String partyId, final String source, final String objectId) {
+	protected Map<String, Object> engagement(final String partyId, final String source, final String objectId) {
 		final var rows = jdbcTemplate.queryForList("""
 			select e.* from engagement e join customer c on c.id = e.customer_id
 			where c.municipality_id = ? and c.party_id = ? and e.source = ? and e.object_id = ?
@@ -221,12 +221,12 @@ abstract class AbstractMessageFlowTest {
 		return rows.isEmpty() ? null : rows.getFirst();
 	}
 
-	List<String> roles(final String partyId, final String source, final String objectId) {
+	protected List<String> roles(final String partyId, final String source, final String objectId) {
 		return jdbcTemplate.queryForList("select r.role from engagement_role r where r.engagement_id = ? order by r.role", String.class,
 			engagement(partyId, source, objectId).get("id"));
 	}
 
-	List<String> history(final String partyId, final String source, final String objectId) {
+	protected List<String> history(final String partyId, final String source, final String objectId) {
 		return jdbcTemplate.queryForList("select h.description from engagement_history h where h.engagement_id = ? order by h.occurred", String.class,
 			engagement(partyId, source, objectId).get("id"));
 	}
@@ -235,11 +235,11 @@ abstract class AbstractMessageFlowTest {
 	 * Inserts a contact person named Anna on the customer, whose protection is read from {@code registry_person} by the
 	 * partyId.
 	 */
-	void insertContact(final String customerId, final String source, final String partyId) {
+	protected void insertContact(final String customerId, final String source, final String partyId) {
 		insertContact(customerId, source, partyId, partyId);
 	}
 
-	void insertContact(final String customerId, final String source, final String partyId, final String registryPartyId) {
+	protected void insertContact(final String customerId, final String source, final String partyId, final String registryPartyId) {
 		jdbcTemplate.update("""
 			insert into contact (id, customer_id, source, contact_type, party_id, registry_party_id, name, version, created)
 			values (uuid(), ?, ?, 'CONTACT_PERSON', ?, ?, 'Anna', 0, now(6))
@@ -249,7 +249,7 @@ abstract class AbstractMessageFlowTest {
 	/**
 	 * @return the customer's contact rows, the customer's own first, then by the contact person's partyId and name
 	 */
-	List<Map<String, Object>> contacts(final String customerPartyId) {
+	protected List<Map<String, Object>> contacts(final String customerPartyId) {
 		return jdbcTemplate.queryForList("""
 			select c.* from contact c join customer cu on cu.id = c.customer_id
 			where cu.municipality_id = ? and cu.party_id = ?
@@ -257,23 +257,23 @@ abstract class AbstractMessageFlowTest {
 			""", MUNICIPALITY_ID, customerPartyId);
 	}
 
-	List<String> channels(final Object contactId) {
+	protected List<String> channels(final Object contactId) {
 		return jdbcTemplate.queryForList("select concat(type, ':', value) from contact_channel where contact_id = ? order by type, value", String.class, contactId);
 	}
 
-	List<String> customerAddresses(final String partyId) {
+	protected List<String> customerAddresses(final String partyId) {
 		return jdbcTemplate.queryForList("""
 			select concat(a.address_type, ':', coalesce(a.street, '')) from customer_address a join customer c on c.id = a.customer_id
 			where c.municipality_id = ? and c.party_id = ? order by a.address_type, a.street
 			""", String.class, MUNICIPALITY_ID, partyId);
 	}
 
-	Map<String, Object> registryPerson(final String partyId) {
+	protected Map<String, Object> registryPerson(final String partyId) {
 		final var rows = jdbcTemplate.queryForList("select * from registry_person where party_id = ?", partyId);
 		return rows.isEmpty() ? null : rows.getFirst();
 	}
 
-	Map<String, Object> profile(final String partyId) {
+	protected Map<String, Object> profile(final String partyId) {
 		final var rows = jdbcTemplate.queryForList("select p.* from enterprise_profile p join customer c on c.id = p.customer_id where c.municipality_id = ? and c.party_id = ?",
 			MUNICIPALITY_ID, partyId);
 		return rows.isEmpty() ? null : rows.getFirst();
@@ -282,7 +282,7 @@ abstract class AbstractMessageFlowTest {
 	/**
 	 * @return the officers' rows by name, with an empty string for a missing value
 	 */
-	List<Map<String, Object>> officerRows(final String partyId) {
+	protected List<Map<String, Object>> officerRows(final String partyId) {
 		return jdbcTemplate.queryForList("""
 			select c.name, c.role, coalesce(c.party_id, '') party_id, coalesce(c.registry_party_id, '') registry_party_id,
 			coalesce(c.fallback_protection, '') fallback_protection
@@ -292,24 +292,24 @@ abstract class AbstractMessageFlowTest {
 			""", MUNICIPALITY_ID, partyId);
 	}
 
-	Map<String, Object> sourceObject(final String source, final String objectId) {
+	protected Map<String, Object> sourceObject(final String source, final String objectId) {
 		final var rows = jdbcTemplate.queryForList("select * from source_object where municipality_id = ? and source = ? and object_id = ?", MUNICIPALITY_ID, source,
 			objectId);
 		return rows.isEmpty() ? null : rows.getFirst();
 	}
 
-	Map<String, Boolean> marks() {
+	protected Map<String, Boolean> marks() {
 		final var marks = new LinkedHashMap<String, Boolean>();
 		jdbcTemplate.queryForList("select customer_id, prioritized from search_index_queue order by customer_id")
 			.forEach(row -> marks.put((String) row.get("customer_id"), (Boolean) row.get("prioritized")));
 		return marks;
 	}
 
-	List<Map<String, Object>> partyRoles(final String role) {
+	protected List<Map<String, Object>> partyRoles(final String role) {
 		return new ArrayList<>(jdbcTemplate.queryForList("select * from party_role where municipality_id = ? and lower(role) = lower(?)", MUNICIPALITY_ID, role));
 	}
 
-	String insertCustomer(final String municipalityId, final String partyId, final String partyType, final ProtectionLevel level, final String registryPartyId) {
+	protected String insertCustomer(final String municipalityId, final String partyId, final String partyType, final ProtectionLevel level, final String registryPartyId) {
 		final var id = UUID.randomUUID().toString();
 		jdbcTemplate.update("""
 			insert into customer (id, municipality_id, party_id, party_type, protection_level, registry_party_id, registry_party_unknown, created)
@@ -318,7 +318,7 @@ abstract class AbstractMessageFlowTest {
 		return id;
 	}
 
-	void insertRegistryPerson(final String partyId, final ProtectionLevel level) {
+	protected void insertRegistryPerson(final String partyId, final ProtectionLevel level) {
 		jdbcTemplate.update("insert into registry_person (id, party_id, municipality_id, protection, created) values (uuid(), ?, ?, ?, now(6))", partyId,
 			MUNICIPALITY_ID, level.name());
 	}
@@ -326,7 +326,7 @@ abstract class AbstractMessageFlowTest {
 	/**
 	 * Looks for the numbers in every text column of every table.
 	 */
-	void assertNoNumberIsStored(final String... numbers) {
+	protected void assertNoNumberIsStored(final String... numbers) {
 		final var columns = jdbcTemplate.queryForList("""
 			select table_name, column_name from information_schema.columns
 			where table_schema = database() and data_type in ('char', 'varchar', 'text', 'mediumtext', 'longtext')
@@ -349,7 +349,7 @@ abstract class AbstractMessageFlowTest {
 	 * @param  beforeCommit run in the transaction when the lock is released
 	 * @return              the transaction, which completes when it is committed
 	 */
-	CompletableFuture<Void> holdLock(final String lockSql, final String id, final CountDownLatch release, final Runnable beforeCommit) throws InterruptedException {
+	protected CompletableFuture<Void> holdLock(final String lockSql, final String id, final CountDownLatch release, final Runnable beforeCommit) throws InterruptedException {
 		final var locked = new CountDownLatch(1);
 		final var holder = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
 			jdbcTemplate.queryForList(lockSql, id);
@@ -366,7 +366,7 @@ abstract class AbstractMessageFlowTest {
 		return holder;
 	}
 
-	void awaitWaiting(final String statement, final int count) {
+	protected void awaitWaiting(final String statement, final int count) {
 		await().atMost(30, SECONDS).pollInterval(20, MILLISECONDS).until(() -> jdbcTemplate.queryForObject(
 			"select count(*) from information_schema.processlist where id <> connection_id() and info like ?", Integer.class, statement) >= count);
 	}

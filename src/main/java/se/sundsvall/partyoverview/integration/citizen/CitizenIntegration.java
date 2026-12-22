@@ -11,14 +11,14 @@ import java.util.Set;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 import se.sundsvall.dept44.exception.ClientProblem;
-import se.sundsvall.partyoverview.integration.IntegrationOutageException;
 import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
+import se.sundsvall.partyoverview.integration.exception.AccessRefusedProblem;
+import se.sundsvall.partyoverview.integration.exception.IntegrationOutageException;
 import se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil;
 import se.sundsvall.partyoverview.integration.util.LegalIdUtil;
 
 import static java.util.Collections.unmodifiableMap;
 import static java.util.Objects.requireNonNullElse;
-import static org.springframework.http.HttpStatus.BAD_GATEWAY;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 import static se.sundsvall.partyoverview.integration.citizen.CitizenMapper.toCitizen;
@@ -34,8 +34,9 @@ import static se.sundsvall.partyoverview.integration.util.IntegrationFailureUtil
  * The failures are the same for every method, and never hold a legalId, a partyId or anything from the answer:
  * <ul>
  * <li>{@link IntegrationOutageException}: Citizen or its token endpoint did not answer, or answered 408 or 429.</li>
- * <li>{@link ClientProblem} with the status 502: Citizen answered 401, which means that the permission in Metakatalogen
- * is missing, or another 4xx, or the token endpoint answered 4xx or gave no token.</li>
+ * <li>{@link AccessRefusedProblem} with the status 502: Citizen answered 401, which means that the permission in
+ * Metakatalogen is missing, or 403, or the token endpoint answered 4xx or gave no token.</li>
+ * <li>{@link ClientProblem} with the status 502: Citizen answered another 4xx.</li>
  * <li>{@code ServerProblem} with the status 502: Citizen or its token endpoint answered 5xx, or Citizen's answer could
  * not be read.</li>
  * <li>{@code CallNotPermittedException}: the circuit breaker is open.</li>
@@ -136,7 +137,7 @@ public class CitizenIntegration {
 
 	private static RuntimeException translate(final RuntimeException e) {
 		if (hasStatus(e, UNAUTHORIZED)) {
-			return new ClientProblem(BAD_GATEWAY, UNAUTHORIZED_DETAIL);
+			return new AccessRefusedProblem(UNAUTHORIZED_DETAIL);
 		}
 		return IntegrationFailureUtil.translate(CLIENT_ID, e);
 	}

@@ -12,8 +12,8 @@ import se.sundsvall.partyoverview.api.model.ContactChannel;
 import se.sundsvall.partyoverview.api.model.ContactPerson;
 import se.sundsvall.partyoverview.api.model.Customer;
 import se.sundsvall.partyoverview.api.model.CustomerLookup;
-import se.sundsvall.partyoverview.service.CustomerLookupService;
-import se.sundsvall.partyoverview.service.CustomerService;
+import se.sundsvall.partyoverview.service.customer.CustomerLookupService;
+import se.sundsvall.partyoverview.service.customer.CustomerService;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.assertj.core.api.Assertions.assertThat;

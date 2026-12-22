@@ -8,6 +8,7 @@ import org.hibernate.search.mapper.pojo.massindexing.MassIndexingFailureContext;
 import org.hibernate.search.mapper.pojo.massindexing.MassIndexingFailureHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import se.sundsvall.partyoverview.service.util.SearchFailureUtil;
 
 /**
  * Takes the failures of a reindexing (§6.2). A customer that cannot be indexed is put in the queue as failed, and does
@@ -44,7 +45,7 @@ final class ReindexFailureHandler implements MassIndexingFailureHandler {
 	@Override
 	public void handle(final MassIndexingEntityFailureContext context) {
 		final var references = context.failingEntityReferences();
-		if (SearchFailures.isOutage(context.throwable()) || references.isEmpty()) {
+		if (SearchFailureUtil.isOutage(context.throwable()) || references.isEmpty()) {
 			fail("The reindexing failed, since OpenSearch or the database could not be used or a failure named no customer ({})", context.throwable());
 			return;
 		}
@@ -54,7 +55,7 @@ final class ReindexFailureHandler implements MassIndexingFailureHandler {
 				markFailed.accept(customerId);
 				failedCustomers.incrementAndGet();
 				if (LOG.isWarnEnabled()) {
-					LOG.warn("Customer {} could not be indexed, and is put in the queue as failed ({})", customerId, SearchFailures.describe(context.throwable()));
+					LOG.warn("Customer {} could not be indexed, and is put in the queue as failed ({})", customerId, SearchFailureUtil.describe(context.throwable()));
 				}
 			} catch (final RuntimeException e) {
 				fail("Customer " + customerId + " could not be indexed nor put in the queue as failed ({})", e);
@@ -90,7 +91,7 @@ final class ReindexFailureHandler implements MassIndexingFailureHandler {
 	private void fail(final String message, final Throwable throwable) {
 		if (failed.compareAndSet(false, true)) {
 			if (LOG.isWarnEnabled()) {
-				LOG.warn(message, SearchFailures.describe(throwable));
+				LOG.warn(message, SearchFailureUtil.describe(throwable));
 			}
 			stopUnlessClosed();
 		}

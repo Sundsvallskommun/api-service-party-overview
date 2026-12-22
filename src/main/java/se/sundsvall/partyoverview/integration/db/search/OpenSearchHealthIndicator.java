@@ -18,6 +18,7 @@ import se.sundsvall.partyoverview.integration.db.model.SearchReindexJobEntity;
 import tools.jackson.databind.json.JsonMapper;
 
 import static se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.MAX_ATTEMPTS;
+import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.COMPLETED;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.FAILED;
 import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.INTERRUPTED;
 
@@ -25,7 +26,8 @@ import static se.sundsvall.partyoverview.integration.db.model.ReindexJobStatus.I
  * The health of the search index (§6.2). It is RESTRICTED when OpenSearch does not answer or is red, when the index is
  * missing, when a customer in {@code search_index_queue} has failed {@value SearchIndexQueueRepository#MAX_ATTEMPTS}
  * times, when a row that the relay is to write has waited longer than {@code search.relay.unhealthy-after}, counted
- * from the end of a reindexing that held the relay meanwhile, and when the latest reindexing failed or was interrupted.
+ * from the end of a reindexing that held the relay meanwhile, when the latest reindexing failed or was interrupted, and
+ * when this pod could not update the index's mapping after its start and no reindexing started later has completed.
  * It is DOWN when the queue or the jobs cannot be read. Only there when the search is turned on.
  * <p>
  * It is part of the overall health, which Spring Boot Admin alerts on, but not of the readiness: the rest of the
@@ -48,6 +50,9 @@ public class OpenSearchHealthIndicator extends AbstractHealthIndicator {
 	private static final String REINDEXING = "reindexing";
 	static final String UNFINISHED_REINDEXING = "The latest reindexing failed or was interrupted, and the index may be incomplete until a reindexing completes";
 
+	private static final String MAPPING = "mapping";
+	static final String OUTDATED_MAPPING = "The mapping of the index could not be updated when the service started. A reindexing creates the index anew";
+
 	private static final Set<ReindexJobStatus> UNFINISHED = Set.of(FAILED, INTERRUPTED);
 
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -55,6 +60,7 @@ public class OpenSearchHealthIndicator extends AbstractHealthIndicator {
 	private final OpenSearchClient openSearchClient;
 	private final SearchIndexQueueRepository searchIndexQueueRepository;
 	private final SearchReindexJobRepository searchReindexJobRepository;
+	private final SearchMappingState searchMappingState;
 	private final Duration unhealthyAfter;
 	private final Duration lockAtMostFor;
 	private final Clock clock;
@@ -62,12 +68,13 @@ public class OpenSearchHealthIndicator extends AbstractHealthIndicator {
 	// Bound by their keys rather than through SearchProperties, so that integration does not depend on service. The
 	// values are validated there.
 	public OpenSearchHealthIndicator(final OpenSearchClient openSearchClient, final SearchIndexQueueRepository searchIndexQueueRepository,
-		final SearchReindexJobRepository searchReindexJobRepository, @Value("${search.relay.unhealthy-after}") final Duration unhealthyAfter,
+		final SearchReindexJobRepository searchReindexJobRepository, final SearchMappingState searchMappingState, @Value("${search.relay.unhealthy-after}") final Duration unhealthyAfter,
 		@Value("${search.reindex.lock-at-most-for}") final Duration lockAtMostFor, final Clock clock) {
 		super("The search index queue or the reindexing jobs could not be read");
 		this.openSearchClient = openSearchClient;
 		this.searchIndexQueueRepository = searchIndexQueueRepository;
 		this.searchReindexJobRepository = searchReindexJobRepository;
+		this.searchMappingState = searchMappingState;
 		this.unhealthyAfter = unhealthyAfter;
 		this.lockAtMostFor = lockAtMostFor;
 		this.clock = clock;
@@ -86,6 +93,9 @@ public class OpenSearchHealthIndicator extends AbstractHealthIndicator {
 		if (latestJob != null && UNFINISHED.contains(latestJob.statusAt(heartbeatLimit))) {
 			builder.status(RESTRICTED).withDetail(REINDEXING, UNFINISHED_REINDEXING);
 		}
+		if (searchMappingState.updateFailedAt().filter(failedAt -> !rebuiltAfter(latestJob, failedAt)).isPresent()) {
+			builder.status(RESTRICTED).withDetail(MAPPING, OUTDATED_MAPPING);
+		}
 		final var waitLimit = now.minus(unhealthyAfter);
 		if (!heldTheRelayAfter(latestJob, heartbeatLimit, waitLimit) && searchIndexQueueRepository.existsPendingCreatedBefore(waitLimit)) {
 			builder.status(RESTRICTED).withDetail(RELAY, WAITING_CUSTOMERS);
@@ -102,6 +112,13 @@ public class OpenSearchHealthIndicator extends AbstractHealthIndicator {
 		}
 		final var ended = latestJob.endedAt(heartbeatLimit);
 		return ended == null || ended.isAfter(waitLimit);
+	}
+
+	/**
+	 * A reindexing creates the index with the current mapping, in whichever pod it runs.
+	 */
+	private static boolean rebuiltAfter(final SearchReindexJobEntity latestJob, final OffsetDateTime failedAt) {
+		return latestJob != null && latestJob.getStatus() == COMPLETED && latestJob.getCreated().isAfter(failedAt);
 	}
 
 	private void checkOpenSearch(final Health.Builder builder) {

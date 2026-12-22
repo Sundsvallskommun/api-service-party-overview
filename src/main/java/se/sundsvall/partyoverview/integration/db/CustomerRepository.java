@@ -15,6 +15,7 @@ import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.model.ObjectType;
 import se.sundsvall.partyoverview.integration.db.model.PartyType;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
 
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 

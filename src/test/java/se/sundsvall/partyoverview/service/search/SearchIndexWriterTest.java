@@ -21,6 +21,8 @@ import org.mockito.quality.Strictness;
 import org.springframework.transaction.PlatformTransactionManager;
 import se.sundsvall.partyoverview.integration.db.model.CustomerEntity;
 import se.sundsvall.partyoverview.integration.db.search.OpenSearchClient;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexOutageException;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexRejectedException;
 
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;

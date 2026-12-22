@@ -14,7 +14,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.TechnicalLogEntry;
-import se.sundsvall.partyoverview.service.TechnicalLogService;
+import se.sundsvall.partyoverview.service.technicallog.TechnicalLogService;
 
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.assertThatJson;
 import static org.assertj.core.api.Assertions.assertThat;

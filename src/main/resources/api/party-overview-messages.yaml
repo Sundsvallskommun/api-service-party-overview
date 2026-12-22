@@ -412,7 +412,7 @@ components:
         version:
           type: integer
           format: int64
-          description: "The version of the object. It grows with every published change of the object. A DELETE carries at least the latest version. After a DELETE, an UPDATE of the object is applied only with a higher version. A CUSTOMER DELETE keeps no trace of the customer, so a later CUSTOMER UPDATE creates the customer again whatever its version"
+          description: "The version of the object. It grows with every published change of the object. A DELETE carries at least the latest version. After a DELETE, an UPDATE of the object is applied only with a higher version. For a CUSTOMER the version is remembered for 30 days after the DELETE, and a CUSTOMER UPDATE after that creates the customer again whatever its version"
           examples:
           - 12
         sourceModified:

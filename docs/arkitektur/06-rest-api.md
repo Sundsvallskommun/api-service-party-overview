@@ -54,7 +54,7 @@ skrivs det till applikationsloggen ([§8.2]). `parse` tar bort alla blanksteg, s
 `AnnaBerg`, och en okänd typ, också en med fel skiftläge, blir `CUSTOM`.
 
 Headern är en del av API:t. Varje ändrande endpoint tar emot den med `@RequestHeader` och ett exempel i `@Parameter`,
-så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolkade värdet med `SentBy` ([§9]).
+så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolkade värdet med `SentByUtil` ([§9]).
 
 ## 6.1 Endpoints
 
@@ -71,10 +71,10 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
 | `GET /{municipalityId}/customers/{partyId}/engagements/{engagementId}`                   | Ett engagemang, med kundens kontaktuppgifter och kontaktpersonerna i sitt objekt                                                                                                                                                                                                                                                                                                             | 200, 400, 404                                                                                                                                                                                                                                        |
 | `GET /{municipalityId}/customers/{partyId}/engagements/{engagementId}/history`           | Historik, förvalt `occurred,desc`                                                                                                                                                                                                                                                                                                                                                            | 200, 400, 404                                                                                                                                                                                                                                        |
 | `GET /{municipalityId}/customers/{partyId}/notes?namespace=`                             | Kundens noteringar enligt filtret, förvalt `created,desc`                                                                                                                                                                                                                                                                                                                                    | 200, 400, 404                                                                                                                                                                                                                                        |
-| `POST /{municipalityId}/customers/{partyId}/notes`                                       | Skapar en notering och vid behov kunden ([§7.2]). Kropp: `namespace` (valfritt, saknas det blir noteringen global), `subject` högst 255 tecken, `body` (krav) högst 10 000 och `participants[]` (valfritt, högst 50, var och en med `type` och `value`, [beslut 78]). `createdBy` sätts från `X-Sent-By`.                                                                                    | 201 med Location, 400, 404 om parten är okänd, 502 om Citizen eller LegalEntity avvisar anropet, 503 om partytypen inte går att avgöra                                                                                                               |
+| `POST /{municipalityId}/customers/{partyId}/notes`                                       | Skapar en notering och vid behov kunden ([§7.2]). Kropp: `namespace` (valfritt, saknas det blir noteringen global), `subject` högst 255 tecken och `body` (krav) högst 10 000 ([beslut 78]). `createdBy` sätts från `X-Sent-By`.                                                                                                                                                             | 201 med Location, 400, 404 om parten är okänd, 502 om Citizen eller LegalEntity avvisar anropet, 503 om partytypen inte går att avgöra                                                                                                               |
 | `GET /{municipalityId}/customers/{partyId}/notes/{noteId}`                               | En notering, med versionen som `ETag`                                                                                                                                                                                                                                                                                                                                                        | 200, 400, 404                                                                                                                                                                                                                                        |
-| `PATCH /{municipalityId}/customers/{partyId}/notes/{noteId}`                             | Ändrar `subject`, `body` eller `participants[]` med en JSON Merge Patch ([§6]). Namespace går inte att ändra. `modifiedBy` sätts från `X-Sent-By`. Kräver `If-Match` ([beslut 61]).                                                                                                                                                                                                          | 200, 400, 404, 412, 415, 428                                                                                                                                                                                                                         |
-| `DELETE /{municipalityId}/customers/{partyId}/notes/{noteId}`                            | Raderar noteringen med dess deltagare, bilagor och historik. Har kunden sedan inget annat kvar raderas kunden och personens kontaktrader hos andra kunder ([§3.6]). Kräver `If-Match`.                                                                                                                                                                                                       | 204, 400, 404, 412, 428                                                                                                                                                                                                                              |
+| `PATCH /{municipalityId}/customers/{partyId}/notes/{noteId}`                             | Ändrar `subject` eller `body` med en JSON Merge Patch ([§6]). Namespace går inte att ändra. `modifiedBy` sätts från `X-Sent-By`. Kräver `If-Match` ([beslut 61]).                                                                                                                                                                                                                            | 200, 400, 404, 412, 415, 428                                                                                                                                                                                                                         |
+| `DELETE /{municipalityId}/customers/{partyId}/notes/{noteId}`                            | Raderar noteringen med dess bilagor och historik. Har kunden sedan inget annat kvar raderas kunden och personens kontaktrader hos andra kunder ([§3.6]). Kräver `If-Match`.                                                                                                                                                                                                                  | 204, 400, 404, 412, 428                                                                                                                                                                                                                              |
 | `GET /{municipalityId}/customers/{partyId}/notes/{noteId}/history`                       | Noteringens historik, förvalt `occurred,desc`                                                                                                                                                                                                                                                                                                                                                | 200, 400, 404                                                                                                                                                                                                                                        |
 | `POST /{municipalityId}/customers/{partyId}/notes/{noteId}/attachments`                  | Lägger till en bilaga på noteringen ([beslut 79]). Kroppen är `multipart/form-data` med filen i delen `file`. `createdBy` sätts från `X-Sent-By`. Skapar aldrig kunden.                                                                                                                                                                                                                      | 201 med Location, 400, 404, 413 när filen är större än 50 MB, 503 när minnet för filer inte räcker                                                                                                                                                   |
 | `GET /{municipalityId}/customers/{partyId}/notes/{noteId}/attachments/{attachmentId}`    | Bilagans innehåll, som nedladdning                                                                                                                                                                                                                                                                                                                                                           | 200, 400, 404, 503 när minnet för filer inte räcker                                                                                                                                                                                                  |
@@ -104,14 +104,6 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
 - En notering, kontaktperson eller ett engagemang som inte tillhör kunden i sökvägen ger 404. De hämtas med sitt id
   oavsett namespace. Bara kontaktpersoner som har lagts till via REST har ett id. En bilaga som inte tillhör noteringen
   i sökvägen ger också 404.
-- En deltagare har `type` och `value` ([beslut 78]):
-  - `type` är `adAccount`, `partyId` eller `custom`, med exakt det skiftläget. `value` trimmas och ska sedan vara 1–255
-    tecken, och för `partyId` ett UUID. Annars blir svaret 400.
-  - Ett `partyId` sparas med gemener. Övriga värden sparas med sitt skiftläge.
-  - En deltagare som står flera gånger sparas en gång, och en notering har högst 50 deltagare. `participants[]`
-    returneras sorterad på `type` och sedan `value`.
-  - I `PATCH` ersätter en lista, också en tom, alla deltagare. `null` tar bort dem alla, och ett saknat fält lämnar dem
-    orörda. En ändring av bara deltagarna ger noteringen en ny version och sätter `modified` och `modifiedBy`.
 - Bilagor ([beslut 79]):
   - Filen tas emot som `multipart/form-data` i delen `file`. Bara den sista delen av filnamnets sökväg sparas. En tom
     fil, en fil utan namn och ett namn som är längre än 255 tecken eller har ett kontrolltecken ger 400.
@@ -153,7 +145,7 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
     loggen. Svaret är 200 med samma `ETag`.
   - `address` slås ihop med kontaktpersonens sparade adress, så `{"address": {"street": null}}` tömmer bara gatan.
     `"address": null` tar bort adressen, och en adress där alla fält blir tomma tas också bort.
-  - `contactChannels` och `participants` ersätts som hela listor.
+  - `contactChannels` ersätts som en hel lista.
 - `PUT` på partsrollerna ger 400 för en post utan `role` ([beslut 95]) och när samma roll står två gånger med samma
   namespace, också när rollerna eller namespacena bara skiljer sig i skiftläge ([§5.3]).
 - Källan i sökvägen till partsrollerna följer samma mönster som namnen i `integration.sources` ([§12]): versaler A–Z,
@@ -196,7 +188,7 @@ så att OpenAPI-dokumentet visar att den krävs. Resursen hämtar sedan det tolk
     `classified` och `protectedNr` ([§5.3]). `namespace` saknas för en global kontaktperson. `id` och `version` finns
     bara för en kontaktperson som har lagts till via REST. Den har också `created`, `createdBy`, `modified` och
     `modifiedBy`.
-  - `Note`: `id`, `namespace`, `subject`, `body`, `participants[]` (`type` och `value`), `attachments[]`, `version`,
+  - `Note`: `id`, `namespace`, `subject`, `body`, `attachments[]`, `version`,
     `created`, `createdBy`, `modified` och `modifiedBy`. `namespace` saknas för en global notering. `attachments[]` är
     sorterad på `created` och sedan `id`.
   - `NoteAttachment`: `id`, `fileName`, `mimeType`, `fileSize` (byte), `created` och `createdBy`
@@ -265,7 +257,7 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
 | `phones_global`, `phones_ns_<namespace>`           | keyword med normalizern `phone` (`+46` och `0046`, också med en nolla efter som i `+46 (0)70`, blir `0`, och allt utom siffror tas bort), bara kanaler av typen `PHONE`, och i `phones_global` även företagets, arbetsställenas och kontaktinställningarnas telefonnummer, högst 500 per fält. Ordningen är densamma som för kontakterna, med företagets nummer bland kundens egna och arbetsställenas sist. Ett värde utan siffror indexeras inte.                                                                    |
 | `references_global`, `references_ns_<namespace>`   | keyword med `lowercase_normalizer` via fieldTemplate: engagemangens `reference` och `objectId`, alla. Engagemang utan namespace hamnar i `references_global`.                                                                                                                                                                                                                                                                                                                                                          |
 | `engagements_global`, `engagements_ns_<namespace>` | text (`text_sv`) via fieldTemplate: engagemangens titel och kategori, de 1 000 senast ändrade per fält. Engagemang utan namespace hamnar i `engagements_global`.                                                                                                                                                                                                                                                                                                                                                       |
-| `notes_global`, `notes_ns_<namespace>`             | text (`text_sv`) via fieldTemplate: noteringarnas ämne och text, de 200 senaste per fält. Noteringar utan namespace hamnar i `notes_global`. Deltagare och bilagor indexeras inte.                                                                                                                                                                                                                                                                                                                                     |
+| `notes_global`, `notes_ns_<namespace>`             | text (`text_sv`) via fieldTemplate: noteringarnas ämne och text, de 200 senaste per fält. Noteringar utan namespace hamnar i `notes_global`. Bilagor indexeras inte.                                                                                                                                                                                                                                                                                                                                                   |
 | `labels_global`, `labels_ns_<namespace>`           | text (`text_sv`) via fieldTemplate: namnen på kundens etiketter, alla, eftersom en kund har högst 50 ([§5.7]). Etiketter utan namespace hamnar i `labels_global`.                                                                                                                                                                                                                                                                                                                                                      |
 
 - Namespace i fältnamnet skrivs med gemener. Det är säkert, eftersom `@ValidNamespace` bara tillåter `[\w-]{2,32}`.
@@ -281,7 +273,7 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
    `FOR UPDATE`, och finns den får den en högre `version`, `attempts = 0` och `prioritized` satt om markeringen är
    prioriterad. Annars skapas den med `saveAndFlush` och version 0 ([beslut 92]). `created` ändras inte, så kunden
    behåller sin plats i kön ([§4.3]). Det sker varje gång en rad skrivs till den tekniska loggen för kunden, utom
-   `STALE_MESSAGE_IGNORED`. Markeringen görs i `TechnicalLogService`, så den täcker meddelanden, REST, noteringarna och
+   `STALE_MESSAGE_IGNORED`. Markeringen görs i `TechnicalLogWriter`, så den täcker meddelanden, REST, noteringarna och
    den nattliga skyddskontrollen utan att varje flöde behöver komma ihåg den. Undantaget är en kontaktinställning för en
    person som inte var kund när den tillämpades, som markerar kunden efter commit ([§5.6]).
 
@@ -319,7 +311,8 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
    - Om OpenSearch inte går att nå, eller svarar med timeout, 5xx, 429, `cluster_block_exception` eller
    `index_not_found_exception`, avbryts körningen. Det gäller också när svaret gäller ett enskilt dokument, t.ex. när
    indexet raderas mitt i en omgång. `attempts` ändras inte, och nästa körning försöker igen. Ett avbrott är inget fel
-   i dokumenten.
+   i dokumenten. När tre schemalagda körningar i rad i samma pod har avbrutits så blir jobbets health-indikator i
+   dept44, `search-index-relay`, `RESTRICTED` tills en senare körning i podden går igenom ([beslut 119]).
    - Om OpenSearch avvisar enskilda dokument, t.ex. vid ett mappningsfel, körs omgångens rader en och en. En rad som
    avvisas ensam får `attempts + 1`. Sedan avslutas körningen, så att raden inte försöks igen direkt, och nästa körning
    fortsätter med kön.
@@ -345,6 +338,8 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
      därför från reindexeringens slut, och under en reindexering prövas villkoret inte alls.
    - när den senaste reindexeringen har `FAILED` eller `INTERRUPTED` (detaljen `reindexing`), eftersom indexet då kan
      vara ofullständigt, tills en reindexering får `COMPLETED`
+   - när podden inte kunde uppdatera mappningen efter starten (detaljen `mapping`), tills en reindexering som har startats
+     senare får `COMPLETED` eller podden startas om och uppdateringen lyckas
 
    Den blir `DOWN` när kön eller jobben inte går att läsa ur databasen. Detaljerna anger felets typ, aldrig OpenSearchs
    meddelande. Spring Boot Admin larmar som i [§12.1]. Indikatorn ingår inte i `readiness`.
@@ -399,7 +394,8 @@ bygger indexet med MassIndexer, i den ordningen. Svaret är 202 med jobbet i kro
 - `SearchSchemaInitializer` uppdaterar mappningen för ett befintligt index efter starten i en egen tråd, med upp till
   sex försök tio sekunder isär medan OpenSearch inte går att nå eller använda. Starten väntar inte på OpenSearch. Ett
   annat fel, t.ex. att OpenSearch avvisar mappningen efter en ändring som inte går att göra i ett befintligt index,
-  loggas som ERROR utan nya försök, och en reindexering bygger indexet med den nya mappningen. Ett index som saknas
+  loggas som ERROR utan nya försök, och en reindexering bygger indexet med den nya mappningen. När uppdateringen
+  misslyckas blir `OpenSearchHealthIndicator` `RESTRICTED` med detaljen `mapping`. Ett index som saknas
   skapas inte, utan lämnas åt en reindexering med en WARN. Ett tomt index skulle ge `UP` medan alla dokument saknas,
   medan ett index som saknas ger `RESTRICTED` med detaljen `index`.
 
@@ -425,13 +421,15 @@ kroppen ([beslut 46]).
   - en `simple_query_string` med AND och flaggorna `AND`, `OR`, `PHRASE`, `PRECEDENCE`, `WHITESPACE` och `ESCAPE`,
     över namn, adress, `business`, `workplaces` och fälten för kontakter, engagemang, noteringar och etiketter, både
     de globala och namespace-fälten. Alla fält står i samma klausul, så att AND gäller över dem ([beslut 25b]). Utan
-    negation, prefix och fuzzy söker `-x` på `x` och `anna~2` på `anna` och `2`, och `*` ensam matchar ingenting.
+    negation, prefix och fuzzy söker `-x` på `x` och `anna~2` på `anna` och `2`. En fråga som bara är `*` skickas som
+    `\*`, eftersom Lucene läser en ensam `*` som alla dokument oavsett flaggor. Den matchar då ingenting, liksom `~`.
   - en matchning av telefonnummer över de globala fälten och namespace-fälten för telefon, men bara när frågan består
     av siffror, blanksteg och tecknen `+`, `-`, `(` och `)`, med minst en siffra
-  - en matchning av referenser över de globala fälten och namespace-fälten för referenser, men bara när frågan saknar
-    blanksteg, t.ex. `KC-23020004`
+  - en matchning av hela frågan mot referenserna i de globala fälten och namespace-fälten, t.ex. `KC-23020004` och
+    `BYGG 2026-000123`
 
   Ett telefonnummer i en fråga med andra ord matchar bara kontaktfälten, i det format numret har där ([beslut 25b]).
+  Hårda blanksteg, t.ex. U+00A0 i text som är kopierad från Word, räknas som vanliga blanksteg.
 
 - Med filtret är namespace-fälten de angivna namespacenas, t.ex. `contacts_ns_a`, `engagements_ns_a`, `notes_ns_a`,
   `labels_ns_a`, `phones_ns_a` och `references_ns_a`, och klausulerna byggs med Hibernate Searchs DSL
@@ -443,12 +441,18 @@ kroppen ([beslut 46]).
   `simple_query_string` med alla fält i samma klausul, och en `multi_match` för telefon och referenser, eftersom
   `match` inte tar jokertecken i fältnamn.
 
-- `failAfter(search.timeout)`.
+- `failAfter(search.timeout)`, med förvalet `PT5S` under klientens `read_timeout` ([§12]), så att en sökning som
+  OpenSearch inte hinner svara på ger 504 och inte 503.
 
-*Träffarna:*
+*Träffarna* ([beslut 123]):
 
-- Hibernate Search laddar träffarna från databasen.
-- En kund som har raderats ger ingen träff.
+- OpenSearch ger kundernas `id` i sökningens ordning. Sökningen görs med en `EntityManager` utan transaktion, så ingen
+  databasanslutning hålls medan OpenSearch svarar.
+- Träffarna läses sedan i en read-only-transaktion med en fråga per tabell: kunderna, personerna i `registry_person`,
+  adresserna och kontaktpersonernas nivåer. Ordningen från OpenSearch behålls. En sida utan träffar läser ingenting ur
+  databasen.
+- En kund som har raderats ger ingen träff. `totalElements` är OpenSearchs antal och räknar den tills dokumentet har
+  tagits bort, utom på den sista sidan, där antalet räknas fram ur träffarna.
 
 *Svar:* `Page<CustomerSearchHit>` med `partyId`, `partyType`, `protectionLevel`, `classified`, `protectedNr`, `name`,
 `addresses[]` och `hasProtectedContacts`, med värdena från databasen ([§5.4]). `hasProtectedContacts` är sant när någon
@@ -457,14 +461,23 @@ kontaktperson på kunden eller på kundens engagemang som omfattas av filtret, e
 ([beslut 48]). En träff på en skyddad kontaktpersons namn visar därför att träffen rör en skyddad person, också när
 kunden själv är oskyddad. Nivåerna läses med en fråga för hela sidan.
 
-*Fel:* timeout ger 504. En OpenSearch som inte svarar, eller som svarar med 5xx, 429 eller ett `cluster_block`, ger
-503, som för relayn. Ett fel i frågans form, t.ex. för många delfrågor (`too_many_clauses` eller
-`too_many_nested_clauses`), ger 400 med en fast text och aldrig OpenSearchs meddelande, och loggas på WARN utan frågan.
-Med taken händer det i praktiken bara när indexet har fler namespaces än taket på delfrågor räcker till, eller för en
-fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3]).
-`simple_query_string` ger inga parsfel.
+*Fel:* är sökningen avstängd blir svaret 503, som för reindexeringen.
+Ett fel från OpenSearch prövas i den här ordningen:
 
-*Loggning:* frågesträngen loggas aldrig.
+1. Timeout ger 504.
+2. Ett fel i frågans form, t.ex. för många delfrågor (`too_many_clauses` eller `too_many_nested_clauses`) eller 400
+   från OpenSearch, ger 400 med en fast text och aldrig OpenSearchs meddelande. OpenSearch svarar 500 på för många
+   delfrågor, så feltypen prövas före statusen. Med taken händer det i praktiken bara när indexet har fler namespaces
+   än taket på delfrågor räcker till, eller för en fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken
+   ([§13.3]). `simple_query_string` ger inga parsfel.
+3. En OpenSearch som inte svarar, eller som svarar med 5xx, 429 eller ett `cluster_block`, ger 503, som för relayn.
+4. Andra fel ger 500.
+
+De tre första loggas på WARN och det sista på ERROR, alla utan frågan.
+
+*Loggning:* frågesträngen loggas aldrig. Felen loggas som för relayn, med undantagens typer, HSEARCH-koder, HTTP-status
+och OpenSearchs feltyper. En HSEARCH-kod läses bara i början av ett meddelande, eftersom frågan citeras längre in.
+Kroppens `toString` utelämnar frågan.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.1]: 05-synlighet-och-kunddata.md#51-synlighet-per-namespace
@@ -497,7 +510,7 @@ fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3])
 [§5.6]: 05-synlighet-och-kunddata.md#56-kontaktinställningar
 [§5.7]: 05-synlighet-och-kunddata.md#57-etiketter
 [§13.3]: 13-risker-och-oppna-fragor.md#133-risker
-[beslut 78]: 00-beslutslogg.md#beslut-78-en-noterings-deltagare-anges-med-typ-och-värde
+[beslut 78]: 00-beslutslogg.md#beslut-78-en-notering-har-inga-deltagare
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [§9]: 09-kodstruktur.md
 [beslut 92]: 00-beslutslogg.md#beslut-92-rader-skapas-med-spring-data-och-en-samtidig-dubblett-görs-om
@@ -509,4 +522,5 @@ fråga med tecken som tokeniseras ett och ett, t.ex. kinesiska tecken ([§13.3])
 [beslut 103]: 00-beslutslogg.md#beslut-103-engagemang-och-arbetsställen-har-kundens-skyddsnivå
 [beslut 115]: 00-beslutslogg.md#beslut-115-relayn-avbryter-körningen-vid-första-misslyckade-publicering
 [beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
+[beslut 123]: 00-beslutslogg.md#beslut-123-sökningen-hämtar-kundernas-id-och-läser-träffarna-själv
 

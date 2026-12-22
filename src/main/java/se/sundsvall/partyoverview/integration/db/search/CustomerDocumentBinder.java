@@ -30,12 +30,12 @@ import static se.sundsvall.partyoverview.integration.db.search.SearchAnalysisCon
  */
 public class CustomerDocumentBinder implements TypeBinder {
 
-	private static final String CARE_OF = "careOf";
-	private static final String STREET = "street";
-	private static final String POSTAL_CODE = "postalCode";
-	private static final String CITY = "city";
-	private static final String BUSINESS = "business";
-	private static final String WORKPLACES = "workplaces";
+	static final String CARE_OF = "careOf";
+	static final String STREET = "street";
+	static final String POSTAL_CODE = "postalCode";
+	static final String CITY = "city";
+	static final String BUSINESS = "business";
+	static final String WORKPLACES = "workplaces";
 
 	@Override
 	public void bind(final TypeBindingContext context) {

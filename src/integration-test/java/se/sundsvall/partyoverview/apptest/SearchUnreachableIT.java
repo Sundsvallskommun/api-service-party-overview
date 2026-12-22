@@ -17,6 +17,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.sundsvall.partyoverview.Application;
 import se.sundsvall.partyoverview.api.model.ReindexJob;
+import se.sundsvall.partyoverview.scheduler.SearchIndexRelayScheduler;
 import se.sundsvall.partyoverview.service.search.SearchIndexMarker;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -26,10 +27,12 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpStatus.ACCEPTED;
 import static org.springframework.http.HttpStatus.OK;
+import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
 
 /**
  * The service with the search turned on and an OpenSearch that cannot be reached (§6.2): the service starts and is
- * ready, the queue is left for later, and a reindexing fails.
+ * ready, the queue is left for later, a search gives 503, and a reindexing fails.
  */
 @ActiveProfiles("it")
 @SpringBootTest(
@@ -60,6 +63,9 @@ class SearchUnreachableIT {
 	@Autowired
 	private SearchIndexMarker searchIndexMarker;
 
+	@Autowired
+	private SearchIndexRelayScheduler searchIndexRelayScheduler;
+
 	@Test
 	void theServiceIsReadyButTheSearchIsRestricted() {
 		final var health = restTemplate.getForEntity("/actuator/health", String.class);
@@ -76,6 +82,31 @@ class SearchUnreachableIT {
 		transactionTemplate.executeWithoutResult(_ -> searchIndexMarker.mark(CUSTOMER_ID, false));
 
 		await().during(3, SECONDS).atMost(10, SECONDS).until(this::attempts, Map.of(CUSTOMER_ID, 0)::equals);
+	}
+
+	@Test
+	void theRelaysJobIsRestricted() {
+		transactionTemplate.executeWithoutResult(_ -> searchIndexMarker.mark(CUSTOMER_ID, false));
+
+		// A run is skipped while the run after the commit holds the lock
+		await().atMost(30, SECONDS).pollInSameThread().untilAsserted(() -> {
+			searchIndexRelayScheduler.relay();
+			final var health = restTemplate.getForEntity("/actuator/health/dept44CompositeScheduler/search-index-relay", String.class);
+			assertThatJson(health.getBody()).inPath("status").isEqualTo("RESTRICTED");
+			assertThatJson(health.getBody()).inPath("details.Reason").isString().startsWith("The relay stopped, and the queue is left as it is: ");
+		});
+	}
+
+	@Test
+	void aSearchGives503() {
+		final var headers = new HttpHeaders();
+		headers.setContentType(APPLICATION_JSON);
+
+		final var response = restTemplate.exchange("/2281/customers/search", POST, new HttpEntity<>("""
+			{"query": "Anna"}""", headers), String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(SERVICE_UNAVAILABLE);
+		assertThatJson(response.getBody()).inPath("detail").isEqualTo("The search index cannot be used at the moment");
 	}
 
 	@Test

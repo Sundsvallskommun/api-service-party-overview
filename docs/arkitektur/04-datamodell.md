@@ -27,7 +27,6 @@ erDiagram
     engagement ||--o{ contact : "härleds från"
     contact ||--o{ contact_channel : "har"
     note ||--o{ note_history : "har"
-    note ||--o{ note_participant : "har"
     note ||--o{ note_attachment : "har"
     note_attachment ||--|| note_attachment_data : "har"
     contact_setting ||--o{ contact_setting_channel : "har"
@@ -68,8 +67,8 @@ både kunden och etiketten ([beslut 73]).
 ## 4.2 Gemensamt för alla tabeller
 
 - `id varchar(36)`, UUID från `@UuidGenerator` ([beslut 63]). Undantagen är `contact_channel`,
-  `contact_setting_channel`, `customer_label`, `engagement_role` och `note_participant`, som har sammansatta
-  primärnycklar, `search_index_queue` och `enterprise_profile`, som nycklas på `customer_id`, `note_attachment_data`,
+  `contact_setting_channel`, `customer_label` och `engagement_role`, som har sammansatta primärnycklar,
+  `search_index_queue` och `enterprise_profile`, som nycklas på `customer_id`, `note_attachment_data`,
   som nycklas på `note_attachment_id`, `sni_classification`, som nycklas på SNI-koden, och `shedlock`.
 - `municipality_id varchar(8)` finns på `customer` och på de tabeller som läses utan att gå via en kund: `engagement`
   (uppslag per källobjekt, [§3.5]), `source_object`, `technical_log`, `party_role`, `registry_person`,
@@ -100,8 +99,8 @@ både kunden och etiketten ([beslut 73]).
   tiden i sessionens tidszon, som är databasserverns. Undantaget är `shedlock`, där ShedLock använder databasens klocka
   och bara jämför sina egna tider.
 - Varje tabell har `created`, så att kandidater för gallring kan väljas ut ([beslut 77]). Undantagen är
-  kanaltabellerna och `note_participant`, vars rader raderas med sin förälder, och `shedlock` och Flyways
-  `flyway_schema_history`. `created` är not null.
+  kanaltabellerna, vars rader raderas med sin förälder, och `shedlock` och Flyways `flyway_schema_history`.
+  `created` är not null.
   - Tabellerna vars rader ändras har också `modified`: `customer`, `customer_asserted_protection`, `enterprise_profile`,
     `sni_classification`, `engagement`, `contact`, `registry_person`, `contact_setting`, `note`, `source_object` och
     `search_reindex_job`. `modified` är null tills raden ändras första gången. Övriga tabellers rader skrivs en
@@ -113,11 +112,10 @@ både kunden och etiketten ([beslut 73]).
     senast.
 - Varje FK under `customer` har `on delete cascade`. I entiteterna motsvaras det av `@ManyToOne(fetch = LAZY)`,
   `@ForeignKey(name = …)` och `@OnDelete(action = CASCADE)` på barnet, medan föräldern inte har någon kollektion.
-  Kanaltabellerna och `note_participant` är `@ElementCollection` av en `@Embeddable` på kontakten, kontaktinställningen
-  och noteringen, med FK-namnet i `@CollectionTable` och `@OnDelete` på kollektionen, så att FK:n får
-  `on delete cascade`. `enterprise_profile` har `@OneToOne(fetch = LAZY)`
-  med `@MapsId`, så att kundens id också är profilens, och profilens barn har sina FK mot profilen.
-  `note_attachment_data` har på samma sätt `@OneToOne(fetch = LAZY)` med `@MapsId` mot `note_attachment`.
+  Kanaltabellerna är `@ElementCollection` av en `@Embeddable` på kontakten och kontaktinställningen, med FK-namnet i
+  `@CollectionTable` och `@OnDelete` på kollektionen, så att FK:n får `on delete cascade`. `enterprise_profile` har
+  `@OneToOne(fetch = LAZY)` med `@MapsId`, så att kundens id också är profilens, och profilens barn har sina FK mot
+  profilen. `note_attachment_data` har på samma sätt `@OneToOne(fetch = LAZY)` med `@MapsId` mot `note_attachment`.
 - `customer_label` har dessutom en FK till `label` med `on delete cascade`. Entiteten `CustomerLabelEntity` har en
   `@EmbeddedId` och två `@ManyToOne(fetch = LAZY)` med `@MapsId`, `@ForeignKey` och `@OnDelete(action = CASCADE)`, en
   mot kunden och en mot etiketten. Varken kunden eller etiketten har någon kollektion, så Hibernate raderar bara
@@ -131,8 +129,8 @@ både kunden och etiketten ([beslut 73]).
   mappas med `@Enumerated(STRING)` och `@Column(columnDefinition = "varchar(n)")`, så att Hibernate inte genererar en
   check-constraint.
 - `text`-kolumner mappas med `@Column(columnDefinition = "text")`, så att `schema.sql` och Flyway får samma typ.
-- `value` i `contact_channel`, `contact_setting_channel` och `note_participant`, och `role` i `engagement_role`, har
-  kollationen `utf8mb4_bin`, både i Flyway och i entitetens `columnDefinition`. Primärnyckeln jämför då värdena som
+- `value` i `contact_channel` och `contact_setting_channel`, och `role` i `engagement_role`, har kollationen
+  `utf8mb4_bin`, både i Flyway och i entitetens `columnDefinition`. Primärnyckeln jämför då värdena som
   Javas `equals`, också skiftläget. Värdena trimmas innan dubbletterna rensas ([§3.5], [§5.3]), eftersom kollationen
   bortser från blanksteg på slutet.
 - Barnrader ersätts mitt i en transaktion med en bulk-delete med `flushAutomatically = true` men utan
@@ -448,7 +446,7 @@ noteringar, som är få.
 
 `created_by` och `modified_by` är värdet i `X-Sent-By`, utan typen, t.ex. `joe01doe` för
 `joe01doe; type=adAccount` ([§6]). `created_by` sätts när noteringen skapas och ändras aldrig, och `modified_by` sätts
-vid varje ändring, också när bara deltagarna ändras. En bilaga som läggs till eller raderas ändrar inte noteringens rad
+vid varje ändring. En bilaga som läggs till eller raderas ändrar inte noteringens rad
 ([beslut 79]).
 
 **`note_history`**: samma kolumner som `engagement_history`, med `note_id` (FK `fk_note_history_note_id`, cascade) i
@@ -458,16 +456,6 @@ två sista är `description` bilagans filnamn ([§6.1]). `performed_by` är vär
 kolumnerna ligger i en `@MappedSuperclass AbstractHistoryEntity`.
 
 Index: `idx_note_history_note_id_occurred`.
-
-**`note_participant`**: noteringens deltagare ([beslut 78]). `@ElementCollection` på `note`, som en `Set`, modellerad
-som `contact_channel` ([§4.2]). Primärnyckeln är `(note_id, type, value)`, och en deltagare som förekommer flera gånger
-sparas en gång. `value` jämförs binärt.
-
-|  Kolumn   |             Typ             |                                  Null                                  |
-|-----------|-----------------------------|------------------------------------------------------------------------|
-| `note_id` | varchar(36)                 | nej, FK `fk_note_participant_note_id`, cascade                         |
-| `type`    | varchar(16)                 | nej. `AD_ACCOUNT`, `PARTY_ID` eller `CUSTOM`, som `performed_by_type`. |
-| `value`   | varchar(255), `utf8mb4_bin` | nej                                                                    |
 
 **`note_attachment`**: noteringens bilagor, utan innehållet ([beslut 79]). En rad ändras aldrig.
 
@@ -679,7 +667,6 @@ jobb.
 [beslut 73]: 00-beslutslogg.md#beslut-73-etiketter-finns-i-en-katalog-som-kunden-pekar-på
 [beslut 75]: 00-beslutslogg.md#beslut-75-engagemangets-roller-lagras-i-en-egen-tabell
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
-[beslut 78]: 00-beslutslogg.md#beslut-78-en-noterings-deltagare-anges-med-typ-och-värde
 [beslut 79]: 00-beslutslogg.md#beslut-79-noteringarnas-bilagor-lagras-i-databasen
 [beslut 90]: 00-beslutslogg.md#beslut-90-folkbokföringens-status-lagras-en-gång-per-person
 [beslut 91]: 00-beslutslogg.md#beslut-91-tidsstämplar-lagras-i-utc

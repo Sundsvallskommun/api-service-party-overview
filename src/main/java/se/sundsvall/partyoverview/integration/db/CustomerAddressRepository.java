@@ -37,4 +37,10 @@ public interface CustomerAddressRepository extends JpaRepository<CustomerAddress
 	 * @return            the customer's addresses, by street and then by id
 	 */
 	List<CustomerAddressEntity> findByCustomerIdOrderByAddressStreetAscIdAsc(String customerId);
+
+	/**
+	 * @param  customerIds the customers' ids, never empty
+	 * @return             the customers' addresses, by street and then by id, with one query
+	 */
+	List<CustomerAddressEntity> findByCustomerIdInOrderByAddressStreetAscIdAsc(Collection<String> customerIds);
 }

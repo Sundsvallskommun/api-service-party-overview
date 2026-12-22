@@ -16,9 +16,12 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Limit;
-import se.sundsvall.partyoverview.integration.db.DeadlockRetry;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository;
 import se.sundsvall.partyoverview.integration.db.SearchIndexQueueRepository.QueuedCustomer;
+import se.sundsvall.partyoverview.integration.db.transaction.DeadlockRetry;
+import se.sundsvall.partyoverview.service.configuration.SearchProperties;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexOutageException;
+import se.sundsvall.partyoverview.service.search.exception.SearchIndexRejectedException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
@@ -66,7 +69,7 @@ class SearchIndexRelayTest {
 	@BeforeEach
 	void setup() {
 		relay = new SearchIndexRelay(repository, writer, availability, deadlockRetry,
-			new SearchProperties(new SearchProperties.Relay(BATCH_SIZE, MAXIMUM_RUN_TIME, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5))), clock, LOCK_AT_MOST_FOR);
+			new SearchProperties(Duration.ofSeconds(5), new SearchProperties.Relay(BATCH_SIZE, MAXIMUM_RUN_TIME, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5))), clock, LOCK_AT_MOST_FOR);
 		when(availability.isEnabled()).thenReturn(true);
 		when(clock.instant()).thenReturn(START);
 		when(deadlockRetry.execute(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
@@ -114,7 +117,7 @@ class SearchIndexRelayTest {
 			throw new SearchIndexOutageException("IOException");
 		}).when(writer).write(anyCollection());
 
-		relay.run();
+		assertThat(relay.run()).contains("The search index could not be written to: IOException");
 
 		verify(repository, never()).deleteByCustomerIdAndVersion(anyString(), anyLong());
 		verify(repository, never()).incrementAttempts(anyString(), anyLong());
@@ -153,7 +156,7 @@ class SearchIndexRelayTest {
 			throw new SearchIndexRejectedException("status 400");
 		}).when(writer).write(anyCollection());
 
-		relay.run();
+		assertThat(relay.run()).isEmpty();
 
 		verify(repository).incrementAttempts("a", 0);
 		assertThat(relay.isPausedAfterOutage()).isFalse();
@@ -190,7 +193,7 @@ class SearchIndexRelayTest {
 			throw ids.size() > 1 ? new SearchIndexRejectedException("status 400") : new SearchIndexOutageException("IOException");
 		}).when(writer).write(anyCollection());
 
-		relay.run();
+		assertThat(relay.run()).contains("The search index could not be written to: IOException");
 
 		assertThat(writes).containsExactly(List.of("a", "b", "c"), List.of("a"));
 		verify(repository, never()).incrementAttempts(anyString(), anyLong());
@@ -260,7 +263,7 @@ class SearchIndexRelayTest {
 
 	@Test
 	void needsARunTimeThatIsShorterThanTheLock() {
-		final var properties = new SearchProperties(new SearchProperties.Relay(BATCH_SIZE, LOCK_AT_MOST_FOR, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5)));
+		final var properties = new SearchProperties(Duration.ofSeconds(5), new SearchProperties.Relay(BATCH_SIZE, LOCK_AT_MOST_FOR, PAUSE_AFTER_OUTAGE, Duration.ofHours(1)), new SearchProperties.Reindex(Duration.ofMinutes(5)));
 
 		assertThatIllegalStateException().isThrownBy(() -> new SearchIndexRelay(repository, writer, availability, deadlockRetry, properties, clock, LOCK_AT_MOST_FOR));
 	}

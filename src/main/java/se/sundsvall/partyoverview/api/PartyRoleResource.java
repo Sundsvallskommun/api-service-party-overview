@@ -26,13 +26,14 @@ import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.PartyRole;
 import se.sundsvall.partyoverview.api.model.SourcePartyRoles;
-import se.sundsvall.partyoverview.service.PartyRoleService;
+import se.sundsvall.partyoverview.api.util.SentByUtil;
+import se.sundsvall.partyoverview.service.party.PartyRoleService;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 import static org.springframework.http.ResponseEntity.noContent;
 import static org.springframework.http.ResponseEntity.ok;
-import static se.sundsvall.partyoverview.integration.rabbitmq.SourceProperties.SOURCE_NAME;
+import static se.sundsvall.partyoverview.integration.rabbitmq.configuration.SourceProperties.SOURCE_NAME;
 
 @RestController
 @Validated
@@ -97,7 +98,7 @@ class PartyRoleResource {
 		@Parameter(name = "source", description = SOURCE_DESCRIPTION, example = "SUPPORT_MANAGEMENT") @Pattern(regexp = SOURCE_NAME, message = INVALID_SOURCE) @PathVariable final String source,
 		@RequestBody @Size(max = 10_000) final List<@NotNull @Valid PartyRole> partyRoles) {
 
-		partyRoleService.replacePartyRoles(municipalityId, source, partyRoles, SentBy.get().getValue());
+		partyRoleService.replacePartyRoles(municipalityId, source, partyRoles, SentByUtil.getCaller().getValue());
 		return noContent().build();
 	}
 }

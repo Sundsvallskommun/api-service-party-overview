@@ -62,11 +62,14 @@ class OpenSearchHealthIndicatorTest {
 	@Mock
 	private SearchReindexJobRepository jobRepository;
 
+	private SearchMappingState mappingState;
+
 	private OpenSearchHealthIndicator indicator;
 
 	@BeforeEach
 	void setup() throws IOException {
-		indicator = new OpenSearchHealthIndicator(openSearchClient, queueRepository, jobRepository, UNHEALTHY_AFTER, LOCK_AT_MOST_FOR, Clock.fixed(NOW, UTC));
+		mappingState = new SearchMappingState(Clock.fixed(NOW, UTC));
+		indicator = new OpenSearchHealthIndicator(openSearchClient, queueRepository, jobRepository, mappingState, UNHEALTHY_AFTER, LOCK_AT_MOST_FOR, Clock.fixed(NOW, UTC));
 		when(openSearchClient.restClient()).thenReturn(restClient);
 		when(restClient.performRequest(any())).thenReturn(response);
 		when(openSearchClient.indexExists()).thenReturn(true);
@@ -201,6 +204,32 @@ class OpenSearchHealthIndicatorTest {
 	}
 
 	@Test
+	void restrictedWhenTheMappingCouldNotBeUpdatedAndNoReindexingHasRun() throws IOException {
+		clusterStatus("green");
+		mappingState.updateFailed();
+
+		final var health = indicator.health();
+
+		assertThat(health.getStatus()).isEqualTo(RESTRICTED);
+		assertThat(health.getDetails()).containsEntry("mapping", OpenSearchHealthIndicator.OUTDATED_MAPPING);
+	}
+
+	@Test
+	void theMappingIsRestrictedUntilAReindexingThatStartedLaterCompletes() throws IOException {
+		clusterStatus("green");
+		mappingState.updateFailed();
+
+		latestJob(COMPLETED, NOW_UTC, NOW_UTC);
+		assertThat(indicator.health().getStatus()).isEqualTo(RESTRICTED);
+
+		latestJob(RUNNING, NOW_UTC, NOW_UTC.plusSeconds(1));
+		assertThat(indicator.health().getStatus()).isEqualTo(RESTRICTED);
+
+		latestJob(COMPLETED, NOW_UTC, NOW_UTC.plusSeconds(1));
+		assertThat(indicator.health().getStatus()).isEqualTo(Status.UP);
+	}
+
+	@Test
 	void downWhenTheQueueCannotBeRead() throws IOException {
 		clusterStatus("green");
 		when(queueRepository.existsByAttemptsGreaterThanEqual(SearchIndexQueueRepository.MAX_ATTEMPTS))
@@ -218,6 +247,11 @@ class OpenSearchHealthIndicatorTest {
 	}
 
 	private void latestJob(final ReindexJobStatus status, final OffsetDateTime heartbeat) {
-		when(jobRepository.findFirstByOrderByCreatedDescIdDesc()).thenReturn(Optional.of(SearchReindexJobEntity.create().withStatus(status).withHeartbeat(heartbeat)));
+		latestJob(status, heartbeat, heartbeat);
+	}
+
+	private void latestJob(final ReindexJobStatus status, final OffsetDateTime heartbeat, final OffsetDateTime created) {
+		when(jobRepository.findFirstByOrderByCreatedDescIdDesc())
+			.thenReturn(Optional.of(SearchReindexJobEntity.create().withStatus(status).withHeartbeat(heartbeat).withCreated(created)));
 	}
 }

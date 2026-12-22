@@ -7,13 +7,14 @@ import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTest
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import se.sundsvall.partyoverview.Application;
-import se.sundsvall.partyoverview.service.CustomerLookupService;
-import se.sundsvall.partyoverview.service.CustomerService;
-import se.sundsvall.partyoverview.service.EngagementService;
-import se.sundsvall.partyoverview.service.NoteService;
-import se.sundsvall.partyoverview.service.PartyRoleService;
-import se.sundsvall.partyoverview.service.TechnicalLogService;
+import se.sundsvall.partyoverview.service.customer.CustomerLookupService;
+import se.sundsvall.partyoverview.service.customer.CustomerService;
+import se.sundsvall.partyoverview.service.engagement.EngagementService;
+import se.sundsvall.partyoverview.service.note.NoteService;
+import se.sundsvall.partyoverview.service.party.PartyRoleService;
+import se.sundsvall.partyoverview.service.search.CustomerSearchService;
 import se.sundsvall.partyoverview.service.search.SearchReindexService;
+import se.sundsvall.partyoverview.service.technicallog.TechnicalLogService;
 
 import static java.lang.annotation.ElementType.TYPE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
@@ -32,7 +33,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 @ActiveProfiles("junit")
 @MockitoBean(types = {
 	PartyRoleService.class, CustomerService.class, CustomerLookupService.class, EngagementService.class, NoteService.class, TechnicalLogService.class,
-	SearchReindexService.class
+	SearchReindexService.class, CustomerSearchService.class
 })
 @interface ResourceTest {
 }

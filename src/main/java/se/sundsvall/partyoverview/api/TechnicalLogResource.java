@@ -29,7 +29,9 @@ import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.violations.ConstraintViolationProblem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.partyoverview.api.model.TechnicalLogEntry;
-import se.sundsvall.partyoverview.service.TechnicalLogService;
+import se.sundsvall.partyoverview.api.util.PagingUtil;
+import se.sundsvall.partyoverview.api.util.SentByUtil;
+import se.sundsvall.partyoverview.service.technicallog.TechnicalLogService;
 
 import static org.springframework.data.domain.Sort.Direction.DESC;
 import static org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME;
@@ -74,7 +76,7 @@ class TechnicalLogResource {
 		@Parameter(name = "partyId", description = "The party's partyId", example = PARTY_ID_EXAMPLE) @ValidUuid @PathVariable final String partyId,
 		@ParameterObject @PageableDefault(size = 20, sort = "created", direction = DESC) final Pageable pageable) {
 
-		return ok(technicalLogService.getPartyLog(municipalityId, partyId, Paging.sortedBy(pageable, TECHNICAL_LOG_SORT)));
+		return ok(technicalLogService.getPartyLog(municipalityId, partyId, PagingUtil.sortedBy(pageable, TECHNICAL_LOG_SORT)));
 	}
 
 	@DeleteMapping(path = "/customers/{partyId}/technical-log")
@@ -96,7 +98,7 @@ class TechnicalLogResource {
 		if (createdBefore == null && request.getParameter(CREATED_BEFORE_PARAMETER) != null) {
 			throw Problem.badRequest("createdBefore must be a point in time with a zone in ISO 8601, or be left out");
 		}
-		final var caller = SentBy.get();
+		final var caller = SentByUtil.getCaller();
 		technicalLogService.deletePartyLog(municipalityId, partyId, createdBefore, caller);
 		return noContent().build();
 	}
@@ -113,7 +115,7 @@ class TechnicalLogResource {
 		@Parameter(name = CREATED_BEFORE_PARAMETER, description = "The rows created before this are deleted. " + CREATED_BEFORE_FORMAT, example = "2021-01-01T00:00:00Z") @RequestParam(
 			name = CREATED_BEFORE_PARAMETER) @DateTimeFormat(iso = DATE_TIME) final OffsetDateTime createdBefore) {
 
-		final var caller = SentBy.get();
+		final var caller = SentByUtil.getCaller();
 		technicalLogService.deleteMunicipalityLog(municipalityId, createdBefore, caller);
 		return noContent().build();
 	}

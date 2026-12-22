@@ -9,8 +9,8 @@ import se.sundsvall.partyoverview.api.model.ContactPerson;
 import se.sundsvall.partyoverview.integration.db.model.ChannelEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.ChannelType;
 import se.sundsvall.partyoverview.integration.db.model.ContactEntity;
+import se.sundsvall.partyoverview.integration.util.PhoneNumberUtil;
 import se.sundsvall.partyoverview.service.model.ContactLevel;
-import se.sundsvall.partyoverview.service.util.PhoneNumberUtil;
 
 import static java.util.Comparator.comparing;
 import static se.sundsvall.partyoverview.integration.db.model.ChannelType.PHONE;
