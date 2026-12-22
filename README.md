@@ -523,16 +523,20 @@ nightly check gives the persons their levels.
 ### The nightly check's alarm
 
 The nightly check runs at 01:00 ([section 5.4][skydd]). It logs a line per pass, a WARN per integration that did not
-answer, a line per batch that failed, and an ERROR when Citizen or LegalEntity refused a call, which ends that pass, all
-without partyIds. `protectionRefresh` in `/actuator/health` is `DOWN` when a person in `registry_person` has not been
-checked within `protection.unhealthy-after`, with the number of persons in `personsNotCheckedInTime` but no partyIds.
-It is not in the `liveness` and `readiness` groups, so the service keeps taking traffic. After a run where anything
-failed, `protection-refresh` under `dept44CompositeScheduler` is `RESTRICTED` with the number of failures, and so is the
-service's overall status, until a later run succeeds.
+answer, and a WARN per batch, company or customer that failed and is skipped until the next run. When Citizen or
+LegalEntity denies access, with 401, 403 or a refused token, it logs an ERROR and ends that pass, since every later call
+would be denied too. No line has a partyId. `protectionRefresh` in `/actuator/health` is `DOWN` when a person in
+`registry_person` has not been checked within `protection.unhealthy-after`, with the number of persons in
+`personsNotCheckedInTime` but no partyIds. It is not in the `liveness` and `readiness` groups, so the service keeps
+taking traffic. After a run where anything failed, `protection-refresh` under `dept44CompositeScheduler` is `RESTRICTED`
+with the number of failures, and so is the service's overall status, until a later run succeeds.
 
 1. Read the job's log from the night. `Citizen did not answer in the nightly check's pass over persons` means a
-   timeout, 5xx or an open circuit breaker. `was refused (Citizen answered 401 Unauthorized)` means that the permission
+   timeout, 5xx or an open circuit breaker. `was refused (citizen answered 401 Unauthorized` means that the permission
    in Metakatalogen is missing, as described in [Citizen answers 401](#citizen-answers-401).
+   `A batch in the nightly check's pass over persons failed` with another 4xx from Citizen means that Citizen refused
+   the call for that batch, perhaps because of a single person in it. The whole batch is left unchecked every night until
+   the cause is fixed.
 2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
 3. Check that the job ran at all: its start and end are logged as `Scheduled method protection-refresh start` and
    `done`. A run that takes longer than `maximum-execution-time` is not stopped, but makes `protection-refresh`
