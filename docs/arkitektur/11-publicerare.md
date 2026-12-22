@@ -57,10 +57,10 @@ avviker från punkt 2–6 enligt [beslut 107], [beslut 108] och [beslut 110], se
      gäller också byggr-integrator och invoice-cache.
    - Efter en avbruten körning hoppar podden över körningarna efter commit i ett schemaläggningsintervall, så att bara
      den schemalagda körningen försöker igen ([beslut 115]).
-   - Med `integration.party-overview.relay.enabled: false` körs relayn inte, varken efter commit eller schemalagt, men
-     outbox-raderna skrivs ändå. Förvalet är `true`. När egenskapen slås på igen publicerar relayn raderna i ordning. Så
-     pausas en källa ([§12.2], [beslut 117]). Health-indikatorn för den äldsta raden larmar under en lång paus. Det
-     gäller också byggr-integrator och invoice-cache.
+   - Med `integration.party-overview.outbox-publisher.enabled: false` körs relayn inte, varken efter commit eller
+     schemalagt, men outbox-raderna skrivs ändå. Förvalet är `true`. När egenskapen slås på igen publicerar relayn
+     raderna i ordning. Så pausas en källa ([§12.2], [beslut 117]). Health-indikatorn för den äldsta raden larmar under
+     en lång paus. Det gäller också byggr-integrator och invoice-cache.
    - En health-indikator blir `DOWN` när den äldsta väntande raden är äldre än en konfigurerbar gräns, som
      `ProcessEventRelay.findHealthFault` i SM. Annars märks det inte om publiceringen har stannat, t.ex. för att
      brokern returnerar meddelandena.
@@ -112,6 +112,17 @@ avviker från punkt 2–6 enligt [beslut 107], [beslut 108] och [beslut 110], se
    headrar enligt [§3.1]. `cloudEvents:source` är publicerarens källnamn i tabellen i [§3.2], och headern är det enda
    som visar vilken källa ett meddelande kommer från. AMQP-användaren skapas i rabbitmq-topology, och tjänsten läser
    användarnamn och lösenord ur secreten `api-fabriken-<tjänst>-user-credentials` i sitt namespace ([§3.2]).
+10. **Namn ([beslut 120]):** Klasserna och inställningarna för outboxen heter lika hos alla publicerare. En publicerare
+    som avviker enligt [§11.7] eller [§11.8] använder namnen för de delar den har.
+    - `PartyOverviewOutboxWriter` skriver raden (punkt 2).
+    - `PartyOverviewOutboxPublisher` är relayn (punkt 3). Den publicerar de väntande raderna med `publishWaiting()`.
+    - `PartyOverviewOutboxPublisherRunner` startar relayn efter commit och schemalagt. Den finns bara när både
+      `dept44.rabbitmq.enabled` och `integration.party-overview.outbox-publisher.enabled` är på, med
+      `@ConditionalOnProperty`.
+    - `PartyOverviewOutboxEntity` och `PartyOverviewOutboxRepository` hör till tabellen, och
+      `PartyOverviewOutboxHealthIndicator` larmar när den äldsta raden är för gammal.
+    - Relayns inställningar ligger under `integration.party-overview.outbox-publisher`, och schemat och låset under
+      `scheduler.party-overview-outbox-publisher`. Låset heter `party_overview_outbox_publisher`.
 
 ## 11.2 SupportManagement (`ERRAND`)
 
@@ -553,4 +564,5 @@ faktura ändrades, så invoice-cache hittar ändringarna själv och publicerar d
 [beslut 115]: 00-beslutslogg.md#beslut-115-relayn-avbryter-körningen-vid-första-misslyckade-publicering
 [§12.2]: 12-drift.md#122-larm-för-oklassade-partsroller
 [beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
+[beslut 120]: 00-beslutslogg.md#beslut-120-outboxens-klasser-och-inställningar-heter-lika-hos-alla-publicerare
 
