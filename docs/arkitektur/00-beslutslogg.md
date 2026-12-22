@@ -2167,13 +2167,14 @@ lyssnarna, de schemalagda jobben och resten av REST ([§12]). Träffen behöver 
 ## Beslut 124: Begränsade ärenden i SM publiceras maskerade
 
 Ett ärende i SupportManagement med begränsad åtkomst publiceras som ett maskerat `UPDATE` med
-`object.restricted = true`, aldrig som `DELETE` ([§11.2]). party-overview maskerar hela objektet ([§3.5]):
+`object.restricted = true`. Begränsningen ger aldrig i sig ett `DELETE`, men ett ärende som inte ska synas av ett annat
+skäl publiceras som `DELETE` också när det är begränsat ([§11.2]). party-overview maskerar hela objektet ([§3.5]):
 
 - Varje engagemang i objektet finns kvar med referens, status och titeln `Begränsad åtkomst`, också hos parter som inte
   är ärendeägare. De har ingen kategori, inga datum från källan och inga kontaktrader.
 - Historiken döljs för alla, också den som sparades före begränsningen. Den raderas inte och visas igen när
   begränsningen hävs.
-- Kundens namn och adresser ändras inte, och inga engagemang tas bort.
+- Kundens namn och adresser ändras inte, skyddet från källan står kvar och inga engagemang tas bort.
 - Den tekniska loggen lämnar inte ut versionen för ett maskerat meddelande, och meddelandet ändrar inte
   `sourceModified` på ett engagemang som finns.
 

@@ -379,7 +379,9 @@ Det tillämpas som ett annat `UPDATE`, efter samma versionsmatris ([§3.4]), men
   `valid_from` och `valid_to` blir null, oavsett vad meddelandet har i de fälten.
 - **Kontaktraderna töms** på varje engagemang i objektet: kundens egna kanaler och objektets kontaktpersoner ([§5.3]).
   Meddelandet ger inga nya.
-- **Roller och `party_protection`** skrivs bara för kunderna i meddelandet. Övriga kunders engagemang behåller sina.
+- **Rollerna** skrivs bara för kunderna i meddelandet. Övriga kunders engagemang behåller sina.
+- **`party_protection`** ändras inte på ett engagemang som finns, eftersom ett maskerat meddelande saknar `protection`.
+  En begränsning sänker därför aldrig kundens skyddsnivå.
 - **Namn och adresser** ändras aldrig ([§5.2]), så steg 3 räknar bara om skyddsnivån.
 - **`source_modified`** ändras inte på ett engagemang som finns. Ett nytt engagemang får tidpunkten då meddelandet
   tillämpades. Kundvyn visar därför inte när någon senast arbetade med objektet, och objektet flyttas inte i listan.

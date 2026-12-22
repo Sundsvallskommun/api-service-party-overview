@@ -1137,18 +1137,22 @@ att ta reda på står i [§13.1].
 - Med `integration.party-overview.outbox-publisher.enabled: false` publicerar relayn inget, och outbox-raderna skrivs
   ändå. När egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 - Ett ärende med begränsad åtkomst publiceras som `UPDATE` med `restricted = true`, `reference`, `status`, `namespace`
-  och titeln `Begränsad åtkomst`, och aldrig som `DELETE`. Meddelandet har inte `category`, `sourceCreated` eller
-  `sensitive` ([§11.2], [beslut 124]).
+  och titeln `Begränsad åtkomst`, och begränsningen ger aldrig i sig ett `DELETE`. Meddelandet har
+  inte `category`, `sourceCreated` eller `sensitive` ([§11.2], [beslut 124]).
 - Det maskerade meddelandets parter är bara stakeholders vars `role` innehåller `PRIMARY`, oavsett skiftläge, med id,
   partytyp och roll. Namn, adresser och kanaler finns inte. Ett ärende utan ägare publiceras med en tom lista.
 - Medan ärendet är begränsat ger en ändring av begränsningen, statusen eller ägarna en outbox-rad, och ingen annan
-  ändring gör det, utom en radering eller restore. Meddelandets aktiviteter är bara begränsningen och statusändringar,
-  utan `performedBy`.
+  ändring gör det, utom en radering, en restore och ett utkast som skickas in. Meddelandets
+  aktiviteter är bara begränsningen och statusändringar, utan `performedBy`.
 - Begränsas ärendet medan en äldre outbox-rad väntar blir meddelandet maskerat, utan den radens övriga aktiviteter och
   utan `performedBy`.
 - När begränsningen hävs publiceras hela ärendet med högre version, `restricted = false` och en aktivitet för
   hävningen.
 - Soft delete av ett begränsat ärende publiceras som `DELETE`, och restore som ett maskerat `UPDATE`.
+- Ett begränsat ärende som är ett utkast, eller som ligger i ett namespace utan opt-in eller med åtkomstkontroll,
+  publiceras som `DELETE` när relayn når det, inte maskerat ([§11.2]).
+- Ett begränsat utkast som skickas in ger en outbox-rad och publiceras som ett maskerat `UPDATE`, också när statusen och
+  ägarna är desamma.
 - Ett ärende som är markerat som känsligt publiceras med `sensitive = true` i varje meddelande så länge det inte är
   begränsat. Både att sätta och att ta bort markeringen ger en outbox-rad.
 
@@ -1168,6 +1172,8 @@ att ta reda på står i [§13.1].
 - Pågående ändringar publiceras i rätt ordning per ärende.
 - Ärenden med begränsad åtkomst publiceras maskerade, som `UPDATE` med `restricted = true`, och känsliga ärenden utan
   begränsning med `sensitive = true` ([§11.2], [beslut 124]).
+- Körs jobbet med ett namespace utan opt-in publiceras också namespacets begränsade ärenden som `DELETE`, och detsamma
+  gäller ett begränsat utkast ([§11.2]).
 
 ## CD1 — Casedata: outbox, relay och publicering
 
@@ -2150,6 +2156,7 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
   ärendets kunder genom ärendet medan det är begränsat. När begränsningen har hävts gör den det (`CustomerSearchIT`).
 - Kundens namn och adresser från alla källor är oförändrade efter ett maskerat meddelande, också när meddelandet har ett
   namn. Ett maskerat meddelande utan parter tar inte bort något engagemang.
+- En kund vars skyddsnivå kommer från källans `protection` behåller nivån när objektet begränsas.
 - Ett engagemang vars part har en roll utan klassning maskeras också ([§5.3]).
 - När begränsningen hävs får en part som lades till under tiden sitt engagemang, och en part som togs bort förlorar
   sitt.

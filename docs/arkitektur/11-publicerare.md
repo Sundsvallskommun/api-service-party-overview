@@ -156,14 +156,17 @@ avviker från punkt 2–6 enligt [beslut 107], [beslut 108] och [beslut 110], se
 - **Utkast:** Ärenden med `lifecycle = DRAFT` ger ingen outbox-rad. Når grundladdningen ett utkast publicerar relayn
   `DELETE` ([beslut 26]). När ett utkast skickas in publiceras det som `UPDATE`.
 - **Begränsad åtkomst ([beslut 124]):** Ett ärende är begränsat när dess lista med behöriga användare inte är tom. Det
-  publiceras som ett maskerat `UPDATE`, aldrig som `DELETE`:
+  publiceras som ett maskerat `UPDATE`, och begränsningen ger aldrig i sig ett `DELETE`:
+  - Reglerna för `DELETE` i [§11.1] prövas först. Är ärendet raderat, ett utkast, i ett namespace utan opt-in eller i
+    ett med åtkomstkontroll publiceras `DELETE`, också när det är begränsat. Annars publiceras det maskerat.
   - `object` har `restricted = true`, `reference`, `status` och titeln `Begränsad åtkomst`, och meddelandet har
     `namespace`. `category`, `sourceCreated`, `sensitive` och allt annat om ärendet utelämnas.
   - Parterna är ärendeägarna: stakeholders vars `role` innehåller `PRIMARY`, oavsett skiftläge. De skickas bara med id,
     partytyp och roll, enligt reglerna under **Parter**. Namn, adresser och kanaler skickas inte. Meddelandet är en egen
     projektion, smalare än SM:s maskerade vy, som visar ägarnas namn. Har ärendet ingen ägare är `parties` en tom lista.
-  - Outbox-raden skrivs bara när det som meddelandet visar ändras: begränsningen, statusen eller ägarna. Aktiviteterna
-    är bara begränsningen och statusändringar, utan `performedBy`.
+  - Outbox-raden skrivs bara när det som meddelandet visar ändras: begränsningen, statusen eller ägarna. En radering,
+    en restore och ett utkast som skickas in ger alltid en rad. Aktiviteterna är bara begränsningen och statusändringar,
+    utan `performedBy`.
   - Relayn avgör efter ärendets aktuella tillstånd om meddelandet är maskerat. Är det maskerat tar den bort andra
     aktiviteter, och `performedBy` på dem som är kvar, också ur rader som skrevs innan ärendet begränsades.
   - `version` och `sourceModified` är som för andra ärenden. party-overview döljer det de skulle visa ([§3.5], [§8.1]).
