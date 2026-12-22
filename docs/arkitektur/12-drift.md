@@ -264,9 +264,10 @@ resilience4j:
   `GET /{municipalityId}/party-roles/{source}`, och klassas med `PUT` på källans URI, som ersätter källans rader, också
   de med `UNCLASSIFIED` ([§6.1]). Objekten med rollen räknas om vid nästa ändring i källan eller vid en grundladdning,
   men aktiviteterna från tiden innan kommer inte tillbaka ([§13.3]). README beskriver det.
-- En källa pausas hos publiceraren med `integration.party-overview.relay.enabled: false` ([§11.1], [beslut 117]).
-  Ändringarna väntar då i outboxen, och publicerarens health-indikator larmar när den äldsta raden blir för gammal. Att
-  ta bort källan ur `integration.sources` pausar den inte, eftersom lyssnaren då hoppar över dess meddelanden ([§3.1]).
+- En källa pausas hos publiceraren med `integration.party-overview.outbox-publisher.enabled: false` ([§11.1],
+  [beslut 117]). Ändringarna väntar då i outboxen, och publicerarens health-indikator larmar när den äldsta raden blir
+  för gammal. Att ta bort källan ur `integration.sources` pausar den inte, eftersom lyssnaren då hoppar över dess
+  meddelanden ([§3.1]).
 - En källa tas bort i den här ordningen. Läser en annan konsument källan fortsätter publiceraren att publicera, och steg
   1 och 2 hoppas över:
   1. Publiceraren slutar skriva källans ändringar i outboxen, och relayn får köra tills outboxen är tom.

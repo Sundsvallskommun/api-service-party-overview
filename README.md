@@ -462,9 +462,9 @@ setting. A message that is applied without roles gives no customer, and each of 
 The roles of a new source are set after its row in `integration.sources` is deployed, since `PUT` gives 400 for it until
 then, but before the source starts to publish.
 
-To pause a source, set `integration.party-overview.relay.enabled` to `false` in its publisher. Its changes wait in the
-publisher's outbox, and the publisher's health indicator goes `DOWN` when the oldest row gets too old. Removing the
-source from `integration.sources` does not pause it, since party-overview then skips its messages.
+To pause a source, set `integration.party-overview.outbox-publisher.enabled` to `false` in its publisher. Its changes
+wait in the publisher's outbox, and the publisher's health indicator goes `DOWN` when the oldest row gets too old.
+Removing the source from `integration.sources` does not pause it, since party-overview then skips its messages.
 
 To remove a source, follow these steps. If another consumer still reads the source, the publisher keeps publishing and
 steps 1 and 2 are skipped.

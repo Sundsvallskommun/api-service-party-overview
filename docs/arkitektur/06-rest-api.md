@@ -444,7 +444,7 @@ kroppen ([beslut 46]).
 - `failAfter(search.timeout)`, med förvalet `PT5S` under klientens `read_timeout` ([§12]), så att en sökning som
   OpenSearch inte hinner svara på ger 504 och inte 503.
 
-*Träffarna* ([beslut 120]):
+*Träffarna* ([beslut 123]):
 
 - OpenSearch ger kundernas `id` i sökningens ordning. Sökningen görs med en `EntityManager` utan transaktion, så ingen
   databasanslutning hålls medan OpenSearch svarar.
@@ -522,5 +522,5 @@ Kroppens `toString` utelämnar frågan.
 [beslut 103]: 00-beslutslogg.md#beslut-103-engagemang-och-arbetsställen-har-kundens-skyddsnivå
 [beslut 115]: 00-beslutslogg.md#beslut-115-relayn-avbryter-körningen-vid-första-misslyckade-publicering
 [beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
-[beslut 120]: 00-beslutslogg.md#beslut-120-sökningen-hämtar-kundernas-id-och-läser-träffarna-själv
+[beslut 123]: 00-beslutslogg.md#beslut-123-sökningen-hämtar-kundernas-id-och-läser-träffarna-själv
 

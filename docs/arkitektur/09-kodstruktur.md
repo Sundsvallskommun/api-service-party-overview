@@ -89,7 +89,7 @@ se.sundsvall.partyoverview
 │  │                            SearchAnalysisConfigurer, OpenSearchHealthIndicator, SearchMappingState (om
 │  │                            mappningen inte gick att uppdatera), OpenSearchClient (Hibernate Searchs REST-klient
 │  │                            och indexets skrivnamn), CustomerSearchIndex (frågan mot OpenSearch, som ger
-│  │                            kundernas id, beslut 120), CustomerQuery (frågans värden)
+│  │                            kundernas id, beslut 123), CustomerQuery (frågans värden)
 │  ├─ rabbitmq/                 MessageListener, MessageBodyReader (den strikta läsningen av kroppen),
 │  │  │                         RegistryChangeListener, DeadLetterHealthIndicator
 │  │  └─ configuration/         SourceProperties (kön, källorna och dead letter-suffixet),

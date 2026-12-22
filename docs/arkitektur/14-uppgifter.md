@@ -1126,8 +1126,8 @@ att ta reda på står i [§13.1].
   brokern ([§11.1]).
 - Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
   körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
-- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
-  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
+- Med `integration.party-overview.outbox-publisher.enabled: false` publicerar relayn inget, och outbox-raderna skrivs
+  ändå. När egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## SM2 — SupportManagement: grundladdning
 
@@ -1188,8 +1188,8 @@ att ta reda på står i [§13.1].
   brokern ([§11.1]).
 - Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
   körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
-- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
-  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
+- Med `integration.party-overview.outbox-publisher.enabled: false` publicerar relayn inget, och outbox-raderna skrivs
+  ändå. När egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## CD2 — Casedata: grundladdning
 
@@ -1245,8 +1245,8 @@ att ta reda på står i [§13.1].
   brokern ([§11.1]).
 - Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
   körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
-- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
-  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
+- Med `integration.party-overview.outbox-publisher.enabled: false` publicerar relayn inget, och outbox-raderna skrivs
+  ändå. När egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## PA2 — party-assets: grundladdning via outbox
 
@@ -1314,8 +1314,8 @@ att ta reda på står i [§13.1].
   brokern ([§11.1]).
 - Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
   körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
-- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
-  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
+- Med `integration.party-overview.outbox-publisher.enabled: false` publicerar relayn inget, och outbox-raderna skrivs
+  ändå. När egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## CT3 — contract: grundladdning
 
@@ -1517,8 +1517,8 @@ att ta reda på står i [§13.1].
   brokern ([§11.1]).
 - Båda körningarna tar samma ShedLock-lås, och en körning efter commit hoppas över när låset är taget. Efter en avbruten
   körning gör podden inga körningar efter commit förrän ett schemaläggningsintervall har gått ([beslut 115]).
-- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
-  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
+- Med `integration.party-overview.outbox-publisher.enabled: false` publicerar relayn inget, och outbox-raderna skrivs
+  ändå. När egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 
 ## CS2 — ContactSettings: grundladdning
 
@@ -1890,8 +1890,8 @@ att ta reda på står i [§13.1].
 - En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Ett `AmqpException` från
   publiceringen avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än
   gränsen i konfigurationen.
-- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
-  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
+- Med `integration.party-overview.outbox-publisher.enabled: false` publicerar relayn inget, och outbox-raderna skrivs
+  ändå. När egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 - Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
 
 ## BY4 — ByggR: grundladdning och vitlistor
@@ -2071,8 +2071,8 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad. Fakturainnehå
 - En publicering som misslyckas ligger kvar i outboxen och skickas vid nästa körning. Ett `AmqpException` från
   publiceringen avbryter körningen ([§11.1]). Health-indikatorn blir `DOWN` när den äldsta väntande raden är äldre än
   gränsen i konfigurationen.
-- Med `integration.party-overview.relay.enabled: false` publicerar relayn inget, och outbox-raderna skrivs ändå. När
-  egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
+- Med `integration.party-overview.outbox-publisher.enabled: false` publicerar relayn inget, och outbox-raderna skrivs
+  ändå. När egenskapen är `true` igen publiceras raderna i ordning ([§11.1], [beslut 117]).
 - Ett meddelande som publiceras i testmiljön hamnar i `api-fabriken.party-overview.crm-object`.
 
 ## IC3 — invoice-cache: grundladdning
