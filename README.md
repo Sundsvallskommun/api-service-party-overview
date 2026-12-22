@@ -532,11 +532,12 @@ taking traffic. After a run where anything failed, `protection-refresh` under `d
 with the number of failures, and so is the service's overall status, until a later run succeeds.
 
 1. Read the job's log from the night. `Citizen did not answer in the nightly check's pass over persons` means a
-   timeout, 5xx or an open circuit breaker. `was refused (citizen answered 401 Unauthorized` means that the permission
+   timeout, 408, 429, 5xx or an open circuit breaker. `was refused (citizen answered 401 Unauthorized` means that the permission
    in Metakatalogen is missing, as described in [Citizen answers 401](#citizen-answers-401).
-   `A batch in the nightly check's pass over persons failed` with another 4xx from Citizen means that Citizen refused
-   the call for that batch, perhaps because of a single person in it. The whole batch is left unchecked every night until
-   the cause is fixed.
+   `A batch in the nightly check's pass over persons failed (citizen answered 400 Bad Request)`, or another 4xx, means
+   that Citizen did not accept the call for some of the persons in the batch, possibly because of a single one. None of
+   the up to `protection.batch-size` persons in the batch is then checked, also when Citizen answered for the persons in
+   another municipality. The next run tries again, and fails the same way for as long as the cause remains.
 2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
 3. Check that the job ran at all: its start and end are logged as `Scheduled method protection-refresh start` and
    `done`. A run that takes longer than `maximum-execution-time` is not stopped, but makes `protection-refresh`
