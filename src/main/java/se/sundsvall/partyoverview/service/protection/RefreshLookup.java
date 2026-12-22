@@ -46,7 +46,7 @@ public class RefreshLookup {
 	 * @param  unanswered counts the integrations that did not answer
 	 * @return            the answer, or empty when LegalEntity did not answer
 	 */
-	Optional<CompanyAnswer> company(final CustomerState state, final boolean profile, final UnansweredLookups unanswered) {
+	Optional<CompanyAnswer> lookUpCompany(final CustomerState state, final boolean profile, final UnansweredLookups unanswered) {
 		final var key = new LockKey(state.getMunicipalityId(), state.getPartyId());
 		final var called = OffsetDateTime.now(systemDefault()).truncatedTo(MICROS);
 		final var noAnswer = new AtomicBoolean();
@@ -77,15 +77,15 @@ public class RefreshLookup {
 	 * @return                      the answers for the persons that Citizen answered for
 	 * @throws AccessRefusedProblem when Citizen denies the service access
 	 */
-	List<PersonAnswer> persons(final List<PersonToCheck> persons, final UnansweredLookups unanswered, final RefreshRun run) {
+	List<PersonAnswer> lookUpPersons(final List<PersonToCheck> persons, final UnansweredLookups unanswered, final RefreshRun run) {
 		final var byMunicipality = new TreeMap<String, List<String>>();
 		persons.forEach(person -> byMunicipality.computeIfAbsent(person.getMunicipalityId(), _ -> new ArrayList<>()).add(person.getPartyId()));
 		return byMunicipality.entrySet().stream()
-			.flatMap(entry -> persons(entry.getKey(), entry.getValue(), unanswered, run))
+			.flatMap(entry -> lookUpPersons(entry.getKey(), entry.getValue(), unanswered, run))
 			.toList();
 	}
 
-	private Stream<PersonAnswer> persons(final String municipalityId, final List<String> partyIds, final UnansweredLookups unanswered, final RefreshRun run) {
+	private Stream<PersonAnswer> lookUpPersons(final String municipalityId, final List<String> partyIds, final UnansweredLookups unanswered, final RefreshRun run) {
 		try {
 			return askCitizen(municipalityId, partyIds, unanswered);
 		} catch (final AccessRefusedProblem refusal) {
@@ -98,7 +98,7 @@ public class RefreshLookup {
 			if (run.takeSplit()) {
 				final var middle = partyIds.size() / 2;
 				return Stream.of(partyIds.subList(0, middle), partyIds.subList(middle, partyIds.size()))
-					.flatMap(half -> persons(municipalityId, half, unanswered, run));
+					.flatMap(half -> lookUpPersons(municipalityId, half, unanswered, run));
 			}
 			run.failed(PERSONS, BATCH, badRequest);
 			return Stream.empty();

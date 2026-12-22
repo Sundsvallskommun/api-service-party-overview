@@ -11,9 +11,7 @@ import se.sundsvall.partyoverview.service.customer.CustomerDeletion;
 import se.sundsvall.partyoverview.service.model.LockKey;
 import se.sundsvall.partyoverview.service.technicallog.TechnicalLogWriter;
 
-import static se.sundsvall.partyoverview.integration.db.model.ContactType.CUSTOMER;
 import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
-import static se.sundsvall.partyoverview.integration.db.model.Outcome.STALE_MESSAGE_IGNORED;
 import static se.sundsvall.partyoverview.service.message.VersionDecision.APPLY_WITH_HISTORY;
 import static se.sundsvall.partyoverview.service.message.VersionDecision.MARK_DELETED;
 import static se.sundsvall.partyoverview.service.message.VersionDecision.REMOVE;

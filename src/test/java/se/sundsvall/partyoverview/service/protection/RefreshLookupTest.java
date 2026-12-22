@@ -51,7 +51,7 @@ class RefreshLookupTest {
 		final var bad = persons.get(37).getPartyId();
 		answer400For(Set.of(bad));
 
-		final var answers = refreshLookup.persons(persons, new UnansweredLookups(), run);
+		final var answers = refreshLookup.lookUpPersons(persons, new UnansweredLookups(), run);
 
 		assertThat(answers).extracting(PersonAnswer::partyId).containsExactlyElementsOf(partyIds(persons).stream().filter(partyId -> !partyId.equals(bad)).toList());
 		assertThat(run.summary()).isEqualTo("Failures in the nightly check: 1. What failed is tried again in the next run. Failed partyIds: " + bad);
@@ -67,7 +67,7 @@ class RefreshLookupTest {
 		final var batches = List.of(persons(100), persons(100), persons(100));
 		answer400For(Set.copyOf(batches.stream().flatMap(batch -> partyIds(batch).stream()).toList()));
 
-		batches.forEach(batch -> assertThat(refreshLookup.persons(batch, new UnansweredLookups(), run)).isEmpty());
+		batches.forEach(batch -> assertThat(refreshLookup.lookUpPersons(batch, new UnansweredLookups(), run)).isEmpty());
 
 		verify(partyLookupMock, times(203)).citizens(anyString(), anyCollection(), any());
 		assertThat(run.summary())
@@ -84,7 +84,7 @@ class RefreshLookupTest {
 		when(partyLookupMock.citizens(anyString(), argThat(partyIds -> partyIds != null && partyIds.size() == 1), any())).thenThrow(new AccessRefusedProblem("citizen answered 401 Unauthorized"));
 		final var unanswered = new UnansweredLookups();
 
-		assertThatThrownBy(() -> refreshLookup.persons(persons, unanswered, run)).isInstanceOf(AccessRefusedProblem.class);
+		assertThatThrownBy(() -> refreshLookup.lookUpPersons(persons, unanswered, run)).isInstanceOf(AccessRefusedProblem.class);
 		assertThat(run.failures()).isZero();
 	}
 

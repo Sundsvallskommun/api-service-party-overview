@@ -61,7 +61,7 @@ public class CustomerSearchService {
 	private static final Logger LOG = LoggerFactory.getLogger(CustomerSearchService.class);
 	private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]++");
 	private static final Pattern PHONE_NUMBER = Pattern.compile("[0-9\\p{javaWhitespace}+()-]++");
-	private static final Pattern DIGIT = Pattern.compile("[0-9]");
+	private static final Pattern DIGIT = Pattern.compile("\\d");
 	private static final Pattern WHITESPACE = Pattern.compile("\\p{javaWhitespace}");
 
 	private final SearchAvailability searchAvailability;

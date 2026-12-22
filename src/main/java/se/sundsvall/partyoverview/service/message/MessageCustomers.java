@@ -26,7 +26,6 @@ import se.sundsvall.partyoverview.service.technicallog.TechnicalLogWriter;
 
 import static java.util.stream.Collectors.toMap;
 import static se.sundsvall.partyoverview.integration.db.model.AddressType.CITIZEN_TYPES;
-import static se.sundsvall.partyoverview.integration.db.model.ContactType.CUSTOMER;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.PROTECTION_CHANGED;
 import static se.sundsvall.partyoverview.integration.db.model.ProtectionLevel.NONE;
 import static se.sundsvall.partyoverview.service.util.EmbeddableCopyUtil.copyOf;

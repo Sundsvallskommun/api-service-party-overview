@@ -16,7 +16,6 @@ import se.sundsvall.partyoverview.service.model.PartyChange;
 import se.sundsvall.partyoverview.service.technicallog.TechnicalLogWriter;
 
 import static se.sundsvall.partyoverview.integration.db.model.ContactType.CUSTOMER;
-import static se.sundsvall.partyoverview.integration.db.model.Operation.DELETE;
 import static se.sundsvall.partyoverview.integration.db.model.Outcome.CUSTOMER_UPDATED;
 import static se.sundsvall.partyoverview.service.message.VersionDecision.STALE;
 import static se.sundsvall.partyoverview.service.util.EmbeddableCopyUtil.copyOf;

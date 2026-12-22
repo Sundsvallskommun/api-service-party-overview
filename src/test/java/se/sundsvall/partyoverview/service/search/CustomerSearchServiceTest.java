@@ -211,7 +211,7 @@ class CustomerSearchServiceTest {
 	}
 
 	private static Stream<Arguments> failures() {
-		final var request = "Request: POST /customer-read/_search with parameters {} and 1 objects in payload: '{\"query\":\"%s Andersson\"}'\n".formatted(SECRET);
+		final var request = "Request: POST /customer-read/_search with parameters {} and 1 objects in payload: '{\"query\":\"" + SECRET + " Andersson\"}'\n";
 		return Stream.of(
 			arguments("a timeout", new SearchTimeoutException("HSEARCH400590: Request execution exceeded the timeout of 5s. " + request), GATEWAY_TIMEOUT,
 				CustomerSearchService.TIMED_OUT, "OpenSearch did not answer in time: SearchTimeoutException, HSEARCH400590"),

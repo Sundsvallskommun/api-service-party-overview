@@ -69,6 +69,7 @@ public class ProtectionRefreshService {
 
 	private static final Logger LOG = LoggerFactory.getLogger(ProtectionRefreshService.class);
 	private static final int TOMBSTONE_DAYS = 30;
+	private static final String COMPANIES = "companies";
 
 	private final CustomerRepository customerRepository;
 	private final ContactRepository contactRepository;
@@ -195,7 +196,7 @@ public class ProtectionRefreshService {
 		final var night = LocalDate.now(clock);
 		final var unanswered = new UnansweredLookups();
 		final var notFound = new AtomicInteger();
-		final var found = run.forEachBatch("companies",
+		final var found = run.forEachBatch(COMPANIES,
 			(afterId, limit) -> customerRepository.findStatesByPartyTypeAndIdGreaterThanOrderByIdAsc(ENTERPRISE, afterId, limit), CustomerState::getId,
 			companies -> {
 				final var answers = select(companies, night).stream()
@@ -209,7 +210,7 @@ public class ProtectionRefreshService {
 				notFound.addAndGet(written.notFound());
 				return written.found();
 			});
-		unanswered.log("companies");
+		unanswered.log(COMPANIES);
 		LOG.info("The nightly check wrote LegalEntity's answers for {} company customers, and marked {} that LegalEntity does not know", found, notFound);
 	}
 
@@ -220,11 +221,11 @@ public class ProtectionRefreshService {
 	 */
 	private Optional<CompanyAnswer> lookUp(final SelectedCompany company, final UnansweredLookups unanswered, final RefreshRun run) {
 		try {
-			return refreshLookup.company(company.state(), company.profile(), unanswered);
+			return refreshLookup.lookUpCompany(company.state(), company.profile(), unanswered);
 		} catch (final AccessRefusedProblem refusal) {
 			throw refusal;
 		} catch (final RuntimeException e) {
-			run.failed("companies", "company", company.state().getPartyId(), e);
+			run.failed(COMPANIES, "company", company.state().getPartyId(), e);
 			return Optional.empty();
 		}
 	}
@@ -267,7 +268,7 @@ public class ProtectionRefreshService {
 		final var written = run.forEachBatch(RefreshLookup.PERSONS, (afterId, limit) -> registryPersonRepository.findByIdGreaterThanAndCheckedIsNullOrIdGreaterThanAndCheckedLessThanOrderByIdAsc(afterId, afterId, started, limit),
 			PersonToCheck::getId,
 			persons -> {
-				final var answers = refreshLookup.persons(persons, unanswered, run);
+				final var answers = refreshLookup.lookUpPersons(persons, unanswered, run);
 				return answers.isEmpty() ? 0 : deadlockRetry.execute(() -> protectionRefreshWriter.writePersons(context, answers));
 			});
 		unanswered.log(RefreshLookup.PERSONS);
