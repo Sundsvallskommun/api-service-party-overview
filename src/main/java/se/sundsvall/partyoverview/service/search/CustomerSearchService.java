@@ -62,7 +62,8 @@ public class CustomerSearchService {
 	private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]++");
 	private static final Pattern PHONE_NUMBER = Pattern.compile("[0-9\\p{javaWhitespace}+()-]++");
 	private static final Pattern DIGIT = Pattern.compile("\\d");
-	private static final Pattern WHITESPACE = Pattern.compile("\\p{javaWhitespace}");
+	/** The spaces that a line is not broken at, which neither {@link String#strip} nor {@code javaWhitespace} covers. */
+	private static final Pattern NO_BREAK_SPACE = Pattern.compile("[\\u00A0\\u2007\\u202F]");
 
 	private final SearchAvailability searchAvailability;
 	private final SearchProperties searchProperties;
@@ -80,7 +81,8 @@ public class CustomerSearchService {
 	/**
 	 * Searches the municipality's customers. Every word must be found in some field of the customer. The phone fields
 	 * are searched too when the query has only digits, white space, {@code +}, {@code -}, {@code (} and {@code )}, with at
-	 * least one digit, and the reference fields when it has no white space. Must not be called in a transaction.
+	 * least one digit. The whole query is also compared with the references. A no-break space counts as a space. Must not
+	 * be called in a transaction.
 	 *
 	 * @param  municipalityId   the municipality
 	 * @param  search           the query, which is not blank, and the kind of party
@@ -96,7 +98,7 @@ public class CustomerSearchService {
 	 */
 	public Page<CustomerSearchHit> search(final String municipalityId, final CustomerSearch search, final List<String> namespaces, final Pageable pageable) {
 		searchAvailability.verifyEnabled();
-		final var text = search.getQuery().strip();
+		final var text = NO_BREAK_SPACE.matcher(search.getQuery()).replaceAll(" ").strip();
 		verifyWithinLimits(text, pageable);
 
 		final var hits = searchIndex(toQuery(municipalityId, search.getPartyType(), text, namespaces, pageable.getSort()), pageable);
@@ -114,8 +116,8 @@ public class CustomerSearchService {
 	}
 
 	private CustomerQuery toQuery(final String municipalityId, final String partyType, final String text, final List<String> namespaces, final Sort sort) {
-		return new CustomerQuery(municipalityId, partyType == null ? null : PartyType.valueOf(partyType), text, namespaces, isPhoneNumber(text), !WHITESPACE.matcher(text).find(),
-			order(sort), searchProperties.timeout());
+		return new CustomerQuery(municipalityId, partyType == null ? null : PartyType.valueOf(partyType), text, namespaces, isPhoneNumber(text), order(sort),
+			searchProperties.timeout());
 	}
 
 	private CustomerHits searchIndex(final CustomerQuery query, final Pageable pageable) {

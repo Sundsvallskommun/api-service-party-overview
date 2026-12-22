@@ -2,6 +2,7 @@ package se.sundsvall.partyoverview.service.util;
 
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
 import java.util.stream.Stream;
@@ -67,6 +68,8 @@ class SearchFailureUtilTest {
 		return Stream.of(
 			arguments("a search that was given up", new SearchTimeoutException("HSEARCH400590: Request execution exceeded the timeout of 5s. " + request), true, false),
 			arguments("a timeout as the cause", new SearchException("HSEARCH400007: Elasticsearch request failed", new SearchTimeoutException("timed out")), true, false),
+			arguments("a socket that timed out first", new SearchException("HSEARCH400007: Elasticsearch request failed", new SocketTimeoutException("5,000 milliseconds timeout")),
+				true, false),
 			arguments("a timeout in OpenSearch", new SearchException("HSEARCH400010: Elasticsearch response indicates a timeout (HTTP status 408)"), true, false),
 			arguments("too many nested clauses", new SearchException("HSEARCH400007: Elasticsearch request failed\n" + request + """
 				Response: 500 'Internal Server Error' from 'localhost:9200' with body {"error":{"root_cause":[{"type":"too_many_nested_clauses"}],\

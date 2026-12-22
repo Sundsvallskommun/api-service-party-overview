@@ -869,8 +869,8 @@ att ta reda på står i [§13.1].
   - låter en markering som kom in under indexeringen ligga kvar
   - ökar `attempts` bara på en rad vars dokument avvisas ensamt
   - avbryter körningen utan att ändra `attempts` när OpenSearch inte går att nå, svarar med timeout, 5xx, 429,
-    `cluster_block_exception` eller `index_not_found_exception`, eller när databasen inte går att använda. En schemalagd
-    körning som avbryts så gör jobbets health-indikator `search-index-relay` `RESTRICTED`
+    `cluster_block_exception` eller `index_not_found_exception`, eller när databasen inte går att använda. Tre
+    schemalagda körningar i rad som avbryts så gör jobbets health-indikator `search-index-relay` `RESTRICTED`
   - hoppar efter ett sådant avbrott över körningarna efter commit i `search.relay.pause-after-outage`
   - skriver ingenting när indexets skrivnamn saknas som alias
   - ökar `attempts` på en rad vars dokument inte går att bygga, och fortsätter med de andra raderna
@@ -937,9 +937,9 @@ att ta reda på står i [§13.1].
   utan omindexering. Nivåerna läses med en fråga per sida.
 
 - Ett telefonnummer hittas oavsett format, också när det bara finns i en kontaktperson i ett namespace och sökningen
-  saknar filter. Telefonfälten tas bara med när frågan består av siffror, blanksteg, `+`, `-`, `(` och `)`, och
-  referensfälten bara när frågan saknar blanksteg, med och utan filter. "Anna 070-123 45 67" träffar inte en kund som
-  har numret men inte Anna, och `KC-23020004` och `PRH-2022-000001` hittar ärendets kunder ([§6.2]).
+  saknar filter. Telefonfälten tas bara med när frågan består av siffror, blanksteg, `+`, `-`, `(` och `)`, med och utan
+  filter. "Anna 070-123 45 67" träffar inte en kund som har numret men inte Anna. `KC-23020004`, `PRH-2022-000001` och
+  `BYGG 2026-000123` hittar ärendets kunder, med och utan filter ([§6.2]).
 
 - `-zzz` söker på `zzz`, och `*` och `~` ensamma ger en tom sida, inte alla kunder i kommunen ([beslut 25b]).
 

@@ -1,6 +1,7 @@
 package se.sundsvall.partyoverview.service.util;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.sql.SQLNonTransientConnectionException;
 import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
@@ -93,7 +94,8 @@ public final class SearchFailureUtil {
 	 *                 that it timed out
 	 */
 	public static boolean isTimeout(final Throwable failure) {
-		return chain(failure).stream().anyMatch(throwable -> throwable instanceof SearchTimeoutException
+		// Hibernate Search gives the request's socket the same timeout as the search, and either can fire first
+		return chain(failure).stream().anyMatch(throwable -> throwable instanceof SearchTimeoutException || throwable instanceof SocketTimeoutException
 			|| throwable.getMessage() != null && isTimeoutCode(throwable.getMessage()));
 	}
 

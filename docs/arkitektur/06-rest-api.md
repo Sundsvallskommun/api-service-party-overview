@@ -311,8 +311,8 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
    - Om OpenSearch inte går att nå, eller svarar med timeout, 5xx, 429, `cluster_block_exception` eller
    `index_not_found_exception`, avbryts körningen. Det gäller också när svaret gäller ett enskilt dokument, t.ex. när
    indexet raderas mitt i en omgång. `attempts` ändras inte, och nästa körning försöker igen. Ett avbrott är inget fel
-   i dokumenten. En schemalagd körning som avbryts så gör jobbets health-indikator i dept44, `search-index-relay`,
-   `RESTRICTED` tills en senare körning i samma pod går igenom ([beslut 119]).
+   i dokumenten. När tre schemalagda körningar i rad i samma pod har avbrutits så blir jobbets health-indikator i
+   dept44, `search-index-relay`, `RESTRICTED` tills en senare körning i podden går igenom ([beslut 119]).
    - Om OpenSearch avvisar enskilda dokument, t.ex. vid ett mappningsfel, körs omgångens rader en och en. En rad som
    avvisas ensam får `attempts + 1`. Sedan avslutas körningen, så att raden inte försöks igen direkt, och nästa körning
    fortsätter med kön.
@@ -425,10 +425,11 @@ kroppen ([beslut 46]).
     `\*`, eftersom Lucene läser en ensam `*` som alla dokument oavsett flaggor. Den matchar då ingenting, liksom `~`.
   - en matchning av telefonnummer över de globala fälten och namespace-fälten för telefon, men bara när frågan består
     av siffror, blanksteg och tecknen `+`, `-`, `(` och `)`, med minst en siffra
-  - en matchning av referenser över de globala fälten och namespace-fälten för referenser, men bara när frågan saknar
-    blanksteg, t.ex. `KC-23020004`
+  - en matchning av hela frågan mot referenserna i de globala fälten och namespace-fälten, t.ex. `KC-23020004` och
+    `BYGG 2026-000123`
 
   Ett telefonnummer i en fråga med andra ord matchar bara kontaktfälten, i det format numret har där ([beslut 25b]).
+  Hårda blanksteg, t.ex. U+00A0 i text som är kopierad från Word, räknas som vanliga blanksteg.
 
 - Med filtret är namespace-fälten de angivna namespacenas, t.ex. `contacts_ns_a`, `engagements_ns_a`, `notes_ns_a`,
   `labels_ns_a`, `phones_ns_a` och `references_ns_a`, och klausulerna byggs med Hibernate Searchs DSL

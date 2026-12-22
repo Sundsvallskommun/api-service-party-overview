@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -137,24 +138,36 @@ class CustomerSearchServiceTest {
 
 	@ParameterizedTest(name = "\"{0}\"")
 	@CsvSource(delimiter = '|', value = {
-		"070-123 45 67| true| false",
-		"0701234567| true| true",
-		"+46 (0)70 123 45 67| true| false",
-		"'  0701234567  '| true| true",
-		"KC-23020004| false| true",
-		"Anna 070-123 45 67| false| false",
-		"Anna| false| true",
-		"+ - ( )| false| false",
-		"-()| false| true"
+		"070-123 45 67| true",
+		"0701234567| true",
+		"+46 (0)70 123 45 67| true",
+		"'  0701234567  '| true",
+		"KC-23020004| false",
+		"Anna 070-123 45 67| false",
+		"Anna| false",
+		"+ - ( )| false",
+		"-()| false"
 	})
-	void thePhoneFieldsForAPhoneNumberAndTheReferenceFieldsWithoutWhiteSpace(final String query, final boolean phone, final boolean reference) {
+	void thePhoneFieldsAreSearchedForAPhoneNumber(final String query, final boolean phone) {
 		when(customerSearchIndex.search(queryCaptor.capture(), anyInt(), anyInt())).thenReturn(new CustomerHits(List.of(), 0));
 
 		service.search(MUNICIPALITY_ID, search(query), List.of(), FIRST_PAGE);
 
 		assertThat(queryCaptor.getValue().text()).isEqualTo(query.strip());
 		assertThat(queryCaptor.getValue().phone()).isEqualTo(phone);
-		assertThat(queryCaptor.getValue().reference()).isEqualTo(reference);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"\u00A0070-123\u00A045\u00A067\u00A0", "070-123\u202F45\u202F67", "070-123\u200745\u200767"
+	})
+	void aNoBreakSpaceCountsAsASpace(final String query) {
+		when(customerSearchIndex.search(queryCaptor.capture(), anyInt(), anyInt())).thenReturn(new CustomerHits(List.of(), 0));
+
+		service.search(MUNICIPALITY_ID, search(query), List.of(), FIRST_PAGE);
+
+		assertThat(queryCaptor.getValue().text()).isEqualTo("070-123 45 67");
+		assertThat(queryCaptor.getValue().phone()).isTrue();
 	}
 
 	@Test
@@ -165,7 +178,7 @@ class CustomerSearchServiceTest {
 		service.search(MUNICIPALITY_ID, search("Anna").withPartyType("ENTERPRISE"), List.of("CONTACTCENTER", "BYGGR"), pageable);
 
 		verify(customerSearchIndex).search(queryCaptor.getValue(), 50, 25);
-		assertThat(queryCaptor.getValue()).isEqualTo(new CustomerQuery(MUNICIPALITY_ID, PartyType.ENTERPRISE, "Anna", List.of("CONTACTCENTER", "BYGGR"), false, true,
+		assertThat(queryCaptor.getValue()).isEqualTo(new CustomerQuery(MUNICIPALITY_ID, PartyType.ENTERPRISE, "Anna", List.of("CONTACTCENTER", "BYGGR"), false,
 			List.of(new CustomerQuery.Order(SortKey.NAME, Direction.DESC), new CustomerQuery.Order(SortKey.ID, Direction.DESC)), TIMEOUT));
 		verifyNoInteractions(customerSearchHitReader);
 	}

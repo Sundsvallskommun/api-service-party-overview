@@ -128,10 +128,7 @@ public class CustomerSearchIndex {
 		if (query.phone()) {
 			anyOf.add(f.match().fields(suffixes.stream().map(suffix -> PHONES + suffix).toArray(String[]::new)).matching(query.text()));
 		}
-		if (query.reference()) {
-			anyOf.add(f.match().fields(suffixes.stream().map(suffix -> REFERENCES + suffix).toArray(String[]::new)).matching(query.text()));
-		}
-		return anyOf;
+		return anyOf.add(f.match().fields(suffixes.stream().map(suffix -> REFERENCES + suffix).toArray(String[]::new)).matching(query.text()));
 	}
 
 	/**
@@ -164,9 +161,7 @@ public class CustomerSearchIndex {
 		if (query.phone()) {
 			should.add(multiMatch(query.text(), PHONES));
 		}
-		if (query.reference()) {
-			should.add(multiMatch(query.text(), REFERENCES));
-		}
+		should.add(multiMatch(query.text(), REFERENCES));
 		final var bool = new JsonObject();
 		bool.add("should", should);
 		bool.addProperty("minimum_should_match", 1);

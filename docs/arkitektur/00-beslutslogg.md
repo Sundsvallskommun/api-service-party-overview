@@ -360,8 +360,9 @@ en manuell undantagsåtgärd.
 Sökfrågan är `simple_query_string` med AND och bara flaggorna `AND`, `OR`, `PHRASE`, `PRECEDENCE`, `WHITESPACE` och
 `ESCAPE`. Klienten kan alltså varken använda full Lucene-syntax, negation, prefix eller fuzzy. Frågan har högst 10 ord,
 filtret högst 10 namespaces, och OpenSearchs `indices.query.bool.max_clause_count` är 4096 ([§6.2]). Telefonfälten
-söks bara när frågan ser ut som ett telefonnummer, och referensfälten bara när frågan saknar blanksteg. En fråga som
-bara är `*` skickas som `\*`, eftersom Lucene läser en ensam `*` som alla dokument oavsett flaggor.
+söks bara när frågan ser ut som ett telefonnummer. Referensfälten söks alltid, och hela frågan måste vara lika med
+referensen. En fråga som bara är `*` skickas som `\*`, eftersom Lucene läser en ensam `*` som alla dokument oavsett
+flaggor.
 Kontaktuppgifter, engagemang, noteringar och etiketter indexeras i ett fält per namespace, t.ex.
 `contacts_ns_<namespace>`, och i ett globalt fält, inte som `nested`.
 
@@ -370,14 +371,17 @@ Kontaktuppgifter, engagemang, noteringar och etiketter indexeras i ett fält per
 - SM:s fulla Lucene-syntax och `nested`-dokument.
 - `simple_query_string` med förvalda flaggor.
 - OpenSearchs förvalda tak på 1 024 delfrågor.
-- Att söka i telefon- och referensfälten för varje fråga.
+- Att söka i telefonfälten för varje fråga.
+- Att bara söka i referensfälten när frågan saknar blanksteg.
 
 **Skäl:** Full syntax kostade SM ett 40-tal rättelser. Med ett fält per namespace blir filtret en del av frågan, och
 AND fungerar över namn och kontaktuppgifter. Med de förvalda flaggorna matchar `-x` och `*` alla kunder i kommunen, och
 prefix och fuzzy expanderas över alla fält. Varje ord blir en delfråga per fält, och utan filter söks elva fält plus
 fyra per namespace. Med taken ryms frågan med omkring 90 namespaces, och med 1 024 skulle en adress med namn räcka för
-att överskrida gränsen redan med 30. Telefon- och referensklausulen står bredvid textklausulen som should, så för en
-fråga med flera ord skulle de träffa alla med numret eller referensen, oavsett övriga ord.
+att överskrida gränsen redan med 30. Telefonklausulen står bredvid textklausulen som should, och normalizern tar bort
+bokstäverna, så för en fråga med andra ord skulle den träffa alla med numret, oavsett övriga ord. Referensen är ett
+keyword, så en fråga med fler ord än referensen träffar inte. ByggR:s diarienummer har ett blanksteg, t.ex.
+`BYGG 2026-000123`, och skulle inte gå att hitta om blanksteg uteslöt referensfälten.
 
 ## Beslut 26: SupportManagement publicerar inte utkast
 
@@ -2077,13 +2081,15 @@ profil inom `protection.profile-refresh-interval` ([beslut 59]). rabbitmq-topolo
 
 Indikatorn är `DOWN` bara när kön eller jobben inte går att läsa ur databasen.
 
-Dessutom är det schemalagda relay-jobbets egen indikator i dept44 `RESTRICTED` så snart en körning avbryts för att
-OpenSearch eller databasen inte går att använda. Den sätts utan undantag, eftersom dept44 annars skulle logga en
-stacktrace var tionde sekund så länge avbrottet varar.
+Dessutom är det schemalagda relay-jobbets egen indikator i dept44 `RESTRICTED` när tre schemalagda körningar i rad i
+samma pod har avbrutits för att OpenSearch eller databasen inte går att använda, tills en körning går igenom. Ett
+enstaka avbrott, t.ex. ett 429, larmar alltså inte. Indikatorn sätts utan undantag, eftersom dept44 annars skulle logga
+en stacktrace var tionde sekund så länge avbrottet varar.
 
 **Valdes bort:**
 
 - `DOWN`, som för dead letters ([beslut 31]).
+- Att relay-jobbets indikator blir `RESTRICTED` redan vid den första avbrutna körningen.
 - Att bara larma på `attempts ≥ 5`, så att en relay som står still eller en misslyckad reindexering bara syns i loggen.
 
 **Skäl:** Samma som i [beslut 96]. Ett fel i sökindexet kan vara i timmar, t.ex. tills disken har fått mer plats eller

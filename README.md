@@ -558,15 +558,15 @@ would be denied too. A partyId is only given for a person, company or customer t
 ## The scheduled jobs' health
 
 Each scheduled job has its own health under `dept44CompositeScheduler` in `/actuator/health`. It is `RESTRICTED` after a
-run that failed or that takes longer than its `maximum-execution-time`, until a later run succeeds, and so is the
-service's overall status. The detail `Reason` says why, and Spring Boot Admin shows it. It is kept in memory in the pod
-that ran the job, so another pod does not show it, and it is gone when the pod restarts.
+run that failed, as the table says, or that takes longer than its `maximum-execution-time`, until a later run succeeds,
+and so is the service's overall status. The detail `Reason` says why, and Spring Boot Admin shows it. It is kept in
+memory in the pod that ran the job, so another pod does not show it, and it is gone when the pod restarts.
 
-|            Job            |                                                           `RESTRICTED` when                                                           |
-|---------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
-| `protection-refresh`      | Anything in the nightly check failed. See [The nightly check's alarm](#the-nightly-checks-alarm)                                      |
-| `technical-log-retention` | A batch of the nightly purge could not be deleted. The next night's run goes on where it stopped                                      |
-| `search-index-relay`      | A scheduled run stopped because OpenSearch or the database could not be used. The next run, ten seconds later by default, tries again |
+|            Job            |                                                              `RESTRICTED` when                                                               |
+|---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| `protection-refresh`      | Anything in the nightly check failed. See [The nightly check's alarm](#the-nightly-checks-alarm)                                             |
+| `technical-log-retention` | A batch of the nightly purge could not be deleted. The next night's run goes on where it stopped                                             |
+| `search-index-relay`      | Three scheduled runs in a row in the pod stopped because OpenSearch or the database could not be used. They run every ten seconds by default |
 
 A reindexing is started over REST and is not a scheduled job. One that fails or is interrupted makes `openSearch`
 `RESTRICTED`, as described in [The search index](#the-search-index).
@@ -650,7 +650,7 @@ curl -s 'localhost:9200/_cluster/settings?include_defaults=true&filter_path=**.m
 - When OpenSearch cannot be reached, or answers with a timeout, 5xx, 429, `cluster_block_exception` or
   `index_not_found_exception`, the relay stops and leaves the queue as it is. Only the scheduled run tries again for
   the next `search.relay.pause-after-outage`, ten seconds by default. The health of the job `search-index-relay` is
-  `RESTRICTED` from the first scheduled run that stops until one that does not.
+  `RESTRICTED` when three scheduled runs in a row in the pod have stopped, until one does not.
 - `openSearch` in `/actuator/health` is `RESTRICTED`, and Spring Boot Admin alerts in Slack, when:
   - OpenSearch does not answer, the cluster is red or the index is missing (detail `index`)
   - a customer could not be indexed in five attempts (detail `queue`)

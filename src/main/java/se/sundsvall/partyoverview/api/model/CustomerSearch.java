@@ -14,9 +14,9 @@ public class CustomerSearch {
 	@Schema(description = """
 		The words to search for, at most 255 characters and 10 words, where a word is a sequence of letters and digits. Every word \
 		must be found in some field of the customer: the name, the addresses, the contact details and contact persons, the \
-		engagements' titles and categories, the notes, and a company's business and workplaces. Without spaces, the query is \
-		also looked for as an engagement's reference, and when it has only digits, spaces, +, -, ( and ), as a phone number \
-		in any format. OR, "a phrase", parentheses and \\ before a special character can be used, while -, * and ~ count as \
+		engagements' titles and categories, the notes, and a company's business and workplaces. The whole query is also \
+		looked for as an engagement's reference, and when it has only digits, spaces, +, -, ( and ), as a phone number \
+		in any format. | for either of two words, "a phrase", parentheses and \\ before a special character can be used, while -, * and ~ count as \
 		separators, so that -x searches for x and * alone finds nothing""",
 		examples = "Anna Sundsvall",
 		requiredMode = REQUIRED)

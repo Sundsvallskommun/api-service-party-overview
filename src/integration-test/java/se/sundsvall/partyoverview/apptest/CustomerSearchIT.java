@@ -151,6 +151,10 @@ class CustomerSearchIT extends AbstractAppTest {
 		assertThat(hits("PARKERING")).containsExactly(ANNA);
 		assertThat(hits("KC-23020004")).containsExactly(ANNA);
 		assertThat(hits("PRH-2022-000001")).containsExactlyInAnyOrder(PETRA, KALLE);
+		// A reference with a space, which the whole query must be
+		assertThat(hits("bygg 2026-000123")).containsExactly(SCA);
+		assertThat(hits("?namespace=BYGGR", "BYGG 2026-000123")).containsExactly(SCA);
+		assertThat(hits("SCA BYGG 2026-000123")).isEmpty();
 		assertThat(hits("zzz")).containsExactly(BERTIL);
 	}
 
@@ -172,8 +176,10 @@ class CustomerSearchIT extends AbstractAppTest {
 		assertThat(hits("?namespace=BYGGR", "KC-23020004")).isEmpty();
 		assertThat(hits("?namespace=CONTACTCENTER", "Sigrid")).isEmpty();
 		assertThat(hits("?namespace=CONTACTCENTER&namespace=BYGGR", "Sigrid")).containsExactly(SCA);
-		// A note without a namespace
+		// A note without a namespace, and one in BYGGR
 		assertThat(hits("?namespace=BYGGR", "zzz")).containsExactly(BERTIL);
+		assertThat(hits("?namespace=BYGGR", "virkesstapeln")).containsExactly(SCA);
+		assertThat(hits("?namespace=CONTACTCENTER", "virkesstapeln")).isEmpty();
 	}
 
 	@Test
@@ -235,6 +241,11 @@ class CustomerSearchIT extends AbstractAppTest {
 		assertThat(hits("?namespace=BYGGR", "0701234567")).containsExactly(BERTIL);
 		// With a letter the phone fields are not searched, so every word must be in the text
 		assertThat(hits("Anna 070-123 45 67")).containsExactly(ANNA);
+		// With a filter
+		assertThat(hits("?namespace=CONTACTCENTER", "060 12 34 56")).containsExactly(ANNA);
+		assertThat(hits("?namespace=CONTACTCENTER", "Anna 070-123 45 67")).containsExactly(ANNA);
+		// Pasted with no-break spaces
+		assertThat(hits("060\u00A012\u00A034\u00A056")).containsExactly(ANNA);
 	}
 
 	@Test
@@ -244,6 +255,13 @@ class CustomerSearchIT extends AbstractAppTest {
 		assertThat(hits("\"Anna Andersson\"")).containsExactly(ANNA);
 		assertThat(search("", request("*")).path("page").path("totalElements").asInt()).isZero();
 		assertThat(search("", request("~")).path("page").path("totalElements").asInt()).isZero();
+		assertThat(search("", request("\u00A0")).path("page").path("totalElements").asInt()).isZero();
+		// With a filter
+		assertThat(hits("?namespace=CONTACTCENTER", "-zzz")).containsExactly(BERTIL);
+		assertThat(hits("?namespace=CONTACTCENTER", "Bertil | Petra")).containsExactlyInAnyOrder(BERTIL, PETRA);
+		assertThat(search("?namespace=CONTACTCENTER", request("*")).path("page").path("totalElements").asInt()).isZero();
+		assertThat(search("?namespace=CONTACTCENTER", request("~")).path("page").path("totalElements").asInt()).isZero();
+		assertThat(search("?namespace=CONTACTCENTER", request("\u00A0")).path("page").path("totalElements").asInt()).isZero();
 	}
 
 	@Test

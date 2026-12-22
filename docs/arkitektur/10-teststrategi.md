@@ -78,7 +78,7 @@ IT-tester läser `search_index_queue` med SQL och dokumenten direkt i OpenSearch
   indexeras med alla fält, telefonnormalisering, taket på 500 värden med kundens egna värden först, etiketter,
   kontaktinställningar, funktionärer, `business` och `workplaces`. `SearchIndexRelay`: kund som finns, kund som
   saknas, fel i batch, fel på enskild rad och `attempts`. `CustomerSearchService`: 503, gränsen för result window,
-  taket på ord, när telefon- och referensklausulen tas med, att felen från OpenSearch ger 504, 400, 503 och 500 utan
+  taket på ord, när telefonklausulen tas med, att felen från OpenSearch ger 504, 400, 503 och 500 utan
   dess meddelande och loggas utan frågan, sortering, och att träffarna läses ur databasen i OpenSearchs ordning med
   `protectionLevel` därifrån. Fasaden mot Hibernate Search (`CustomerSearchIndex`) mockas, men inte DSL:en.
   `CustomerSearchIndexTest` visar native-predikatet utan filter och att en ensam `*` escapas.

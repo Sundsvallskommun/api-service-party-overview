@@ -192,8 +192,12 @@ class ReadServiceDatabaseTest {
 		assertThat(RecordingStatementInspector.selectsFrom("contact")).hasSize(1);
 		assertThat(RecordingStatementInspector.selectsFrom("customer")).isEmpty();
 		assertThat(RecordingStatementInspector.selectsFrom("registry_person")).isEmpty();
+		RecordingStatementInspector.clear();
 		assertThat(contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, all, List.of("BYGGR")))
 			.containsExactlyInAnyOrder(inRegistry, fromTheSource, aCustomerHere);
+		assertThat(RecordingStatementInspector.selectsFrom("contact")).hasSize(1);
+		assertThat(RecordingStatementInspector.selectsFrom("customer")).isEmpty();
+		assertThat(RecordingStatementInspector.selectsFrom("registry_person")).isEmpty();
 		assertThat(contactReader.findCustomersWithProtectedContacts(MUNICIPALITY_ID, all, List.of("SOCIAL")))
 			.containsExactly(fromTheSource);
 	}

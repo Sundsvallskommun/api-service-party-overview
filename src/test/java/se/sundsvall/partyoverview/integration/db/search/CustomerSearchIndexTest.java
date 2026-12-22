@@ -27,16 +27,19 @@ class CustomerSearchIndexTest {
 		}""";
 
 	@Test
-	void aQueryWithWordsSearchesTheTextFieldsOfEveryNamespace() {
-		final var json = CustomerSearchIndex.everyNamespaceJson(query("Anna Sundsvall", false, false));
+	void aQueryWithWordsSearchesTheTextAndReferenceFieldsOfEveryNamespace() {
+		final var json = CustomerSearchIndex.everyNamespaceJson(query("Anna Sundsvall", false));
 
 		assertThatJson(json.toString()).isEqualTo("""
-			{"bool": {"should": [%s], "minimum_should_match": 1}}""".formatted(TEXT_CLAUSE.formatted("Anna Sundsvall")));
+			{"bool": {"should": [
+				%s,
+				{"multi_match": {"query": "Anna Sundsvall", "fields": ["references_global", "references_ns_*"]}}
+			], "minimum_should_match": 1}}""".formatted(TEXT_CLAUSE.formatted("Anna Sundsvall")));
 	}
 
 	@Test
-	void aPhoneNumberWithoutWhiteSpaceSearchesThePhoneAndReferenceFieldsToo() {
-		final var json = CustomerSearchIndex.everyNamespaceJson(query("0701234567", true, true));
+	void aPhoneNumberSearchesThePhoneFieldsToo() {
+		final var json = CustomerSearchIndex.everyNamespaceJson(query("0701234567", true));
 
 		assertThatJson(json.toString()).isEqualTo("""
 			{"bool": {"should": [
@@ -51,7 +54,7 @@ class CustomerSearchIndexTest {
 		"*", " * ", "*\u0001"
 	})
 	void aLoneAsteriskIsEscapedSinceTheParserWouldMatchEveryDocument(final String text) {
-		final var json = CustomerSearchIndex.everyNamespaceJson(query(text, false, true));
+		final var json = CustomerSearchIndex.everyNamespaceJson(query(text, false));
 
 		assertThatJson(json.toString()).inPath("bool.should[0].simple_query_string.query").isString().isEqualTo("\\*");
 		assertThatJson(json.toString()).inPath("bool.should[1].multi_match.query").isString().isEqualTo(text);
@@ -59,12 +62,12 @@ class CustomerSearchIndexTest {
 
 	@Test
 	void anAsteriskBesideOtherCharactersIsLeftAsItIs() {
-		final var json = CustomerSearchIndex.everyNamespaceJson(query("Anna*", false, true));
+		final var json = CustomerSearchIndex.everyNamespaceJson(query("Anna*", false));
 
 		assertThatJson(json.toString()).inPath("bool.should[0].simple_query_string.query").isString().isEqualTo("Anna*");
 	}
 
-	private static CustomerQuery query(final String text, final boolean phone, final boolean reference) {
-		return new CustomerQuery("2281", null, text, List.of(), phone, reference, List.of(), Duration.ofSeconds(5));
+	private static CustomerQuery query(final String text, final boolean phone) {
+		return new CustomerQuery("2281", null, text, List.of(), phone, List.of(), Duration.ofSeconds(5));
 	}
 }

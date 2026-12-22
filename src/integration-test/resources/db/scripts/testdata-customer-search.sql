@@ -38,7 +38,7 @@ values ('a1300000-0000-4000-8000-000000000001', 'c1300000-0000-4000-8000-0000000
 insert into engagement (id, customer_id, municipality_id, namespace, object_type, source, object_id, reference, category, title, status, source_modified, created)
 values ('e1300000-0000-4000-8000-000000000001', 'c1300000-0000-4000-8000-000000000001', '2281', 'CONTACTCENTER', 'ERRAND', 'SUPPORT_MANAGEMENT', 'errand-1', 'KC-23020004', 'PARKERING',
         'Felparkerad bil', 'ONGOING', '2026-02-01 12:00:00', '2026-02-01 12:00:00'),
-       ('e1300000-0000-4000-8000-000000000003', 'c1300000-0000-4000-8000-000000000003', '2281', 'BYGGR', 'ERRAND', 'CASE_DATA', 'case-3', 'BYGG-2026-000123', 'BYGGLOV',
+       ('e1300000-0000-4000-8000-000000000003', 'c1300000-0000-4000-8000-000000000003', '2281', 'BYGGR', 'ERRAND', 'CASE_DATA', 'case-3', 'BYGG 2026-000123', 'BYGGLOV',
         'Bygglov för virkesupplag', 'ONGOING', '2026-02-01 12:00:00', '2026-02-01 12:00:00'),
        ('e1300000-0000-4000-8000-000000000006', 'c1300000-0000-4000-8000-000000000006', '2281', 'CONTACTCENTER', 'ERRAND', 'SUPPORT_MANAGEMENT', 'errand-6', 'PRH-2022-000001',
         'FARDTJANST', 'Ansökan om färdtjänst', 'ONGOING', '2026-02-01 12:00:00', '2026-02-01 12:00:00'),
@@ -83,7 +83,8 @@ values ('d1300000-0000-4000-8000-000000000001', 'PHONE', '070-123 45 67'),
 
 insert into note (id, customer_id, namespace, subject, body, created, created_by, version)
 values ('5e130000-0000-4000-8000-000000000001', 'c1300000-0000-4000-8000-000000000002', null, 'Anteckning', 'Bertil sa zzz och somnade.', '2026-03-01 08:00:00', 'joe01doe', 0),
-       ('5e130000-0000-4000-8000-000000000002', 'c1300000-0000-4000-8000-000000000006', null, 'Samtal', 'Petra ringde om resan.', '2026-03-02 08:00:00', 'joe01doe', 0);
+       ('5e130000-0000-4000-8000-000000000002', 'c1300000-0000-4000-8000-000000000006', null, 'Samtal', 'Petra ringde om resan.', '2026-03-02 08:00:00', 'joe01doe', 0),
+       ('5e130000-0000-4000-8000-000000000003', 'c1300000-0000-4000-8000-000000000003', 'BYGGR', 'Besök', 'Vi tittade på virkesstapeln.', '2026-03-03 08:00:00', 'joe01doe', 0);
 
 -- SCA's business is in the SNI name and in the description, and Bollsta sågverk is a workplace
 insert into enterprise_profile (customer_id, business_description, phone_number, fetched, content_hash, created)

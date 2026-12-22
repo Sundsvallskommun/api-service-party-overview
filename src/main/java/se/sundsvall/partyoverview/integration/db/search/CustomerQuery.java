@@ -13,11 +13,10 @@ import se.sundsvall.partyoverview.integration.db.model.PartyType;
  * @param text           the query, without surrounding white space
  * @param namespaces     the namespaces whose fields are searched besides the global ones, or empty for every namespace
  * @param phone          whether the phone fields are searched too
- * @param reference      whether the reference fields are searched too
  * @param order          the order of the hits
  * @param timeout        how long OpenSearch may take to answer
  */
-public record CustomerQuery(String municipalityId, PartyType partyType, String text, List<String> namespaces, boolean phone, boolean reference, List<Order> order,
+public record CustomerQuery(String municipalityId, PartyType partyType, String text, List<String> namespaces, boolean phone, List<Order> order,
 	Duration timeout) {
 
 	/**
