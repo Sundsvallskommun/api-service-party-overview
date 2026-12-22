@@ -456,14 +456,16 @@ personens rad. Rensningen skapar då raden på nytt, med samma låsning (se neda
   senare anrop också skulle nekas ([beslut 121]). Det loggas en gång på ERROR, med integrationen och statusen, och de
   svar som batchen redan har hämtat skrivs inte.
 - Ett annat 4xx gäller det som anropet frågade efter. Det loggas på WARN med integrationen och statusen, och resten av
-  passet körs: från LegalEntity hoppas bara det företaget över, och från Citizen batchens personer, som slås upp i
-  samma anrop. En batch som faller av ett annat skäl än att en integration inte svarar loggas utan det den gäller och
-  hoppas över, och övriga batchar körs. I passet över kunder utan innehåll och vid uppslaget av företag gäller det en
-  enskild kund.
+  passet körs. Från LegalEntity hoppas bara det företaget över.
+- Svarar Citizen 400 delas anropet i två, om och om igen, tills de personer som ger felet är hittade. Bara de hoppas
+  över, och övriga kontrolleras ([beslut 121]). En körning delar högst 100 anrop. När de är slut, eller när Citizen
+  svarar med ett annat 4xx, hoppas alla personer i anropet över. Batchens personer i andra kommuner kontrolleras ändå.
+- En batch som faller av ett annat skäl än att en integration inte svarar loggas utan det den gäller och hoppas över,
+  och övriga batchar körs. I passet över kunder utan innehåll och vid uppslaget av företag gäller det en enskild kund.
+- En enskild kund eller person som ger ett fel namnges med sitt partyId ([beslut 122]).
 - En batch som inte går att läsa, t.ex. för att anslutningen till databasen bryts, avslutar sitt pass.
-- De senare passen körs i samtliga fall. Körningen slutar sedan med ett fel med
-  antalet fel, så att jobbets health-indikator i dept44 är `RESTRICTED` tills en senare körning lyckas ([§12.3],
-  [beslut 97]).
+- De senare passen körs i samtliga fall. Körningen slutar sedan med ett fel med antalet fel och de partyId som gav fel,
+  så att jobbets health-indikator i dept44 är `RESTRICTED` tills en senare körning lyckas ([§12.3], [beslut 97]).
 - En person som inte har kontrollerats i tid larmar, oavsett varför kontrollen uteblev ([§12.3], [beslut 97]).
 
 ## 5.5 Företagsuppgifter
@@ -790,6 +792,7 @@ kommun, `label`, och kunden pekar på sina etiketter i `customer_label` ([§4.3]
 [§12]: 12-drift.md
 [§12.3]: 12-drift.md#123-larm-för-den-nattliga-kontrollen
 [beslut 121]: 00-beslutslogg.md#beslut-121-bara-nekad-åtkomst-avslutar-ett-pass-i-den-nattliga-kontrollen
+[beslut 122]: 00-beslutslogg.md#beslut-122-den-nattliga-kontrollen-namnger-den-kund-eller-person-som-ger-ett-fel
 [beslut 97]: 00-beslutslogg.md#beslut-97-den-nattliga-kontrollen-har-ett-eget-larm
 [beslut 21]: 00-beslutslogg.md#beslut-21-namn-och-adress-nyast-vinner
 [beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar

@@ -72,7 +72,8 @@ se.sundsvall.partyoverview
 │                               fråga och beskriver felet utan meddelanden), InterruptUtil (väntan och arbete när
 │                               tråden avbryts)
 ├─ integration/
-│  ├─ exception/                IntegrationOutageException (avbrott utan URL, §7.1), AccessRefusedProblem (nekad)
+│  ├─ exception/                IntegrationOutageException (avbrott utan URL, §7.1), AccessRefusedProblem (nekad),
+?  ?                            BadRequestProblem (400)
 │  ├─ util/                     LegalIdUtil (legalId:s format, §3.1), UuidUtil (ett UUID med 36 tecken, §3.1),
 │  │                            IntegrationFailureUtil (Citizens och LegalEntitys fel utan svarets detail),
 │  │                            IntegrationUrlUtil (URL:er som Logbook skriver dem, beslut 94), PhoneNumberUtil

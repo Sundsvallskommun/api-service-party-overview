@@ -30,6 +30,7 @@ import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.dept44.exception.ServerProblem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.partyoverview.integration.exception.AccessRefusedProblem;
+import se.sundsvall.partyoverview.integration.exception.BadRequestProblem;
 import se.sundsvall.partyoverview.integration.exception.IntegrationOutageException;
 import tools.jackson.core.exc.StreamReadException;
 
@@ -89,10 +90,17 @@ class IntegrationFailureUtilTest {
 	}
 
 	@Test
-	void translatesA4xxToAClientProblemWithoutTheDetail() {
+	void translatesAnother4xxToAClientProblem() {
+		assertThat(IntegrationFailureUtil.translate(CLIENT_ID, decode(HttpStatus.CONFLICT)))
+			.isExactlyInstanceOf(ClientProblem.class)
+			.hasMessage("Bad Gateway: legalentity answered 409 Conflict");
+	}
+
+	@Test
+	void translates400ToABadRequestWithoutTheDetail() {
 		final var failure = IntegrationFailureUtil.translate(CLIENT_ID, decode(BAD_REQUEST));
 
-		assertThat(failure).isInstanceOf(ClientProblem.class).isNotInstanceOf(AccessRefusedProblem.class);
+		assertThat(failure).isInstanceOf(BadRequestProblem.class);
 		assertThat(((ClientProblem) failure).getStatus()).isEqualTo(BAD_GATEWAY);
 		assertThat(failure.getMessage()).isEqualTo("Bad Gateway: legalentity answered 400 Bad Request");
 		assertThat(getStackTrace(failure)).doesNotContain(ORGANIZATION_NUMBER);

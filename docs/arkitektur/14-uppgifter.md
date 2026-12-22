@@ -807,8 +807,11 @@ att ta reda på står i [§13.1].
 - En batch där Citizen svarar 5xx lämnar personernas `checked` och kundernas nivå orörda, och övriga batchar körs ändå.
 - Nekad åtkomst (401, 403 eller nekad token) från Citizen eller LegalEntity avslutar passet efter det första anropet,
   med en rad på ERROR, och de senare passen körs. Testet har företagen och personerna i två batchar var. Vid ett annat
-  4xx från LegalEntity hoppas bara det företaget över, och från Citizen bara batchen. En kund som inte går att radera i
-  passet över kunder utan innehåll räknas som ett fel, och de andra kunderna raderas ([§5.4]).
+  4xx från LegalEntity hoppas bara det företaget över. Svarar Citizen 400 för en person i en batch kontrolleras övriga
+  personer, och jobbets health-indikator och loggen har personens partyId ([beslut 122]). En person av 100 kostar högst
+  14 extra anrop, och en körning delar högst 100 anrop. Vid ett annat 4xx från Citizen hoppas personerna i anropet över.
+  En kund som inte går att radera i passet över kunder utan innehåll räknas som ett fel, och de andra kunderna raderas
+  ([§5.4]).
 - `ProtectionRefreshHealthIndicator` är `UP` när alla personer har kontrollerats inom `protection.unhealthy-after` och
   `DOWN` när någon inte har det, med antalet i detaljerna men utan partyId. En person utan `checked` räknas från
   `created`. Testet har en person på var sida om gränsen av båda slagen. En person som Citizen saknar post för räknas
@@ -866,7 +869,8 @@ att ta reda på står i [§13.1].
   - låter en markering som kom in under indexeringen ligga kvar
   - ökar `attempts` bara på en rad vars dokument avvisas ensamt
   - avbryter körningen utan att ändra `attempts` när OpenSearch inte går att nå, svarar med timeout, 5xx, 429,
-    `cluster_block_exception` eller `index_not_found_exception`, eller när databasen inte går att använda
+    `cluster_block_exception` eller `index_not_found_exception`, eller när databasen inte går att använda. En schemalagd
+    körning som avbryts så gör jobbets health-indikator `search-index-relay` `RESTRICTED`
   - hoppar efter ett sådant avbrott över körningarna efter commit i `search.relay.pause-after-outage`
   - skriver ingenting när indexets skrivnamn saknas som alias
   - ökar `attempts` på en rad vars dokument inte går att bygga, och fortsätter med de andra raderna
@@ -2186,4 +2190,5 @@ Uppgiften påbörjas inte innan fråga 9 i [§13.1] är besvarad.
 [beslut 117]: 00-beslutslogg.md#beslut-117-en-källa-pausas-med-en-brytare-för-relayn
 [beslut 118]: 00-beslutslogg.md#beslut-118-ändringskön-får-ett-eget-kontrakt-med-kind-events
 [beslut 119]: 00-beslutslogg.md#beslut-119-sökindexets-larm-ger-restricted
+[beslut 122]: 00-beslutslogg.md#beslut-122-den-nattliga-kontrollen-namnger-den-kund-eller-person-som-ger-ett-fel
 

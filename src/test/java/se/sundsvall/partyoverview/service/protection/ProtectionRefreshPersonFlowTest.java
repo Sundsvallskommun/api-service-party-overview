@@ -26,6 +26,7 @@ import se.sundsvall.partyoverview.integration.citizen.model.Citizen;
 import se.sundsvall.partyoverview.integration.db.model.AddressEmbeddable;
 import se.sundsvall.partyoverview.integration.db.model.AddressType;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
+import se.sundsvall.partyoverview.integration.exception.BadRequestProblem;
 import se.sundsvall.partyoverview.service.model.LogContext;
 import se.sundsvall.partyoverview.service.model.RegistryAnswer;
 
@@ -85,23 +86,48 @@ class ProtectionRefreshPersonFlowTest extends AbstractProtectionRefreshFlowTest 
 	}
 
 	/**
-	 * Citizen answers 400 for the first batch, with P1 and P2. The second batch, with P3, is still checked.
+	 * Citizen answers 400 for every call with P1. The first batch, with P1 and P2, is split, so that P2 and P3 are still
+	 * checked, and only P1 fails and is named.
 	 */
 	@Test
-	void aBatchThatCitizenAnswers400ForIsSkippedAndTheOtherBatchesRun(final CapturedOutput output) {
+	void aPersonThatCitizenAnswers400ForIsNamedAndTheOthersAreChecked(final CapturedOutput output) {
 		Stream.of(P1, P2, P3).forEach(partyId -> privateCustomer(partyId, UNKNOWN));
 		insertRegistryPersonWithId("00000000-0000-4000-8000-000000000001", P1, UNKNOWN);
 		insertRegistryPersonWithId("00000000-0000-4000-8000-000000000002", P2, UNKNOWN);
 		insertRegistryPersonWithId("00000000-0000-4000-8000-000000000003", P3, UNKNOWN);
 		Stream.of(P1, P2, P3).forEach(partyId -> citizenLevels.put(partyId, NONE));
-		citizenFailures.put(P1, new ClientProblem(BAD_GATEWAY, "citizen answered 400 Bad Request"));
+		citizenFailures.put(P1, new BadRequestProblem("citizen answered 400 Bad Request"));
+
+		assertThatThrownBy(this::run).hasMessage("Failures in the nightly check: 1. What failed is tried again in the next run. Failed partyIds: " + P1);
+
+		assertThat(registryPerson(P1)).containsEntry("checked", null);
+		Stream.of(P2, P3).forEach(partyId -> assertThat(registryPerson(partyId)).containsEntry("protection", "NONE"));
+		assertThat(citizenCalls).extracting(CitizenCall::partyIds).containsExactly(Set.of(P1, P2), Set.of(P1), Set.of(P2), Set.of(P3));
+		assertThat(output)
+			.contains("A person (partyId " + P1 + ") in the nightly check's pass over persons failed (citizen answered 400 Bad Request) and is skipped until the next run")
+			.doesNotContain(P2, P3);
+	}
+
+	/**
+	 * P1 and P2 are in the same batch but in different municipalities. A 4xx other than 400 for P1's municipality is not
+	 * split and names nobody, and P2 is still checked.
+	 */
+	@Test
+	void another4xxSkipsOnlyTheMunicipalitysPersonsInTheBatch(final CapturedOutput output) {
+		Stream.of(P1, P2).forEach(partyId -> privateCustomer(partyId, UNKNOWN));
+		insertRegistryPersonWithId("00000000-0000-4000-8000-000000000001", P1, UNKNOWN);
+		insertRegistryPersonWithId("00000000-0000-4000-8000-000000000002", P2, UNKNOWN);
+		jdbcTemplate.update("update registry_person set municipality_id = ? where party_id = ?", OTHER_MUNICIPALITY_ID, P2);
+		Stream.of(P1, P2).forEach(partyId -> citizenLevels.put(partyId, NONE));
+		citizenFailures.put(P1, new ClientProblem(BAD_GATEWAY, "citizen answered 404 Not Found"));
 
 		assertThatThrownBy(this::run).hasMessage("Failures in the nightly check: 1. What failed is tried again in the next run");
 
-		Stream.of(P1, P2).forEach(partyId -> assertThat(registryPerson(partyId)).containsEntry("checked", null));
-		assertThat(registryPerson(P3)).containsEntry("protection", "NONE");
+		assertThat(registryPerson(P1)).containsEntry("checked", null);
+		assertThat(registryPerson(P2)).containsEntry("protection", "NONE");
+		assertThat(citizenCalls).hasSize(2);
 		assertThat(output)
-			.contains("A batch in the nightly check's pass over persons failed (citizen answered 400 Bad Request) and is skipped until the next run")
+			.contains("A batch in the nightly check's pass over persons failed (citizen answered 404 Not Found) and is skipped until the next run")
 			.doesNotContain(P1, P2);
 	}
 

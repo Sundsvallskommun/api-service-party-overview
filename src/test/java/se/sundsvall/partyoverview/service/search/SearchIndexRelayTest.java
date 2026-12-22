@@ -117,7 +117,7 @@ class SearchIndexRelayTest {
 			throw new SearchIndexOutageException("IOException");
 		}).when(writer).write(anyCollection());
 
-		relay.run();
+		assertThat(relay.run()).contains("The search index could not be written to: IOException");
 
 		verify(repository, never()).deleteByCustomerIdAndVersion(anyString(), anyLong());
 		verify(repository, never()).incrementAttempts(anyString(), anyLong());
@@ -156,7 +156,7 @@ class SearchIndexRelayTest {
 			throw new SearchIndexRejectedException("status 400");
 		}).when(writer).write(anyCollection());
 
-		relay.run();
+		assertThat(relay.run()).isEmpty();
 
 		verify(repository).incrementAttempts("a", 0);
 		assertThat(relay.isPausedAfterOutage()).isFalse();
@@ -193,7 +193,7 @@ class SearchIndexRelayTest {
 			throw ids.size() > 1 ? new SearchIndexRejectedException("status 400") : new SearchIndexOutageException("IOException");
 		}).when(writer).write(anyCollection());
 
-		relay.run();
+		assertThat(relay.run()).contains("The search index could not be written to: IOException");
 
 		assertThat(writes).containsExactly(List.of("a", "b", "c"), List.of("a"));
 		verify(repository, never()).incrementAttempts(anyString(), anyLong());

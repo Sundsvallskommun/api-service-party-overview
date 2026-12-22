@@ -6,7 +6,8 @@ Del av [arkitekturen för party-overview](README.md).
    källsystemet, referens, typ, titel, status, datum, namespace och parter. Allt annat hämtas från källan.
 2. **Inga personnummer eller organisationsnummer.** De lagras inte i någon tabell, skrivs inte till någon logg och
    hamnar inte i något undantagsmeddelande. Även partyId räknas som personuppgift i applikationsloggar, enligt
-   `dept44/docs/pii-logging-policy.md`. partyId står i sökvägar, både i API:t och mot Citizen och LegalEntity, och
+   `dept44/docs/pii-logging-policy.md`. Undantaget är den kund eller person som ger ett fel i den nattliga kontrollen
+   ([beslut 122]). partyId står i sökvägar, både i API:t och mot Citizen och LegalEntity, och
    därför är dept44:s PII-maskning påslagen med alla kategorier ([§12]). Alla anrop till Citizen och LegalEntity
    undantas från payload-loggen ([§7.1], [beslut 94]).
 3. **Källan är master.** Meddelanden innehåller alltid hela tillståndet, och party-overview gör upsert. party-overview
@@ -51,4 +52,5 @@ Del av [arkitekturen för party-overview](README.md).
 [beslut 77]: 00-beslutslogg.md#beslut-77-alla-tabeller-har-tidsstämplar-för-gallring
 [beslut 94]: 00-beslutslogg.md#beslut-94-alla-anrop-till-citizen-och-legalentity-undantas-från-payload-loggen
 [beslut 101]: 00-beslutslogg.md#beslut-101-en-raderad-kund-får-en-tombstone-i-30-dagar
+[beslut 122]: 00-beslutslogg.md#beslut-122-den-nattliga-kontrollen-namnger-den-kund-eller-person-som-ger-ett-fel
 

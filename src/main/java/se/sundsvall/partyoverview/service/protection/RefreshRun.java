@@ -1,5 +1,6 @@
 package se.sundsvall.partyoverview.service.protection;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
@@ -9,18 +10,26 @@ import org.springframework.data.domain.Limit;
 import se.sundsvall.dept44.exception.ClientProblem;
 import se.sundsvall.partyoverview.integration.exception.AccessRefusedProblem;
 
+import static java.util.stream.Collectors.joining;
+
 /**
  * One run of the nightly check: goes through its passes in batches and counts what failed.
  * <p>
- * Each failure is logged without what it concerns: a 4xx from Citizen or LegalEntity with its detail, which names only
- * the integration and the status, and any other failure only by its class, since its message can hold a partyId.
+ * A 4xx from Citizen or LegalEntity is logged with its detail, which names only the integration and the status, and any
+ * other failure only by its class, since its message can hold personal data. A customer or a person that failed on its
+ * own is named by its partyId, so that the cause can be found.
  */
 final class RefreshRun {
 
 	private static final Logger LOG = LoggerFactory.getLogger(RefreshRun.class);
 
+	private static final int MAXIMUM_SPLITS = 100;
+	private static final int MAXIMUM_PARTY_IDS = 10;
+
 	private final int batchSize;
+	private final List<String> failedPartyIds = new ArrayList<>();
 	private int failures;
+	private int splits;
 
 	/**
 	 * @param batchSize the rows in a full batch
@@ -86,10 +95,46 @@ final class RefreshRun {
 	}
 
 	/**
+	 * Counts and logs a customer or a person that failed on its own and is skipped, and keeps its partyId for
+	 * {@link #summary()}. The masking of personal data shortens the partyId in the logged line.
+	 *
+	 * @param pass    what the pass goes through
+	 * @param part    what failed, such as "customer"
+	 * @param partyId the partyId of what failed
+	 * @param failure the failure
+	 */
+	void failed(final String pass, final String part, final String partyId, final RuntimeException failure) {
+		failed(pass, part + " (partyId " + partyId + ")", failure);
+		failedPartyIds.add(partyId);
+	}
+
+	/**
+	 * Takes one of the run's {@value #MAXIMUM_SPLITS} splits of a call that was answered with 400, so that a cause that
+	 * concerns every call does not multiply the calls.
+	 *
+	 * @return true if the call may be split
+	 */
+	boolean takeSplit() {
+		return splits++ < MAXIMUM_SPLITS;
+	}
+
+	/**
 	 * @return the number of batches, and of other parts of a pass, that failed, could not be read or were refused
 	 */
 	int failures() {
 		return failures;
+	}
+
+	/**
+	 * @return the number of failures, with the first {@value #MAXIMUM_PARTY_IDS} partyIds that failed on their own
+	 */
+	String summary() {
+		final var summary = "Failures in the nightly check: " + failures + ". What failed is tried again in the next run";
+		if (failedPartyIds.isEmpty()) {
+			return summary;
+		}
+		final var more = failedPartyIds.size() - MAXIMUM_PARTY_IDS;
+		return summary + ". Failed partyIds: " + failedPartyIds.stream().limit(MAXIMUM_PARTY_IDS).collect(joining(", ")) + (more > 0 ? " and " + more + " more" : "");
 	}
 
 	/**

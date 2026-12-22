@@ -523,27 +523,53 @@ nightly check gives the persons their levels.
 ### The nightly check's alarm
 
 The nightly check runs at 01:00 ([section 5.4][skydd]). It logs a line per pass, a WARN per integration that did not
-answer, and a WARN per batch, company or customer that failed and is skipped until the next run. When Citizen or
+answer, and a WARN per batch, person, company or customer that failed and is skipped until the next run. When Citizen or
 LegalEntity denies access, with 401, 403 or a refused token, it logs an ERROR and ends that pass, since every later call
-would be denied too. No line has a partyId. `protectionRefresh` in `/actuator/health` is `DOWN` when a person in
-`registry_person` has not been checked within `protection.unhealthy-after`, with the number of persons in
-`personsNotCheckedInTime` but no partyIds. It is not in the `liveness` and `readiness` groups, so the service keeps
-taking traffic. After a run where anything failed, `protection-refresh` under `dept44CompositeScheduler` is `RESTRICTED`
-with the number of failures, and so is the service's overall status, until a later run succeeds.
+would be denied too. A partyId is only given for a person, company or customer that failed on its own.
+
+- `protectionRefresh` in `/actuator/health` is `DOWN` when a person in `registry_person` has not been checked within
+  `protection.unhealthy-after`, with the number of persons in `personsNotCheckedInTime` but no partyIds. It is not in
+  the `liveness` and `readiness` groups, so the service keeps taking traffic.
+- `protection-refresh`, the job's own health, is `RESTRICTED` after a run where anything failed, until a later run
+  succeeds. See [The scheduled jobs' health](#the-scheduled-jobs-health). Its `Reason` has the number of failures and
+  the first ten partyIds that failed on their own:
+
+  ```
+  Failures in the nightly check: 1. What failed is tried again in the next run. Failed partyIds: 81471222-5798-11e9-ae24-57fa13b361e1
+  ```
+
+  The log has the same text in the exception after `Scheduled method protection-refresh fail`.
 
 1. Read the job's log from the night. `Citizen did not answer in the nightly check's pass over persons` means a
    timeout, 408, 429, 5xx or an open circuit breaker. `was refused (citizen answered 401 Unauthorized` means that the
    permission in Metakatalogen is missing, as described in [Citizen answers 401](#citizen-answers-401).
-   `A batch in the nightly check's pass over persons failed (citizen answered 400 Bad Request)`, or another 4xx, means
-   that Citizen did not accept the call for some of the persons in the batch, possibly because of a single one. None of
-   the up to `protection.batch-size` persons in the batch is then checked, also when Citizen answered for the persons in
-   another municipality. The next run tries again, and fails the same way for as long as the cause remains.
+   `A person (partyId 8147...) in the nightly check's pass over persons failed (citizen answered 400 Bad Request)` means
+   that Citizen does not accept that person's partyId. The others in the batch are checked. The WARN has only the start
+   of the partyId, since the log masks it. The whole partyId is in `Reason`, as above. `A batch … failed` with a 4xx
+   means that the failure could not be tied to one person: Citizen answered another 4xx than 400, or the run had already
+   split 100 calls to find such persons. The next run tries again.
 2. Check that a call to Citizen with the service's client and `ShowClassified=true` answers 200.
 3. Check that the job ran at all: its start and end are logged as `Scheduled method protection-refresh start` and
    `done`. A run that takes longer than `maximum-execution-time` is not stopped, but makes `protection-refresh`
    `RESTRICTED` while it runs.
 
 `protectionRefresh` is `UP` again when every person has been checked again, normally the night after the cause is fixed.
+
+## The scheduled jobs' health
+
+Each scheduled job has its own health under `dept44CompositeScheduler` in `/actuator/health`. It is `RESTRICTED` after a
+run that failed or that takes longer than its `maximum-execution-time`, until a later run succeeds, and so is the
+service's overall status. The detail `Reason` says why, and Spring Boot Admin shows it. It is kept in memory in the pod
+that ran the job, so another pod does not show it, and it is gone when the pod restarts.
+
+|            Job            |                                                           `RESTRICTED` when                                                           |
+|---------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
+| `protection-refresh`      | Anything in the nightly check failed. See [The nightly check's alarm](#the-nightly-checks-alarm)                                      |
+| `technical-log-retention` | A batch of the nightly purge could not be deleted. The next night's run goes on where it stopped                                      |
+| `search-index-relay`      | A scheduled run stopped because OpenSearch or the database could not be used. The next run, ten seconds later by default, tries again |
+
+A reindexing is started over REST and is not a scheduled job. One that fails or is interrupted makes `openSearch`
+`RESTRICTED`, as described in [The search index](#the-search-index).
 
 ## RabbitMQ topology
 
@@ -623,7 +649,8 @@ curl -s 'localhost:9200/_cluster/settings?include_defaults=true&filter_path=**.m
   indexing is off.
 - When OpenSearch cannot be reached, or answers with a timeout, 5xx, 429, `cluster_block_exception` or
   `index_not_found_exception`, the relay stops and leaves the queue as it is. Only the scheduled run tries again for
-  the next `search.relay.pause-after-outage`, ten seconds by default.
+  the next `search.relay.pause-after-outage`, ten seconds by default. The health of the job `search-index-relay` is
+  `RESTRICTED` from the first scheduled run that stops until one that does not.
 - `openSearch` in `/actuator/health` is `RESTRICTED`, and Spring Boot Admin alerts in Slack, when:
   - OpenSearch does not answer, the cluster is red or the index is missing (detail `index`)
   - a customer could not be indexed in five attempts (detail `queue`)

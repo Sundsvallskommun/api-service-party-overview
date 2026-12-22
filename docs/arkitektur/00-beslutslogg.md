@@ -2076,6 +2076,10 @@ profil inom `protection.profile-refresh-interval` ([beslut 59]). rabbitmq-topolo
 
 Indikatorn är `DOWN` bara när kön eller jobben inte går att läsa ur databasen.
 
+Dessutom är det schemalagda relay-jobbets egen indikator i dept44 `RESTRICTED` så snart en körning avbryts för att
+OpenSearch eller databasen inte går att använda. Den sätts utan undantag, eftersom dept44 annars skulle logga en
+stacktrace var tionde sekund så länge avbrottet varar.
+
 **Valdes bort:**
 
 - `DOWN`, som för dead letters ([beslut 31]).
@@ -2105,13 +2109,36 @@ lyssnarna, de schemalagda jobben och resten av REST ([§12]). Träffen behöver 
 ## Beslut 121: Bara nekad åtkomst avslutar ett pass i den nattliga kontrollen
 
 Ett pass avslutas när Citizen eller LegalEntity svarar 401 eller 403, eller när tjänsten nekas en token. Vid ett annat
-4xx hoppas företaget, eller batchen med personer, över och resten av passet körs ([§5.4]).
+4xx körs resten av passet. Svarar LegalEntity så hoppas bara det företaget över. Svarar Citizen 400 på en batch delas
+anropet i två tills de personer som ger felet är hittade, så att övriga personer kontrolleras. Antalet delningar per
+körning är begränsat. Svarar Citizen med ett annat 4xx hoppas de personer över som anropet gällde ([§5.4]).
 
-**Valdes bort:** Att varje 4xx avslutar passet.
+**Valdes bort:**
+
+- Att varje 4xx avslutar passet.
+- Att hela batchen hoppas över när Citizen svarar 400.
+- Att slå upp personerna en och en efter ett 400.
 
 **Skäl:** Nekad åtkomst gäller alla anrop, så det är meningslöst att fortsätta. Ett annat 4xx gäller det som anropet
 frågade efter. Avslutade det passet skulle en enda kund som alltid får 4xx hindra att de kunder och personer som kommer
-efter den kontrolleras, natt efter natt.
+efter den kontrolleras, natt efter natt. På samma sätt skulle en enda person som ger 400 hindra att upp till 99 andra i
+batchen kontrolleras, och de kan ha fått skyddad identitet. Att halvera hittar en person av 100 med högst 14 extra
+anrop. Gränsen för delningarna gör att ett fel som gäller alla anrop, t.ex. ett ändrat API, inte mångdubblar dem.
+
+## Beslut 122: Den nattliga kontrollen namnger den kund eller person som ger ett fel
+
+När en enskild kund eller person ger ett fel i den nattliga kontrollen står dess partyId i jobbets felmeddelande. Det
+syns i loggen och i detaljerna för jobbets health-indikator, och därmed i Spring Boot Admin ([§12.3]). De första tio
+tas med. Personerna i en batch som faller av ett annat skäl, eller som Citizen inte svarade för, namnges inte.
+
+**Valdes bort:**
+
+- Att bara visa antalet fel, utan partyId.
+- Att visa id:t på raden i databasen i stället för partyId.
+
+**Skäl:** Det är en avvägning. partyId räknas som personuppgift i applikationsloggar ([§2]), men utan det går det inte
+att se vem som gav felet, och den personens skydd kontrolleras inte förrän felet är åtgärdat. Bara den som själv ger
+ett fel namnges, så det blir få. Radens id kräver en sökning i databasen innan felet går att undersöka hos Citizen.
 
 [§4.2]: 04-datamodell.md#42-gemensamt-för-alla-tabeller
 [§5.3]: 05-synlighet-och-kunddata.md#53-kunder-kontaktpersoner-och-kontaktuppgifter

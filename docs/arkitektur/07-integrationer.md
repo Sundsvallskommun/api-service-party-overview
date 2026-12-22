@@ -19,8 +19,8 @@ Citizen och LegalEntity, utan api-service-party ([beslut 56]).
   funktionärerna.
 - dept44:s `ProblemErrorDecoder` behåller varje felstatus, så att integrationerna kan skilja dem åt. Integrationerna
   kastar sedan om felet utan något ur svaret, eftersom ett fels detail kan innehålla numret: en 5xx eller ett svar som
-  inte går att läsa blir `ServerProblem`, 401 och 403 `AccessRefusedProblem`, som är en `ClientProblem`, och en annan
-  4xx `ClientProblem`, alla med status 502 och den ursprungliga statusen i sin detail.
+  inte går att läsa blir `ServerProblem`, 401 och 403 `AccessRefusedProblem`, 400 `BadRequestProblem`, som båda är
+  `ClientProblem`, och en annan 4xx `ClientProblem`, alla med status 502 och den ursprungliga statusen i sin detail.
 - Citizens batchsvar har ett element per nummer, med `personNumber` och `personId` som värden och `success` och
   `errorMessage`. Ett element utan `success`, `personNumber` eller `personId` räknas som att numret inte finns
   ([§3.3]). Svarar Citizen 5xx på hela anropet görs meddelandet om ([§3.7]).

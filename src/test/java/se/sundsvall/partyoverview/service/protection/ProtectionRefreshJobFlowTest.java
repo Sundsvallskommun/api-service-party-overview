@@ -27,6 +27,7 @@ import se.sundsvall.dept44.exception.ServerProblem;
 import se.sundsvall.partyoverview.integration.db.health.ProtectionRefreshHealthIndicator;
 import se.sundsvall.partyoverview.integration.db.model.ProtectionLevel;
 import se.sundsvall.partyoverview.integration.exception.AccessRefusedProblem;
+import se.sundsvall.partyoverview.integration.exception.BadRequestProblem;
 import se.sundsvall.partyoverview.scheduler.ProtectionRefreshScheduler;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -184,13 +185,13 @@ class ProtectionRefreshJobFlowTest extends AbstractProtectionRefreshFlowTest {
 			advised.removeAdvice(failForP1);
 		}
 
-		assertThat(thrown).hasMessage("Failures in the nightly check: 1. What failed is tried again in the next run");
+		assertThat(thrown).hasMessage("Failures in the nightly check: 1. What failed is tried again in the next run. Failed partyIds: " + P1);
 		assertThat(customer(P1)).isNotNull();
 		assertThat(customer(P2)).isNull();
 		assertThat(output)
-			.contains("A customer in the nightly check's pass over customers without content failed (IllegalStateException) and is skipped until the next run",
+			.contains("A customer (partyId " + P1 + ") in the nightly check's pass over customers without content failed (IllegalStateException) and is skipped until the next run",
 				"The nightly check deleted 1 customers that had nothing left")
-			.doesNotContain("The deletion fails", P1, P2);
+			.doesNotContain("The deletion fails", P2);
 	}
 
 	/**
@@ -291,6 +292,34 @@ class ProtectionRefreshJobFlowTest extends AbstractProtectionRefreshFlowTest {
 
 		assertThat(healthEndpoint.healthForPath(SCHEDULER_HEALTH).getStatus()).isEqualTo(UP);
 		assertThat(customer(P1)).containsEntry("protection_level", "NONE");
+	}
+
+	/**
+	 * Citizen answers 400 for P1. The job's health and the line that ends the run name P1.
+	 */
+	@Test
+	void theJobsHealthNamesThePersonThatFailed(final CapturedOutput output) {
+		Stream.of(P1, P2).forEach(partyId -> {
+			privateCustomer(partyId, UNKNOWN);
+			insertRegistryPerson(partyId, UNKNOWN);
+			citizenLevels.put(partyId, NONE);
+		});
+		citizenFailures.put(P1, new BadRequestProblem("citizen answered 400 Bad Request"));
+		final var reason = "Failures in the nightly check: 1. What failed is tried again in the next run. Failed partyIds: " + P1;
+
+		scheduler.refresh();
+
+		assertThat(healthEndpoint.healthForPath(SCHEDULER_HEALTH))
+			.isInstanceOfSatisfying(IndicatedHealthDescriptor.class, health -> {
+				assertThat(health.getStatus()).isEqualTo(RESTRICTED);
+				assertThat(health.getDetails()).containsEntry("Reason", reason);
+			});
+		assertThat(output).contains("IllegalStateException: " + reason).doesNotContain(P2);
+
+		citizenFailures.clear();
+		scheduler.refresh();
+
+		assertThat(healthEndpoint.healthForPath(SCHEDULER_HEALTH).getStatus()).isEqualTo(UP);
 	}
 
 	/**

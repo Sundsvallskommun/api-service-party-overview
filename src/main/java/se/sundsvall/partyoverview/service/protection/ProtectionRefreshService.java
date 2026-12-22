@@ -59,11 +59,10 @@ import static se.sundsvall.partyoverview.integration.db.model.PartyType.ENTERPRI
  * Citizen and LegalEntity are called outside the transactions, which {@link DeadlockRetry} runs with READ COMMITTED.
  * When an integration does not answer, what it concerns is left as it is and is checked again the next night. An
  * {@link AccessRefusedProblem}, such as for Citizen's 401, ends its pass, since every later call would be refused too.
- * A
- * company whose lookup fails for another reason, such as another 4xx, and a batch that fails, are logged and skipped,
- * and
- * the others still run. A batch that cannot be read ends its pass. The later passes run in every case. Nothing that
- * Citizen or LegalEntity answers, and no partyId, is logged.
+ * A company or a person whose lookup fails for another reason, such as a 400, and a batch that fails, are logged and
+ * skipped, and the others still run. A batch that cannot be read ends its pass. The later passes run in every case. No
+ * details that Citizen or LegalEntity answers with are logged, and a partyId only for a customer or a person that fails
+ * on its own.
  */
 @Service
 public class ProtectionRefreshService {
@@ -107,7 +106,8 @@ public class ProtectionRefreshService {
 	 * Runs the nightly check. Is not to be called in a transaction.
 	 *
 	 * @throws IllegalStateException when anything in the run failed, after every pass has run, so that the scheduled job's
-	 *                               health shows the failure until a run succeeds
+	 *                               health shows the failure, with the partyIds that failed on their own, until a run
+	 *                               succeeds
 	 */
 	public void refresh() {
 		final var started = OffsetDateTime.now(systemDefault()).truncatedTo(MICROS);
@@ -121,7 +121,7 @@ public class ProtectionRefreshService {
 		refreshPersons(context, started, run);
 
 		if (run.failures() > 0) {
-			throw new IllegalStateException("Failures in the nightly check: " + run.failures() + ". What failed is tried again in the next run");
+			throw new IllegalStateException(run.summary());
 		}
 	}
 
@@ -177,7 +177,7 @@ public class ProtectionRefreshService {
 					deleted++;
 				}
 			} catch (final RuntimeException e) {
-				run.failed(pass, "customer", e);
+				run.failed(pass, "customer", customer.getPartyId(), e);
 			}
 		}
 		return deleted;
@@ -224,7 +224,7 @@ public class ProtectionRefreshService {
 		} catch (final AccessRefusedProblem refusal) {
 			throw refusal;
 		} catch (final RuntimeException e) {
-			run.failed("companies", "company", e);
+			run.failed("companies", "company", company.state().getPartyId(), e);
 			return Optional.empty();
 		}
 	}
@@ -264,13 +264,13 @@ public class ProtectionRefreshService {
 
 	private void refreshPersons(final LogContext context, final OffsetDateTime started, final RefreshRun run) {
 		final var unanswered = new UnansweredLookups();
-		final var written = run.forEachBatch("persons", (afterId, limit) -> registryPersonRepository.findByIdGreaterThanAndCheckedIsNullOrIdGreaterThanAndCheckedLessThanOrderByIdAsc(afterId, afterId, started, limit),
+		final var written = run.forEachBatch(RefreshLookup.PERSONS, (afterId, limit) -> registryPersonRepository.findByIdGreaterThanAndCheckedIsNullOrIdGreaterThanAndCheckedLessThanOrderByIdAsc(afterId, afterId, started, limit),
 			PersonToCheck::getId,
 			persons -> {
-				final var answers = refreshLookup.persons(persons, unanswered);
+				final var answers = refreshLookup.persons(persons, unanswered, run);
 				return answers.isEmpty() ? 0 : deadlockRetry.execute(() -> protectionRefreshWriter.writePersons(context, answers));
 			});
-		unanswered.log("persons");
+		unanswered.log(RefreshLookup.PERSONS);
 		LOG.info("The nightly check wrote Citizen's answers for {} persons", written);
 	}
 

@@ -311,7 +311,8 @@ kollektion ([§4.2]). Grupperingen är en ren funktion som går att enhetstesta.
    - Om OpenSearch inte går att nå, eller svarar med timeout, 5xx, 429, `cluster_block_exception` eller
    `index_not_found_exception`, avbryts körningen. Det gäller också när svaret gäller ett enskilt dokument, t.ex. när
    indexet raderas mitt i en omgång. `attempts` ändras inte, och nästa körning försöker igen. Ett avbrott är inget fel
-   i dokumenten.
+   i dokumenten. En schemalagd körning som avbryts så gör jobbets health-indikator i dept44, `search-index-relay`,
+   `RESTRICTED` tills en senare körning i samma pod går igenom ([beslut 119]).
    - Om OpenSearch avvisar enskilda dokument, t.ex. vid ett mappningsfel, körs omgångens rader en och en. En rad som
    avvisas ensam får `attempts + 1`. Sedan avslutas körningen, så att raden inte försöks igen direkt, och nästa körning
    fortsätter med kön.

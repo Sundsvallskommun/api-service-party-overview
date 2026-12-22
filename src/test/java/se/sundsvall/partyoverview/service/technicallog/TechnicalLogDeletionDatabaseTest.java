@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -72,6 +74,9 @@ class TechnicalLogDeletionDatabaseTest {
 
 	@Autowired
 	private TechnicalLogRepository technicalLogRepository;
+
+	@Autowired
+	private HealthEndpoint healthEndpoint;
 
 	@Autowired
 	private TechnicalLogProperties properties;
@@ -189,6 +194,29 @@ class TechnicalLogDeletionDatabaseTest {
 		scheduler.purge();
 
 		assertThat(remaining()).containsExactly(newer);
+	}
+
+	@Test
+	void aFailedPurgeRestrictsTheJobsHealthUntilALaterRunSucceeds() {
+		final MethodInterceptor failTheRead = invocation -> {
+			if ("findIdsByCreatedBefore".equals(invocation.getMethod().getName())) {
+				throw new IllegalStateException("The purge fails");
+			}
+			return invocation.proceed();
+		};
+		final var advised = (Advised) technicalLogRepository;
+		advised.addAdvice(0, failTheRead);
+		try {
+			scheduler.purge();
+		} finally {
+			advised.removeAdvice(failTheRead);
+		}
+
+		assertThat(healthEndpoint.healthForPath("dept44CompositeScheduler", JOB_NAME).getStatus()).isEqualTo(new Status("RESTRICTED"));
+
+		scheduler.purge();
+
+		assertThat(healthEndpoint.healthForPath("dept44CompositeScheduler", JOB_NAME).getStatus()).isEqualTo(Status.UP);
 	}
 
 	/**

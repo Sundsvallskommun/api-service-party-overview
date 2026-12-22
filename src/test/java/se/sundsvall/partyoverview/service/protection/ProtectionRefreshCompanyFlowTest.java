@@ -154,13 +154,13 @@ class ProtectionRefreshCompanyFlowTest extends AbstractProtectionRefreshFlowTest
 		});
 		doThrow(new ClientProblem(BAD_GATEWAY, "legalentity answered 400 Bad Request")).when(legalEntityIntegration).getLegalEntity(MUNICIPALITY_ID, C3);
 
-		assertThatThrownBy(this::run).hasMessage("Failures in the nightly check: 1. What failed is tried again in the next run");
+		assertThatThrownBy(this::run).hasMessage("Failures in the nightly check: 1. What failed is tried again in the next run. Failed partyIds: " + C3);
 
 		assertThat(customer(C3)).containsEntry("registry_party_unknown", true);
 		Stream.of(C4, COMPANY).forEach(partyId -> assertThat(customer(partyId)).containsEntry("registry_party_unknown", false));
 		assertThat(output)
-			.contains("A company in the nightly check's pass over companies failed (legalentity answered 400 Bad Request) and is skipped until the next run")
-			.doesNotContain(C3);
+			.contains("A company (partyId " + C3 + ") in the nightly check's pass over companies failed (legalentity answered 400 Bad Request) and is skipped until the next run")
+			.doesNotContain(C4, COMPANY);
 	}
 
 	/**

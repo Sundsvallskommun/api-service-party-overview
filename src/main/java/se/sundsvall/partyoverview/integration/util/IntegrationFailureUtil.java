@@ -19,9 +19,11 @@ import se.sundsvall.dept44.exception.ServerProblem;
 import se.sundsvall.dept44.problem.Problem;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.partyoverview.integration.exception.AccessRefusedProblem;
+import se.sundsvall.partyoverview.integration.exception.BadRequestProblem;
 import se.sundsvall.partyoverview.integration.exception.IntegrationOutageException;
 
 import static org.springframework.http.HttpStatus.BAD_GATEWAY;
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.REQUEST_TIMEOUT;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
@@ -104,9 +106,9 @@ public final class IntegrationFailureUtil {
 	 * <ul>
 	 * <li>An I/O error, such as a timeout, also one while the response is read, becomes an
 	 * {@link IntegrationOutageException} with the I/O error as the cause. 408 and 429 become one without a cause.</li>
-	 * <li>401 and 403 become an {@link AccessRefusedProblem}, another 4xx a {@link ClientProblem}, and a 5xx, or a
-	 * response that cannot be read, a {@link ServerProblem}, all with the status 502 and the original status in the
-	 * detail.</li>
+	 * <li>401 and 403 become an {@link AccessRefusedProblem}, 400 a {@link BadRequestProblem}, another 4xx a
+	 * {@link ClientProblem}, and a 5xx, or a response that cannot be read, a {@link ServerProblem}, all with the status
+	 * 502 and the original status in the detail.</li>
 	 * <li>A token that cannot be fetched is translated by the token endpoint's answer in the same way, but every 4xx
 	 * except 408 and 429, and an OAuth 2.0 error without a status, becomes an {@link AccessRefusedProblem}.</li>
 	 * <li>An open circuit breaker, and any other failure, are returned as they are.</li>
@@ -121,9 +123,11 @@ public final class IntegrationFailureUtil {
 			return failure;
 		}
 		if (problemOf(failure) instanceof final ThrowableProblem problem) {
-			return problem.getStatus() == UNAUTHORIZED || problem.getStatus() == FORBIDDEN
-				? new AccessRefusedProblem(answered(clientId, problem.getStatus()))
-				: fromStatus(clientId, problem.getStatus());
+			final var status = problem.getStatus();
+			if (status == UNAUTHORIZED || status == FORBIDDEN) {
+				return new AccessRefusedProblem(answered(clientId, status));
+			}
+			return status == BAD_REQUEST ? new BadRequestProblem(answered(clientId, status)) : fromStatus(clientId, status);
 		}
 		if (failure instanceof final RetryableException retryable) {
 			// The retryable exception's own message has the URL, so only its cause is kept

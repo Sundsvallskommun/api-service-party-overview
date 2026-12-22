@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,15 +73,22 @@ public class SearchIndexRelay {
 	 * used, the run has gone on for {@code search.relay.maximum-run-time}, or the thread is interrupted, which is checked
 	 * between the writes. Does nothing when the search is turned off. The caller must hold the lock {@value #LOCK_NAME}.
 	 *
+	 * @return                  what stopped the run when OpenSearch or the database could not be used while a batch was
+	 *                          written, or empty when the run ended in another way
 	 * @throws RuntimeException if the queue cannot be read or its rows changed, which pauses the runs after commit as an
 	 *                          outage does
 	 */
-	public void run() {
+	public Optional<String> run() {
 		if (!searchAvailability.isEnabled()) {
-			return;
+			return Optional.empty();
 		}
 		try {
 			relayBatches();
+			return Optional.empty();
+		} catch (final SearchIndexOutageException e) {
+			pause();
+			LOG.warn("The relay stopped, and the queue is left as it is: {}", e.getMessage());
+			return Optional.of(e.getMessage());
 		} catch (final RuntimeException e) {
 			pause();
 			throw e;
@@ -136,9 +144,6 @@ public class SearchIndexRelay {
 			delete(batch);
 			LOG.debug("Wrote {} customers to the search index", batch.size());
 			return true;
-		} catch (final SearchIndexOutageException e) {
-			stopForOutage(e);
-			return false;
 		} catch (final SearchIndexRejectedException _) {
 			relayOneByOne(batch, deadline);
 			return false;
@@ -153,19 +158,11 @@ public class SearchIndexRelay {
 			try {
 				searchIndexWriter.write(List.of(row.getCustomerId()));
 				delete(List.of(row));
-			} catch (final SearchIndexOutageException e) {
-				stopForOutage(e);
-				return;
 			} catch (final SearchIndexRejectedException e) {
 				LOG.warn("Customer {} could not be written to the search index: {}", row.getCustomerId(), e.getMessage());
 				deadlockRetry.execute(() -> searchIndexQueueRepository.incrementAttempts(row.getCustomerId(), row.getVersion()));
 			}
 		}
-	}
-
-	private void stopForOutage(final SearchIndexOutageException e) {
-		pause();
-		LOG.warn("The relay stopped, and the queue is left as it is: {}", e.getMessage());
 	}
 
 	/**
